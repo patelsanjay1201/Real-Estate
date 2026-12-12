@@ -103,8 +103,10 @@ export class LeadsService {
   activities(ctx: TenantContext, id: string, cursor?: string, limit = 50) {
     return this.db.tenant(ctx, async (tx) => {
       await this.visible(tx, ctx, id);
+      // A lead's timeline includes the history of leads merged into it.
+      const merged = await tx.lead.findMany({ where: { organizationId: ctx.organizationId, mergedIntoId: id }, select: { id: true } });
       const rows = await tx.leadActivity.findMany({
-        where: { organizationId: ctx.organizationId, leadId: id },
+        where: { organizationId: ctx.organizationId, leadId: { in: [id, ...merged.map((m) => m.id)] } },
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         orderBy: { id: 'desc' },
@@ -460,6 +462,8 @@ export class LeadsService {
     else if (q.owner) and.push({ ownerId: q.owner });
     const status = q.status ?? 'open';
     if (status !== 'all') and.push({ stage: { category: status === 'open' ? 'OPEN' : status === 'won' ? 'WON' : 'LOST' } });
+    // Merged leads live on inside the lead they were merged into.
+    and.push({ mergedIntoId: null });
     if (q.followUpDue) and.push({ nextFollowUpAt: { lte: new Date() } });
     if (q.responseOverdue) and.push({ respondedAt: null, responseDueAt: { lte: new Date() }, stage: { category: 'OPEN' } });
     if (q.q) {
