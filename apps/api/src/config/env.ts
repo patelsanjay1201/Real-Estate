@@ -107,14 +107,21 @@ export class Env {
   @IsIn(['none', 'graph'])
   META_LEADS_PROVIDER = 'none';
 
+  /**
+   * none | cloud. WhatsApp Business Platform (Cloud API): cloud receives messages through Meta's
+   * webhook and sends replies with each number's token. Uses the same Meta app as lead ads.
+   */
+  @IsIn(['none', 'cloud'])
+  WHATSAPP_PROVIDER = 'none';
+
   /** The Meta app's App Secret: checks the X-Hub-Signature-256 of every webhook call. */
-  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph')
+  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph' || e.WHATSAPP_PROVIDER === 'cloud')
   @IsString()
   @MinLength(16)
   META_APP_SECRET?: string;
 
   /** The Verify Token typed into the Meta app's webhook settings. */
-  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph')
+  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph' || e.WHATSAPP_PROVIDER === 'cloud')
   @IsString()
   @MinLength(16)
   META_VERIFY_TOKEN?: string;

@@ -107,15 +107,15 @@ export class CaptureService {
       }),
     );
     if (!source.active) throw forbidden('This lead source is switched off');
-    if (source.kind === 'EMAIL' || source.kind === 'GOOGLE_LEAD_FORM') {
+    if (source.kind !== 'WEB_FORM' && source.kind !== 'API') {
+      const where: Record<string, string> = {
+        EMAIL: 'This key belongs to an email alert source; forward alert emails to its address instead',
+        GOOGLE_LEAD_FORM: 'This key belongs to a Google Ads lead form; Google sends its leads to /ingest/google-lead-forms',
+        META_LEAD_ADS: 'This key belongs to a Meta lead ads source; Meta sends its leads to /ingest/meta-lead-ads',
+        WHATSAPP: 'This key belongs to a WhatsApp number; WhatsApp messages arrive through /ingest/whatsapp',
+      };
       throw new HttpException(
-        {
-          code: 'WRONG_SOURCE_KIND',
-          message:
-            source.kind === 'EMAIL'
-              ? 'This key belongs to an email alert source; forward alert emails to its address instead'
-              : 'This key belongs to a Google Ads lead form; Google sends its leads to /ingest/google-lead-forms',
-        },
+        { code: 'WRONG_SOURCE_KIND', message: where[source.kind] ?? 'This key cannot be used here' },
         HttpStatus.FORBIDDEN,
       );
     }

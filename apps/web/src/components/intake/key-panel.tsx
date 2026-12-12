@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { curlSnippet, formSnippet, googleWebhookUrl, IntakeSource, MetaStatus } from '@/lib/intake';
+import { curlSnippet, formSnippet, googleWebhookUrl, IntakeSource, MetaStatus, WhatsAppStatus } from '@/lib/intake';
 import { ago } from '@/lib/leads';
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
@@ -49,6 +49,7 @@ export function ConnectPanel({
   if (source.kind === 'EMAIL') return <EmailConnectPanel source={source} revealed={!!revealedKey} address={emailAddress ?? null} />;
   if (source.kind === 'GOOGLE_LEAD_FORM') return <GoogleConnectPanel source={source} revealedKey={revealedKey} />;
   if (source.kind === 'META_LEAD_ADS') return <MetaConnectPanel source={source} />;
+  if (source.kind === 'WHATSAPP') return <WhatsAppConnectPanel source={source} />;
   const key = revealedKey ?? 'PASTE_YOUR_KEY_HERE';
   return (
     <Card>
@@ -267,6 +268,74 @@ function MetaConnectPanel({ source }: { source: IntakeSource }) {
       <p className="mt-3 text-xs text-slate-500">
         Meta sends only a lead&apos;s id; the lead is then read from Meta with this Page&apos;s token. If Meta is unavailable it is retried
         for several hours.
+      </p>
+    </Card>
+  );
+}
+
+/** A WhatsApp number is connected in the Meta app: its webhook sends messages here, its token sends replies. */
+function WhatsAppConnectPanel({ source }: { source: IntakeSource }) {
+  const [status, setStatus] = useState<WhatsAppStatus | null>(null);
+  useEffect(() => {
+    api<{ data: WhatsAppStatus }>('/whatsapp/status')
+      .then((r) => setStatus(r.data))
+      .catch(() => setStatus(null));
+  }, []);
+  const callback = typeof window === 'undefined' ? '' : `${window.location.origin}${status?.callbackPath ?? '/api/v1/ingest/whatsapp'}`;
+
+  return (
+    <Card>
+      <h2 className="mb-3 font-semibold text-slate-900">Connect</h2>
+      {status && status.provider === 'none' && (
+        <div className="mb-3">
+          <Alert>
+            Not connected: WhatsApp is not set up on this server (WHATSAPP_PROVIDER is none). Messages to this number will not arrive and
+            replies cannot be sent until the server has a Meta app configured.
+          </Alert>
+        </div>
+      )}
+      {status && !status.secretsConfigured && (
+        <div className="mb-3">
+          <Alert>The server has no SECRETS_KEY, so the access token cannot be saved or used.</Alert>
+        </div>
+      )}
+      <dl className="mb-3 space-y-1 text-sm">
+        <div>
+          <dt className="inline text-slate-500">Phone number id: </dt>
+          <dd className="inline">{source.whatsappPhoneNumberId}</dd>
+        </div>
+        {source.whatsappDisplayPhone && (
+          <div>
+            <dt className="inline text-slate-500">Number: </dt>
+            <dd className="inline">{source.whatsappDisplayPhone}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="inline text-slate-500">Access token: </dt>
+          <dd className="inline">
+            {source.hasPageToken
+              ? `saved${source.pageTokenSetAt ? ` ${ago(source.pageTokenSetAt)} ago` : ''}`
+              : 'not saved yet: messages arrive, but replies cannot be sent (edit the source to add it)'}
+          </dd>
+        </div>
+        {status?.lastWebhookAt && (
+          <div>
+            <dt className="inline text-slate-500">Last call from WhatsApp: </dt>
+            <dd className="inline">{ago(status.lastWebhookAt)} ago (any number)</dd>
+          </div>
+        )}
+      </dl>
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+        <li>In the Meta app, open WhatsApp &gt; Configuration and set the callback URL below, with the server&apos;s verify token.</li>
+        <li>Subscribe the webhook to the &quot;messages&quot; field.</li>
+        <li>Send a WhatsApp message to the number. The sender becomes a lead (or the message joins their open lead).</li>
+      </ol>
+      <div className="mt-3">
+        <CopyBlock label="Callback URL" text={callback} />
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Replies are sent from the lead page, only within 24 hours of the customer&apos;s last message, as WhatsApp requires. Starting a
+        conversation needs approved message templates, which are not available yet.
       </p>
     </Card>
   );

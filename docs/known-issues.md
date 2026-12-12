@@ -51,3 +51,8 @@
 | Losing SECRETS_KEY makes saved Page tokens unreadable | Meta leads fail until each token is entered again | Keep SECRETS_KEY in the secret store and its backup; key rotation (re-encrypting with a new key) can be added |
 | Page tokens expire if they are not long-lived, or when the person who made them loses access | Meta leads fail with error 190 until a new token is saved | Failed leads are listed on the source and can be retried after saving a new token; an alert to admins can be added with notifications |
 | Meta campaign names are not shown | Leads carry the Meta form and ad ids only | Reading campaign names needs the ads_read permission; add with marketing analytics |
+| WhatsApp has not been tested against WhatsApp itself | Tested against a local stand-in built from Meta's documented formats | Connect a test number in a Meta app once the app has a public https address, and send it a message |
+| Replies only within 24 hours of the customer's last message | After that, or to someone who never wrote, nothing can be sent from the app | Approved templates (paid per message) come with follow-up workflows, when wanted |
+| WhatsApp media is not downloaded | Images, documents and voice notes show as "[image] caption" | Download and store them once file storage (Phase 4) exists |
+| A failed WhatsApp reply is not retried | The person sees "Not delivered" with WhatsApp's reason and can send again | Deliberate: never send twice |
+| A WhatsApp reply counts as the first response for the SLA | A one-line reply stops the first-call clock | Safe default chosen; change if the first call must be a phone call |

@@ -3,7 +3,7 @@ export type IntakeStatus = 'CREATED' | 'REPEAT' | 'REJECTED' | 'SPAM' | 'TEST';
 export interface IntakeSource {
   id: string;
   name: string;
-  kind: 'WEB_FORM' | 'API' | 'EMAIL' | 'GOOGLE_LEAD_FORM' | 'META_LEAD_ADS';
+  kind: 'WEB_FORM' | 'API' | 'EMAIL' | 'GOOGLE_LEAD_FORM' | 'META_LEAD_ADS' | 'WHATSAPP';
   channel: string;
   project: { id: string; name: string } | null;
   campaign: string | null;
@@ -12,9 +12,11 @@ export interface IntakeSource {
   allowedSenders: string[];
   metaPageId: string | null;
   metaFormIds: string[];
-  /** Whether a Page access token is saved. The token itself is never sent to the browser. */
+  /** Whether an access token (Meta Page or WhatsApp) is saved. The token itself is never sent to the browser. */
   hasPageToken: boolean;
   pageTokenSetAt: string | null;
+  whatsappPhoneNumberId: string | null;
+  whatsappDisplayPhone: string | null;
   redirectUrl: string | null;
   active: boolean;
   keyPrefix: string;
@@ -61,6 +63,7 @@ export const INTAKE_CHANNELS = [
   'PORTAL_HOUSING',
   'PORTAL_NOBROKER',
   'EMAIL',
+  'WHATSAPP',
   'REFERRAL',
   'CHANNEL_PARTNER',
 ];
@@ -71,6 +74,7 @@ export const KINDS = {
   EMAIL: 'Lead-alert emails',
   GOOGLE_LEAD_FORM: 'Google Ads lead form',
   META_LEAD_ADS: 'Meta lead ads',
+  WHATSAPP: 'WhatsApp number',
 } as const;
 
 /** Whether the platform mailbox for lead-alert emails is set up, and how its last check went. */
@@ -108,6 +112,13 @@ export interface MetaEvent {
 
 export interface MetaStatus {
   provider: 'graph' | 'none';
+  secretsConfigured: boolean;
+  callbackPath: string;
+  lastWebhookAt: string | null;
+}
+
+export interface WhatsAppStatus {
+  provider: 'cloud' | 'none';
   secretsConfigured: boolean;
   callbackPath: string;
   lastWebhookAt: string | null;

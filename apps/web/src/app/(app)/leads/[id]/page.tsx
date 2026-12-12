@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
 import { Duplicates } from '@/components/leads/duplicates';
+import { WhatsAppConversation } from '@/components/messages/conversation';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
@@ -84,6 +85,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
         <div className="space-y-6">
           {canUpdate && <StageMover lead={lead} onDone={reload} />}
           {canUpdate && <LogActivity leadId={lead.id} onDone={reload} />}
+          <WhatsAppConversation leadId={lead.id} onSent={reload} />
           <Card>
             <h2 className="mb-3 font-semibold text-slate-900">Timeline</h2>
             <ol className="space-y-4">
@@ -164,6 +166,10 @@ function describe(a: Activity): string {
         : `Merged in the lead for ${d.contactName} (${d.phone}, from ${SOURCES[String(d.source)] ?? d.source}${d.campaign ? `, ${d.campaign}` : ''})`;
     case 'TASK_COMPLETED':
       return `Task done: ${d.title}`;
+    case 'MESSAGE_RECEIVED':
+      return `WhatsApp message received${d.number ? ` on ${d.number}` : ''}`;
+    case 'MESSAGE_SENT':
+      return 'WhatsApp reply sent';
     default:
       return a.type;
   }

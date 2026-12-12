@@ -28,16 +28,20 @@ const PERMANENT_CODES = new Set([10, 100, 102, 190, 200, 210, 803]);
 const TIMEOUT_MS = 10_000;
 
 /**
- * Meta Graph API client: reads leads and subscribes a Page to the app's leadgen webhook. The token
+ * Meta Graph API client: reads leads, subscribes a Page to the app's leadgen webhook, and sends
+ * WhatsApp messages. The token
  * goes in the request only; it is never logged and never appears in an error message.
  */
 @Injectable()
 export class MetaGraph {
   readonly configured: boolean;
+  /** WHATSAPP_PROVIDER=cloud: WhatsApp messages are received and sent through the Cloud API. */
+  readonly whatsappConfigured: boolean;
   private readonly base: string;
 
   constructor(config: ConfigService) {
     this.configured = config.get<string>('META_LEADS_PROVIDER') === 'graph';
+    this.whatsappConfigured = config.get<string>('WHATSAPP_PROVIDER') === 'cloud';
     this.base = `${(config.get<string>('META_GRAPH_URL') ?? 'https://graph.facebook.com').replace(/\/+$/, '')}/${config.get<string>('META_GRAPH_VERSION') ?? 'v25.0'}`;
   }
 
@@ -58,6 +62,27 @@ export class MetaGraph {
       body: form.toString(),
     })) as { success?: boolean };
     if (body?.success !== true) throw new MetaGraphError('Meta did not confirm the subscription', false);
+  }
+
+  /**
+   * Sends a WhatsApp text message from a business number (Cloud API). Free-form text is only
+   * delivered inside the 24-hour customer service window. Returns the message id (wamid).
+   */
+  async sendWhatsAppText(phoneNumberId: string, token: string, to: string, text: string): Promise<string> {
+    const body = (await this.call(`/${encodeURIComponent(phoneNumberId)}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: to.replace(/^\+/, ''),
+        type: 'text',
+        text: { body: text, preview_url: false },
+      }),
+    })) as { messages?: { id?: unknown }[] } | null;
+    const id = body?.messages?.[0]?.id;
+    if (typeof id !== 'string' || !id) throw new MetaGraphError('WhatsApp did not return a message id', false);
+    return id.slice(0, 200);
   }
 
   private async call(path: string, init: RequestInit): Promise<unknown> {

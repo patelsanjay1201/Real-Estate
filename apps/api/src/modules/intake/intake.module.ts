@@ -26,5 +26,6 @@ import { IntakeSourcesService } from './intake-sources.service';
     MetaGraph,
     SecretBox,
   ],
+  exports: [CaptureService, MetaGraph, SecretBox],
 })
 export class IntakeModule {}

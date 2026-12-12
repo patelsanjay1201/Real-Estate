@@ -49,7 +49,7 @@ export default function LeadSourcesPage() {
     <>
       <PageHeader
         title="Lead sources"
-        description="Website forms, landing pages, partner systems, portal lead-alert emails and Google and Meta ad lead forms that send leads in automatically."
+        description="Website forms, landing pages, partner systems, portal lead-alert emails, Google and Meta ad lead forms and WhatsApp numbers that send leads in automatically."
         actions={
           can('intake:manage') && (
             <Button
