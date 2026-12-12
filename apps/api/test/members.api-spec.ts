@@ -56,12 +56,17 @@ describe('Members and roles business rules', () => {
 
   it('nobody can grant permissions they do not hold', async () => {
     const o = await newOrg(t, 'esc');
-    // A custom role that may manage members but not roles or audit.
+    // A custom role that may manage members (and holds what a sales executive holds) but not roles or audit.
     await t
       .http()
       .post('/api/v1/roles')
       .auth(o.token, bearer)
-      .send({ key: 'hr_staff', name: 'HR', scope: 'ORGANIZATION', permissions: ['member:read', 'member:manage', 'org:read'] })
+      .send({
+        key: 'hr_staff',
+        name: 'HR',
+        scope: 'ORGANIZATION',
+        permissions: ['member:read', 'member:manage', 'org:read', 'project:read', 'unit:read', 'unit:hold', 'price:read'],
+      })
       .expect(201);
     const hr = await addMember(t, o.token, 'esc', ['hr_staff'], 'hr@esc.test');
     await t

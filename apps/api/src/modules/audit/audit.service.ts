@@ -39,6 +39,26 @@ export class AuditService {
   }
 }
 
+export async function recordMany(tx: Tx, ctx: AuditActor, entries: AuditEntry[], actorType: ActorType = 'USER') {
+  if (!entries.length) return;
+  await tx.auditLog.createMany({
+    data: entries.map((e) => ({
+      organizationId: ctx.organizationId,
+      actorType,
+      actorId: ctx.userId ?? null,
+      action: e.action,
+      entityType: e.entityType,
+      entityId: e.entityId,
+      before: toJson(e.before),
+      after: toJson(e.after),
+      requestId: ctx.requestId,
+      ip: ctx.ip,
+    })),
+  });
+}
+
 function toJson(v: unknown): Prisma.InputJsonValue | undefined {
-  return v === undefined ? undefined : (JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue);
+  return v === undefined
+    ? undefined
+    : (JSON.parse(JSON.stringify(v, (_k, x: unknown) => (typeof x === 'bigint' ? x.toString() : x))) as Prisma.InputJsonValue);
 }

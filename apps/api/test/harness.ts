@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaClient } from '@reos/db';
+import { Prisma, PrismaClient } from '@reos/db';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -60,7 +60,7 @@ export async function createTestApp(): Promise<TestApp> {
 /** Empties every tenant table and the rate-limit store. Runs as the owner role (TRUNCATE is not granted to the app). */
 export async function resetDatabase(t: TestApp) {
   await t.owner.$executeRawUnsafe(
-    'TRUNCATE audit_logs, invitations, refresh_tokens, membership_roles, role_permissions, roles, team_members, teams, departments, branches, companies, memberships, users, organizations CASCADE',
+    'TRUNCATE price_list_items, price_lists, unit_holds, units, unit_types, towers, projects, audit_logs, invitations, refresh_tokens, membership_roles, role_permissions, roles, team_members, teams, departments, branches, companies, memberships, users, organizations CASCADE',
   );
   const redis = new Redis(process.env.REDIS_URL!);
   await redis.flushdb();
@@ -101,4 +101,12 @@ export async function addMember(t: TestApp, ownerToken: string, orgSlug: string,
     .send({ token: t.mail.tokenFor(email), password: PASSWORD })
     .expect(204);
   return { membershipId, token: await login(t, email, PASSWORD, orgSlug) };
+}
+
+/** Owner connection with row-level security bypassed, for test setup and assertions only. */
+export function ownerTx<T>(t: TestApp, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  return t.owner.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.rls_bypass', 'on', true)`;
+    return fn(tx);
+  });
 }

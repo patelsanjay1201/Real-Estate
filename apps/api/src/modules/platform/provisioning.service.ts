@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { PERMISSIONS, SYSTEM_ROLES } from '@reos/db';
 import { conflict } from '../../common/errors';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
@@ -19,12 +19,61 @@ export interface ProvisionOrganizationInput {
  * tests, never from a tenant-facing endpoint, and it always writes an audit record.
  */
 @Injectable()
-export class ProvisioningService {
+export class ProvisioningService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(ProvisioningService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly audit: AuditService,
     private readonly passwords: PasswordService,
   ) {}
+
+  /** On every start: the permission catalog and every organization's system roles match the code. */
+  async onApplicationBootstrap() {
+    await this.syncSystemRoles();
+  }
+
+  /**
+   * Idempotent. Adds missing system roles and sets each system role's permissions to
+   * the catalog definition, writing an audit record for every role it changes.
+   */
+  async syncSystemRoles() {
+    await this.syncPermissions();
+    await this.db.platform(async (tx) => {
+      const orgs = await tx.organization.findMany({ select: { id: true } });
+      for (const org of orgs) {
+        for (const def of SYSTEM_ROLES) {
+          const role =
+            (await tx.role.findUnique({
+              where: { organizationId_key: { organizationId: org.id, key: def.key } },
+              include: { permissions: true },
+            })) ??
+            (await tx.role.create({
+              data: { organizationId: org.id, key: def.key, name: def.name, scope: def.scope, isSystem: true },
+              include: { permissions: true },
+            }));
+          const have = new Set(role.permissions.map((p) => p.permissionKey));
+          const want = new Set<string>(def.permissions);
+          const add = [...want].filter((k) => !have.has(k));
+          const remove = [...have].filter((k) => !want.has(k));
+          if (!add.length && !remove.length) continue;
+          if (remove.length)
+            await tx.rolePermission.deleteMany({ where: { organizationId: org.id, roleId: role.id, permissionKey: { in: remove } } });
+          if (add.length)
+            await tx.rolePermission.createMany({
+              data: add.map((permissionKey) => ({ organizationId: org.id, roleId: role.id, permissionKey })),
+            });
+          await this.audit.record(
+            tx,
+            { organizationId: org.id },
+            { action: 'role.system_synced', entityType: 'role', entityId: role.id, after: { add, remove } },
+            'SYSTEM',
+          );
+          this.logger.log(`Synced system role ${def.key} in ${org.id}: +${add.length} -${remove.length}`);
+        }
+      }
+    });
+  }
 
   /** Idempotent: brings the global permission catalog in line with code. */
   async syncPermissions() {

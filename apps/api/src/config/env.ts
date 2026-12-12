@@ -43,6 +43,11 @@ export class Env {
   @IsInt()
   LOGIN_MAX_FAILURES = 5;
 
+  /** Longest a salesperson may hold a unit before it returns to inventory. */
+  @Type(() => Number)
+  @IsInt()
+  HOLD_MAX_HOURS = 48;
+
   /** log | smtp. Every third-party capability is chosen by a *_PROVIDER variable. */
   @IsIn(['log', 'smtp'])
   EMAIL_PROVIDER = 'log';
