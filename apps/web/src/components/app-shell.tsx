@@ -8,6 +8,8 @@ import { Spinner } from './ui';
 
 const NAV = [
   { href: '/', label: 'Overview', permission: null },
+  { href: '/leads', label: 'Leads', permission: 'lead:read' },
+  { href: '/pipeline', label: 'Pipeline', permission: 'lead:read' },
   { href: '/projects', label: 'Projects', permission: 'project:read' },
   { href: '/organization', label: 'Organization', permission: 'org:read' },
   { href: '/members', label: 'Members', permission: 'member:read' },

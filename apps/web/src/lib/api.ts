@@ -10,6 +10,8 @@ export interface Problem {
   detail?: string;
   errors?: string[];
   requestId?: string;
+  /** Extra members some errors carry, e.g. leadId on DUPLICATE_LEAD. */
+  [extra: string]: unknown;
 }
 
 export class ApiError extends Error {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useState } from 'react';
+import { TeamPeople } from '@/components/team-people';
 import { Alert, Button, Card, EmptyState, Input, PageHeader, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -9,7 +10,7 @@ interface Node { id: string; name: string }
 interface Company extends Node { reraNumber: string | null }
 interface Branch extends Node { companyId: string; city: string | null }
 interface Department extends Node { branchId: string }
-interface Team extends Node { departmentId: string }
+interface Team extends Node { departmentId: string; managerId: string | null }
 
 interface Tree { companies: Company[]; branches: Branch[]; departments: Department[]; teams: Team[] }
 
@@ -69,7 +70,7 @@ export default function OrganizationPage() {
                         <li key={d.id}>
                           <span>{d.name}</span>
                           <ul className="ml-4 border-l border-slate-200 pl-4 text-sm text-slate-600">
-                            {tree.teams.filter((t) => t.departmentId === d.id).map((t) => <li key={t.id}>{t.name}</li>)}
+                            {tree.teams.filter((t) => t.departmentId === d.id).map((t) => <li key={t.id}><TeamPeople team={t} editable={editable} onChanged={load} /></li>)}
                             {editable && <li><AddInline label="team" onAdd={(name) => create('/teams', { departmentId: d.id, name })} /></li>}
                           </ul>
                         </li>

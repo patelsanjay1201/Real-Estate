@@ -1,5 +1,5 @@
 import { plainToInstance, Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsOptional, IsString, MinLength, ValidateIf, validateSync } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, MinLength, ValidateIf, validateSync } from 'class-validator';
 
 export enum NodeEnv {
   development = 'development',
@@ -47,6 +47,11 @@ export class Env {
   @Type(() => Number)
   @IsInt()
   HOLD_MAX_HOURS = 48;
+
+  /** Region for phone numbers typed without a country code (ISO 3166 alpha-2). */
+  @IsString()
+  @Matches(/^[A-Z]{2}$/)
+  DEFAULT_PHONE_REGION = 'IN';
 
   /** log | smtp. Every third-party capability is chosen by a *_PROVIDER variable. */
   @IsIn(['log', 'smtp'])

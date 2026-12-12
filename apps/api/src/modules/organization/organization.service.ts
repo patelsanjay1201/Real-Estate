@@ -125,6 +125,43 @@ export class OrganizationService {
     );
   }
 
+  /** Team membership drives TEAM data scope: a manager sees the leads of their team's members. */
+  listTeamMembers(ctx: TenantContext, teamId: string) {
+    return this.db.tenant(ctx, async (tx) => {
+      await this.findTeam(tx, ctx, teamId);
+      return tx.teamMember.findMany({
+        where: { organizationId: ctx.organizationId, teamId },
+        select: { membershipId: true, membership: { select: { user: { select: { fullName: true, email: true } } } } },
+      });
+    });
+  }
+  addTeamMember(ctx: TenantContext, teamId: string, membershipId: string) {
+    return this.db.tenant(ctx, async (tx) => {
+      await this.findTeam(tx, ctx, teamId);
+      const m = await tx.membership.findFirst({ where: { id: membershipId, organizationId: ctx.organizationId, status: 'ACTIVE' } });
+      if (!m) throw businessRule('INVALID_MEMBER', 'Only an active member of this organization can join a team');
+      await tx.teamMember.upsert({
+        where: { organizationId_teamId_membershipId: { organizationId: ctx.organizationId, teamId, membershipId } },
+        create: { organizationId: ctx.organizationId, teamId, membershipId },
+        update: {},
+      });
+      await this.audit.record(tx, ctx, { action: 'team.member_added', entityType: 'team', entityId: teamId, after: { membershipId } });
+    });
+  }
+  removeTeamMember(ctx: TenantContext, teamId: string, membershipId: string) {
+    return this.db.tenant(ctx, async (tx) => {
+      await this.findTeam(tx, ctx, teamId);
+      const { count } = await tx.teamMember.deleteMany({ where: { organizationId: ctx.organizationId, teamId, membershipId } });
+      if (!count) throw notFound('Team member');
+      await this.audit.record(tx, ctx, { action: 'team.member_removed', entityType: 'team', entityId: teamId, before: { membershipId } });
+    });
+  }
+  private async findTeam(tx: Tx, ctx: TenantContext, id: string) {
+    const t = await tx.team.findFirst({ where: { id, organizationId: ctx.organizationId } });
+    if (!t) throw notFound('Team');
+    return t;
+  }
+
   private async assertMember(tx: Tx, ctx: TenantContext, membershipId: string) {
     const m = await tx.membership.findFirst({ where: { id: membershipId, organizationId: ctx.organizationId, status: 'ACTIVE' } });
     if (!m) throw businessRule('INVALID_MANAGER', 'Manager must be an active member of this organization');

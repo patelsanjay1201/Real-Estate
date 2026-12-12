@@ -15,6 +15,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthController } from './modules/health/health.controller';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { LeadsModule } from './modules/leads/leads.module';
 import { MembersModule } from './modules/members/members.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
@@ -56,6 +57,7 @@ import { RolesModule } from './modules/roles/roles.module';
     RolesModule,
     PlatformModule,
     InventoryModule,
+    LeadsModule,
   ],
   controllers: [HealthController],
   providers: [
