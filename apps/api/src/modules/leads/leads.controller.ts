@@ -47,6 +47,14 @@ const lead = (l: LeadRow) => ({
   scoreOrigin: l.scoreOrigin,
   lastInteractionAt: l.lastInteractionAt,
   nextFollowUpAt: l.nextFollowUpAt,
+  responseSla: l.responseDueAt
+    ? {
+        dueAt: l.responseDueAt,
+        respondedAt: l.respondedAt,
+        level: l.slaLevel,
+        overdue: !l.respondedAt && l.responseDueAt <= new Date(),
+      }
+    : null,
   stageChangedAt: l.stageChangedAt,
   lostReason: l.lostReason,
   closedAt: l.closedAt,

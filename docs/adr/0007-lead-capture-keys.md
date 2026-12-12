@@ -23,7 +23,7 @@ Website forms, landing pages and partner systems need to send leads in without a
 
 ## Safe defaults chosen (to confirm)
 
-- A captured lead whose source has an owner gets an automatic first-call task, due `INTAKE_FIRST_CALL_MINUTES` (default 30) after it arrives. Response SLAs and escalation come with assignment rules later in Phase 2.
+- A captured lead whose source has an owner gets an automatic first-call task, due `INTAKE_FIRST_CALL_MINUTES` (default 30) after it arrives. Superseded by ADR 0009: the task is now due at the response deadline.
 - Submitting a form counts as consent to be called back. WhatsApp, SMS and email consent are recorded only when the visitor ticks the consent box.
 - If the source's owner is no longer active, leads arrive unassigned and are visible to organization-wide roles.
 

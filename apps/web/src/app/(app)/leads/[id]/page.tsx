@@ -137,6 +137,14 @@ function describe(a: Activity): string {
       return `Asked again via ${SOURCES[String(d.source)] ?? d.source}${d.campaign ? ` (${d.campaign})` : ''}`;
     case 'UPDATED':
       return 'Details updated';
+    case 'SLA_ESCALATED': {
+      const raw = (a.data ?? {}) as { notified?: unknown };
+      const who = Array.isArray(raw.notified) && raw.notified.length ? ` to ${raw.notified.join(', ')}` : '';
+      if (d.step === 'OWNER_REMINDED') return `No first call yet: reminder sent${who}`;
+      if (d.step === 'MANAGERS_ALERTED') return `Still no first call: alert sent${who}`;
+      if (d.step === 'REASSIGNED') return `Still no first call: handed to ${d.reassignedTo}`;
+      return 'Still no first call, and nobody else was available to take it';
+    }
     case 'TASK_COMPLETED':
       return `Task done: ${d.title}`;
     default:
@@ -323,6 +331,20 @@ function Details({ lead, editable, onDone }: { lead: LeadDetail; editable: boole
           <div><dt className="text-xs text-slate-400">Qualification</dt><dd>{label(lead.qualification)}</dd></div>
           <div><dt className="text-xs text-slate-400">Score</dt><dd>{lead.score ?? '—'}{lead.scoreOrigin === 'AI_SUGGESTED' && ' (AI suggested)'}</dd></div>
           <div><dt className="text-xs text-slate-400">Next follow-up</dt><dd>{time.dateTime(lead.nextFollowUpAt)}</dd></div>
+          {lead.responseSla && (
+            <div>
+              <dt className="text-xs text-slate-400">First call</dt>
+              <dd>
+                {lead.responseSla.respondedAt ? (
+                  <>Made {time.dateTime(lead.responseSla.respondedAt)}</>
+                ) : lead.responseSla.overdue ? (
+                  <Badge tone="red">Overdue since {time.dateTime(lead.responseSla.dueAt)}</Badge>
+                ) : (
+                  <>Due by {time.dateTime(lead.responseSla.dueAt)}</>
+                )}
+              </dd>
+            </div>
+          )}
           <div><dt className="text-xs text-slate-400">Last conversation</dt><dd>{time.dateTime(lead.lastInteractionAt)}</dd></div>
           {lead.requirements && <div className="col-span-2"><dt className="text-xs text-slate-400">Notes</dt><dd className="whitespace-pre-wrap">{lead.requirements}</dd></div>}
           {lead.lostReason && <div className="col-span-2"><dt className="text-xs text-slate-400">Lost because</dt><dd>{lead.lostReason}</dd></div>}

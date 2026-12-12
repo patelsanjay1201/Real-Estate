@@ -13,6 +13,7 @@ import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { REDIS, RedisModule } from './infrastructure/redis/redis.module';
 import { AssignmentModule } from './modules/assignment/assignment.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { SlaModule } from './modules/sla/sla.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthController } from './modules/health/health.controller';
 import { InventoryModule } from './modules/inventory/inventory.module';
@@ -64,6 +65,7 @@ import { RolesModule } from './modules/roles/roles.module';
     TasksModule,
     IntakeModule,
     AssignmentModule,
+    SlaModule,
   ],
   controllers: [HealthController],
   providers: [

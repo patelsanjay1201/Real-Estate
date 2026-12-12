@@ -79,10 +79,9 @@ export class Env {
   @IsInt()
   INTAKE_RATE_PER_MINUTE = 60;
 
-  /** A captured lead with an owner gets a first-call task due this many minutes after it arrives. */
-  @Type(() => Number)
-  @IsInt()
-  INTAKE_FIRST_CALL_MINUTES = 30;
+  /** false stops background jobs (the SLA sweep) in this process. Tests run with false. */
+  @IsIn(['true', 'false'])
+  JOBS_ENABLED = 'true';
 }
 
 export function validateEnv(raw: Record<string, unknown>): Env {

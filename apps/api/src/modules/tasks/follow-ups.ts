@@ -50,7 +50,13 @@ export async function refreshNextFollowUp(tx: Tx, ctx: Pick<TenantContext, 'orga
 }
 
 /** A reassigned lead takes its open tasks from the previous owner to the new one. */
-export async function moveLeadTasks(tx: Tx, ctx: TenantContext, leadId: string, fromId: string | null, toId: string) {
+export async function moveLeadTasks(
+  tx: Tx,
+  ctx: Pick<TenantContext, 'organizationId'>,
+  leadId: string,
+  fromId: string | null,
+  toId: string,
+) {
   if (!fromId) return 0;
   const { count } = await tx.task.updateMany({
     where: { organizationId: ctx.organizationId, leadId, status: 'OPEN', assigneeId: fromId },
