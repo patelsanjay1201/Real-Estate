@@ -5,7 +5,7 @@ import { AppModule } from './app.module';
 import { configureApp } from './bootstrap';
 
 async function main() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
   app.useLogger(app.get(Logger));
   const config = app.get(ConfigService);
   configureApp(app, { webOrigin: config.get('WEB_ORIGIN'), docs: config.get('NODE_ENV') !== 'production' });

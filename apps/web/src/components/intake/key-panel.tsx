@@ -1,8 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Card } from '@/components/ui';
-import { curlSnippet, formSnippet, googleWebhookUrl, IntakeSource } from '@/lib/intake';
+import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { curlSnippet, formSnippet, googleWebhookUrl, IntakeSource, MetaStatus } from '@/lib/intake';
+import { ago } from '@/lib/leads';
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const [copied, setCopied] = useState(false);
@@ -45,6 +48,7 @@ export function ConnectPanel({
 }) {
   if (source.kind === 'EMAIL') return <EmailConnectPanel source={source} revealed={!!revealedKey} address={emailAddress ?? null} />;
   if (source.kind === 'GOOGLE_LEAD_FORM') return <GoogleConnectPanel source={source} revealedKey={revealedKey} />;
+  if (source.kind === 'META_LEAD_ADS') return <MetaConnectPanel source={source} />;
   const key = revealedKey ?? 'PASTE_YOUR_KEY_HERE';
   return (
     <Card>
@@ -169,6 +173,101 @@ function GoogleConnectPanel({ source, revealedKey }: { source: IntakeSource; rev
           kept once.
         </p>
       </div>
+    </Card>
+  );
+}
+
+/**
+ * A Facebook Page is connected through the platform's Meta app: Meta calls one webhook for every
+ * organization, and each source reads its leads with its own Page token.
+ */
+function MetaConnectPanel({ source }: { source: IntakeSource }) {
+  const { can } = useAuth();
+  const [status, setStatus] = useState<MetaStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    api<{ data: MetaStatus }>('/intake-sources/meta-status')
+      .then((r) => setStatus(r.data))
+      .catch(() => setStatus(null));
+  }, []);
+
+  async function subscribe() {
+    setBusy(true);
+    setResult(null);
+    try {
+      await api(`/intake-sources/${source.id}/meta-subscribe`, { method: 'POST' });
+      setResult({ ok: true, text: 'Meta will now send this Page’s new leads here.' });
+    } catch (e) {
+      setResult({ ok: false, text: e instanceof ApiError ? e.message : 'Could not reach Meta' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <h2 className="mb-3 font-semibold text-slate-900">Connect</h2>
+      {status && status.provider === 'none' && (
+        <div className="mb-3">
+          <Alert>
+            Not connected: Meta lead ads are not set up on this server (META_LEADS_PROVIDER is none). Leads from this Page will not arrive
+            until the server has a Meta app configured.
+          </Alert>
+        </div>
+      )}
+      {status && !status.secretsConfigured && (
+        <div className="mb-3">
+          <Alert>The server has no SECRETS_KEY, so a Page token cannot be saved or used.</Alert>
+        </div>
+      )}
+      <dl className="mb-3 space-y-1 text-sm">
+        <div>
+          <dt className="inline text-slate-500">Page id: </dt>
+          <dd className="inline">{source.metaPageId}</dd>
+        </div>
+        <div>
+          <dt className="inline text-slate-500">Page token: </dt>
+          <dd className="inline">
+            {source.hasPageToken
+              ? `saved${source.pageTokenSetAt ? ` ${ago(source.pageTokenSetAt)} ago` : ''}`
+              : 'not saved yet (edit the source to add it)'}
+          </dd>
+        </div>
+        <div>
+          <dt className="inline text-slate-500">Lead forms: </dt>
+          <dd className="inline">{source.metaFormIds.length ? source.metaFormIds.join(', ') : 'every form on the Page'}</dd>
+        </div>
+        {status?.lastWebhookAt && (
+          <div>
+            <dt className="inline text-slate-500">Last call from Meta: </dt>
+            <dd className="inline">{ago(status.lastWebhookAt)} ago (any Page)</dd>
+          </div>
+        )}
+      </dl>
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+        <li>
+          Create a Page access token for this Page with the leads_retrieval and pages_manage_metadata permissions, and save it on this
+          source.
+        </li>
+        <li>Press &quot;Subscribe the Page&quot; so Meta sends this Page&apos;s new leads here.</li>
+        <li>
+          Submit a test lead with Meta&apos;s Lead Ads Testing Tool. It appears below within a minute, and becomes a lead like any other.
+        </li>
+      </ol>
+      {can('intake:manage') && (
+        <div className="mt-3 space-y-2">
+          <Button type="button" variant="secondary" busy={busy} disabled={!source.hasPageToken} onClick={() => void subscribe()}>
+            Subscribe the Page
+          </Button>
+          {result && <Alert tone={result.ok ? 'success' : 'error'}>{result.text}</Alert>}
+        </div>
+      )}
+      <p className="mt-3 text-xs text-slate-500">
+        Meta sends only a lead&apos;s id; the lead is then read from Meta with this Page&apos;s token. If Meta is unavailable it is retried
+        for several hours.
+      </p>
     </Card>
   );
 }

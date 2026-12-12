@@ -40,7 +40,7 @@ export async function createTestApp(): Promise<TestApp> {
     .overrideProvider(Mailer)
     .useValue(mail)
     .compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication({ logger: false, rawBody: true });
   configureApp(app);
   await app.init();
   const owner = new PrismaClient({ datasourceUrl: process.env.TEST_OWNER_DATABASE_URL });
@@ -60,7 +60,7 @@ export async function createTestApp(): Promise<TestApp> {
 /** Empties every tenant table and the rate-limit store. Runs as the owner role (TRUNCATE is not granted to the app). */
 export async function resetDatabase(t: TestApp) {
   await t.owner.$executeRawUnsafe(
-    'TRUNCATE assignment_rule_members, assignment_rules, lead_imports, lead_intakes, intake_sources, tasks, lead_activities, leads, pipeline_transitions, pipeline_stages, contacts, price_list_items, price_lists, unit_holds, units, unit_types, towers, projects, audit_logs, invitations, refresh_tokens, membership_roles, role_permissions, roles, team_members, teams, departments, branches, companies, memberships, users, organizations CASCADE',
+    'TRUNCATE meta_lead_events, assignment_rule_members, assignment_rules, lead_imports, lead_intakes, intake_sources, tasks, lead_activities, leads, pipeline_transitions, pipeline_stages, contacts, price_list_items, price_lists, unit_holds, units, unit_types, towers, projects, audit_logs, invitations, refresh_tokens, membership_roles, role_permissions, roles, team_members, teams, departments, branches, companies, memberships, users, organizations CASCADE',
   );
   const redis = new Redis(process.env.REDIS_URL!);
   await redis.flushdb();

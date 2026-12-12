@@ -75,6 +75,24 @@ export class CreateIntakeSourceDto {
   @Transform(trimEach)
   @Matches(SENDER, { each: true, message: 'Each allowed sender must be an email address or @domain, like @99acres.com' })
   allowedSenders?: string[];
+  @ApiPropertyOptional({ example: '104857600000001', description: 'Meta lead ads: the Facebook Page id' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^\d{1,30}$/, { message: 'metaPageId must be the numeric Facebook Page id' })
+  metaPageId?: string;
+  @ApiPropertyOptional({ type: [String], description: 'Meta lead ads: only these lead form ids; empty takes every form' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @Transform(trimEach)
+  @Matches(/^\d{1,30}$/, { each: true, message: 'Each lead form id must be numeric' })
+  metaFormIds?: string[];
+  @ApiPropertyOptional({ description: 'Meta lead ads: a long-lived Page access token. Write-only: stored encrypted, never returned' })
+  @IsOptional()
+  @IsString()
+  @Length(20, 1000)
+  @Matches(/^\S+$/, { message: 'The Page token cannot contain spaces' })
+  metaPageToken?: string;
   @ApiPropertyOptional({ example: 'https://www.example.com/thank-you' })
   @IsOptional()
   @Matches(URL_RE, { message: 'redirectUrl must be a full http(s) address' })
@@ -117,6 +135,24 @@ export class UpdateIntakeSourceDto {
   @Matches(URL_RE, { message: 'redirectUrl must be a full http(s) address' })
   @MaxLength(500)
   redirectUrl?: string | null;
+  @ApiPropertyOptional({ example: '104857600000001', description: 'Meta lead ads: the Facebook Page id' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^\d{1,30}$/, { message: 'metaPageId must be the numeric Facebook Page id' })
+  metaPageId?: string;
+  @ApiPropertyOptional({ type: [String], description: 'Meta lead ads: only these lead form ids; empty takes every form' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @Transform(trimEach)
+  @Matches(/^\d{1,30}$/, { each: true, message: 'Each lead form id must be numeric' })
+  metaFormIds?: string[];
+  @ApiPropertyOptional({ description: 'Meta lead ads: a long-lived Page access token. Write-only: stored encrypted, never returned' })
+  @IsOptional()
+  @IsString()
+  @Length(20, 1000)
+  @Matches(/^\S+$/, { message: 'The Page token cannot contain spaces' })
+  metaPageToken?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
 
@@ -153,4 +189,11 @@ export class CaptureDto {
   /** Hidden honeypot: people leave it empty, bots fill it in. */
   @IsOptional() @IsString() @MaxLength(500) website?: string;
   @IsOptional() @IsString() @MaxLength(4096) 'cf-turnstile-response'?: string;
+}
+
+export class MetaEventQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: ['PENDING', 'DONE', 'IGNORED', 'FAILED'] })
+  @IsOptional()
+  @IsIn(['PENDING', 'DONE', 'IGNORED', 'FAILED'])
+  status?: string;
 }

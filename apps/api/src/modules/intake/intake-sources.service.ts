@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { IntakeKind, IntakeStatus, Prisma } from '@reos/db';
+import { IntakeKind, IntakeStatus, MetaEventStatus, Prisma } from '@reos/db';
 import { createHash, randomBytes } from 'node:crypto';
 import { businessRule, conflict, notFound, staleVersion } from '../../common/errors';
 import { toPage } from '../../common/pagination';
 import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
+import { SecretBox } from '../../infrastructure/secrets/secret-box';
+import { uuidv7 } from '../../common/uuid';
 import { AuditService } from '../audit/audit.service';
 import * as D from './intake.dto';
 
@@ -23,6 +25,8 @@ export function newKey(kind: IntakeKind = 'API') {
   const key = kind === 'EMAIL' ? `rk_${randomBytes(20).toString('hex')}` : `rk_${randomBytes(24).toString('base64url')}`;
   return { key, hash: hashKey(key), prefix: key.slice(0, 11) };
 }
+/** What a source's stored credential is bound to: it cannot be decrypted as another source's. */
+export const sourceSecretContext = (organizationId: string, sourceId: string) => `intake_source:${organizationId}:${sourceId}`;
 export const hashKey = (key: string) => createHash('sha256').update(key, 'utf8').digest('hex');
 
 @Injectable()
@@ -30,6 +34,7 @@ export class IntakeSourcesService {
   constructor(
     private readonly db: PrismaService,
     private readonly audit: AuditService,
+    private readonly secrets: SecretBox,
   ) {}
 
   list(ctx: TenantContext) {
@@ -57,10 +62,14 @@ export class IntakeSourcesService {
     return this.db.tenant(ctx, async (tx) => {
       await this.checkProject(tx, ctx, dto.projectId);
       if (dto.ownerId) await this.checkOwner(tx, ctx, dto.ownerId);
+      if (dto.kind === 'META_LEAD_ADS' && !dto.metaPageId) throw businessRule('META_PAGE_REQUIRED', 'Enter the Facebook Page id');
       const { key, hash, prefix } = newKey(dto.kind);
+      const id = uuidv7();
+      const meta = dto.kind === 'META_LEAD_ADS';
       const source = await tx.intakeSource
         .create({
           data: {
+            id,
             organizationId: ctx.organizationId,
             name: dto.name,
             kind: dto.kind,
@@ -70,6 +79,9 @@ export class IntakeSourcesService {
             ownerId: dto.ownerId,
             allowedOrigins: normaliseOrigins(dto.allowedOrigins),
             allowedSenders: normaliseSenders(dto.allowedSenders),
+            metaPageId: meta ? dto.metaPageId : null,
+            metaFormIds: meta ? [...new Set(dto.metaFormIds ?? [])] : [],
+            ...(meta && dto.metaPageToken ? this.sealToken(ctx.organizationId, id, dto.metaPageToken) : {}),
             redirectUrl: dto.redirectUrl,
             keyHash: hash,
             keyPrefix: prefix,
@@ -82,7 +94,7 @@ export class IntakeSourcesService {
         action: 'intake_source.created',
         entityType: 'intake_source',
         entityId: source.id,
-        after: { ...dto, keyPrefix: prefix },
+        after: { ...withoutSecret(dto), keyPrefix: prefix },
       });
       return { source, key };
     });
@@ -94,6 +106,10 @@ export class IntakeSourcesService {
       if (expectedVersion !== undefined && before.version !== expectedVersion) throw staleVersion();
       if (dto.projectId) await this.checkProject(tx, ctx, dto.projectId);
       if (dto.ownerId) await this.checkOwner(tx, ctx, dto.ownerId);
+      const meta = before.kind === 'META_LEAD_ADS';
+      if (!meta && (dto.metaPageId !== undefined || dto.metaFormIds !== undefined || dto.metaPageToken !== undefined)) {
+        throw businessRule('NOT_A_META_SOURCE', 'Page id, form ids and Page token apply only to Meta lead ads sources');
+      }
       const after = await tx.intakeSource
         .update({
           where: { id },
@@ -105,6 +121,9 @@ export class IntakeSourcesService {
             ownerId: dto.ownerId,
             allowedOrigins: dto.allowedOrigins === undefined ? undefined : normaliseOrigins(dto.allowedOrigins),
             allowedSenders: dto.allowedSenders === undefined ? undefined : normaliseSenders(dto.allowedSenders),
+            metaPageId: dto.metaPageId,
+            metaFormIds: dto.metaFormIds === undefined ? undefined : [...new Set(dto.metaFormIds)],
+            ...(dto.metaPageToken ? this.sealToken(ctx.organizationId, id, dto.metaPageToken) : {}),
             redirectUrl: dto.redirectUrl,
             active: dto.active,
             version: { increment: 1 },
@@ -112,13 +131,13 @@ export class IntakeSourcesService {
           include: SOURCE_INCLUDE,
         })
         .catch(uniqueName);
-      const changed = Object.keys(dto).filter((k) => (dto as Record<string, unknown>)[k] !== undefined);
+      const changed = Object.keys(withoutSecret(dto)).filter((k) => (dto as Record<string, unknown>)[k] !== undefined);
       await this.audit.record(tx, ctx, {
         action: dto.active === false ? 'intake_source.disabled' : dto.active === true ? 'intake_source.enabled' : 'intake_source.updated',
         entityType: 'intake_source',
         entityId: id,
         before: Object.fromEntries(changed.map((k) => [k, (before as Record<string, unknown>)[k]])),
-        after: dto,
+        after: withoutSecret(dto),
       });
       return after;
     });
@@ -173,7 +192,68 @@ export class IntakeSourcesService {
     );
   }
 
+  /** Meta lead events of a source, newest first: what is waiting, failed, or done. */
+  metaEvents(ctx: TenantContext, sourceId: string, q: D.MetaEventQuery) {
+    return this.db.tenant(ctx, async (tx) => {
+      await this.find(tx, ctx, sourceId);
+      const rows = await tx.metaLeadEvent.findMany({
+        where: { organizationId: ctx.organizationId, sourceId, status: q.status as MetaEventStatus | undefined },
+        orderBy: { id: 'desc' },
+        take: q.limit + 1,
+        ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      });
+      return toPage(rows, q.limit, (r) => r);
+    });
+  }
+
+  /** Puts a failed or ignored Meta lead back in the queue, for example after a new Page token was saved. */
+  retryMetaEvent(ctx: TenantContext, sourceId: string, eventId: string) {
+    return this.db.tenant(ctx, async (tx) => {
+      await this.find(tx, ctx, sourceId);
+      const ev = await tx.metaLeadEvent.findFirst({ where: { id: eventId, sourceId, organizationId: ctx.organizationId } });
+      if (!ev) throw notFound('Meta lead');
+      if (ev.status === 'DONE' || ev.status === 'PENDING')
+        throw businessRule('NOT_RETRYABLE', 'Only failed or skipped Meta leads can be tried again');
+      const after = await tx.metaLeadEvent.update({
+        where: { id: ev.id },
+        data: { status: 'PENDING', attempts: 0, nextAttemptAt: new Date(), lastError: null },
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'meta_lead.retried',
+        entityType: 'intake_source',
+        entityId: sourceId,
+        after: { eventId, leadgenId: ev.leadgenId, previousStatus: ev.status },
+      });
+      return after;
+    });
+  }
+
+  /** The source's decrypted Page token and Page id, for a call to Meta made on a person's request. */
+  metaCredentials(ctx: TenantContext, sourceId: string) {
+    return this.db.tenant(ctx, async (tx) => {
+      const s = await this.find(tx, ctx, sourceId);
+      if (s.kind !== 'META_LEAD_ADS' || !s.metaPageId) throw businessRule('NOT_A_META_SOURCE', 'This is not a Meta lead ads source');
+      if (!s.secretCiphertext) throw businessRule('META_TOKEN_MISSING', 'Save a Page access token first');
+      return { pageId: s.metaPageId, token: this.secrets.open(s.secretCiphertext, sourceSecretContext(ctx.organizationId, s.id)) };
+    });
+  }
+
+  recordMetaSubscribed(ctx: TenantContext, sourceId: string) {
+    return this.db.tenant(ctx, (tx) =>
+      this.audit.record(tx, ctx, {
+        action: 'intake_source.meta_subscribed',
+        entityType: 'intake_source',
+        entityId: sourceId,
+        after: { subscribedFields: ['leadgen'] },
+      }),
+    );
+  }
+
   // ─── Helpers ───────────────────────────────────────────────────────────────
+
+  private sealToken(organizationId: string, sourceId: string, token: string) {
+    return { secretCiphertext: this.secrets.seal(token, sourceSecretContext(organizationId, sourceId)), secretSetAt: new Date() };
+  }
 
   private async find(tx: Tx, ctx: TenantContext, id: string): Promise<SourceRow> {
     const s = await tx.intakeSource.findFirst({ where: { id, organizationId: ctx.organizationId }, include: SOURCE_INCLUDE });
@@ -215,6 +295,12 @@ function tally(rows: { status: IntakeStatus; _count: { _all: number } }[]) {
 /** Lowercase, without a trailing slash, no duplicates. Browsers send origins in this form. */
 function normaliseOrigins(list?: string[]) {
   return [...new Set((list ?? []).map((o) => o.trim().toLowerCase().replace(/\/+$/, '')))];
+}
+
+/** The DTO without the Page token, for audit records. */
+function withoutSecret<T extends { metaPageToken?: string }>(dto: T): Omit<T, 'metaPageToken'> & { metaPageToken?: string } {
+  const { metaPageToken, ...rest } = dto;
+  return metaPageToken === undefined ? rest : { ...rest, metaPageToken: '(replaced)' };
 }
 
 /** Lowercase full addresses or @domain entries, no duplicates. */

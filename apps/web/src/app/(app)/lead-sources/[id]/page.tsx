@@ -7,7 +7,7 @@ import { SourceForm } from '@/components/intake/source-form';
 import { Alert, Badge, Button, Card, EmptyState, Select, Spinner } from '@/components/ui';
 import { api, ApiError, Page } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { Intake, IntakeSource, KINDS, STATUS_TEXT, statusTone } from '@/lib/intake';
+import { Intake, IntakeSource, KINDS, MetaEvent, STATUS_TEXT, statusTone } from '@/lib/intake';
 import { SOURCES } from '@/lib/leads';
 import { useOrgTime } from '@/lib/time';
 
@@ -93,26 +93,28 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
               >
                 {source.active ? 'Switch off' : 'Switch on'}
               </Button>
-              <Button
-                variant="danger"
-                busy={busy}
-                onClick={() =>
-                  void act(async () => {
-                    const r = await api<{
-                      data: IntakeSource;
-                      key: string;
-                      emailAddress: string | null;
-                    }>(`/intake-sources/${id}/rotate-key`, {
-                      method: 'POST',
-                    });
-                    setSource(r.data);
-                    setKey(r.key);
-                    setEmailAddress(r.emailAddress);
-                  })
-                }
-              >
-                Issue new key
-              </Button>
+              {source.kind !== 'META_LEAD_ADS' && (
+                <Button
+                  variant="danger"
+                  busy={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      const r = await api<{
+                        data: IntakeSource;
+                        key: string;
+                        emailAddress: string | null;
+                      }>(`/intake-sources/${id}/rotate-key`, {
+                        method: 'POST',
+                      });
+                      setSource(r.data);
+                      setKey(r.key);
+                      setEmailAddress(r.emailAddress);
+                    })
+                  }
+                >
+                  Issue new key
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -144,7 +146,10 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
         </div>
       )}
       <div className="grid gap-6 lg:grid-cols-[1fr_26rem]">
-        <Submissions sourceId={id} email={source.kind === 'EMAIL'} />
+        <div className="space-y-6">
+          {source.kind === 'META_LEAD_ADS' && <MetaEvents sourceId={id} canRetry={manage} />}
+          <Submissions sourceId={id} email={source.kind === 'EMAIL'} />
+        </div>
         <div className="space-y-6">
           <ConnectPanel source={source} revealedKey={key} emailAddress={emailAddress} />
           {source.kind === 'EMAIL' && (
@@ -276,7 +281,9 @@ function Submissions({ sourceId, email }: { sourceId: string; email: boolean }) 
                         <span className="block text-xs text-slate-400">from {r.email.from ?? 'unknown sender'}</span>
                       </>
                     ) : r.ad ? (
-                      <span className="text-xs text-slate-500">Google campaign {r.ad.campaignId ?? '—'}</span>
+                      <span className="text-xs text-slate-500">
+                        {r.ad.platform === 'google' ? `Google campaign ${r.ad.campaignId ?? '—'}` : `Meta form ${r.ad.formId ?? '—'}`}
+                      </span>
                     ) : (
                       (r.attribution.utm_campaign ?? '—')
                     )}
@@ -313,6 +320,85 @@ function Submissions({ sourceId, email }: { sourceId: string; email: boolean }) 
             Load more
           </Button>
         </div>
+      )}
+    </Card>
+  );
+}
+
+const META_STATUS: Record<MetaEvent['status'], { text: string; tone: 'green' | 'neutral' | 'amber' | 'red' }> = {
+  PENDING: { text: 'Waiting', tone: 'neutral' },
+  DONE: { text: 'Read', tone: 'green' },
+  IGNORED: { text: 'Skipped', tone: 'amber' },
+  FAILED: { text: 'Failed', tone: 'red' },
+};
+
+/** Leads Meta told us about that are still waiting to be read, or could not be read. */
+function MetaEvents({ sourceId, canRetry }: { sourceId: string; canRetry: boolean }) {
+  const time = useOrgTime();
+  const [rows, setRows] = useState<MetaEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<Page<MetaEvent>>(`/intake-sources/${sourceId}/meta-events?limit=50`);
+      setRows(r.data.filter((e) => e.status !== 'DONE'));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not load Meta leads');
+    }
+  }, [sourceId]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set when the fetch this effect starts resolves
+    void load();
+  }, [load]);
+
+  async function retry(id: string) {
+    setBusy(id);
+    try {
+      await api(`/intake-sources/${sourceId}/meta-events/${id}/retry`, { method: 'POST' });
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not retry');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold text-slate-900">Meta leads waiting or not read</h2>
+      <p className="mb-3 text-xs text-slate-500">Leads read successfully are listed under Recent submissions.</p>
+      {error && <Alert>{error}</Alert>}
+      {!rows && !error ? (
+        <Spinner />
+      ) : rows && rows.length === 0 ? (
+        <p className="text-sm text-slate-600">Nothing waiting. Every lead Meta has sent so far was read.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {rows?.map((e) => (
+            <li key={e.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+              <div>
+                <Badge tone={META_STATUS[e.status].tone}>{META_STATUS[e.status].text}</Badge>{' '}
+                <span className="text-slate-700">
+                  Lead {e.leadgenId}
+                  {e.formId && <> · form {e.formId}</>}
+                </span>
+                <span className="block text-xs text-slate-500">
+                  Received {time.dateTime(e.createdAt)} · {e.attempts} attempt{e.attempts === 1 ? '' : 's'}
+                  {e.nextAttemptAt && <> · next try {time.dateTime(e.nextAttemptAt)}</>}
+                </span>
+                {e.lastError && <span className="block text-xs break-all text-slate-600">{e.lastError}</span>}
+              </div>
+              {canRetry && (e.status === 'FAILED' || e.status === 'IGNORED') && (
+                <Button variant="secondary" busy={busy === e.id} onClick={() => void retry(e.id)}>
+                  Try again
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

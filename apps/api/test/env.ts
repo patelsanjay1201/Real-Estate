@@ -7,3 +7,9 @@ process.env.JWT_ACCESS_SECRET ??= 'test-secret-test-secret-test-secret-012345678
 process.env.LOGIN_MAX_FAILURES ??= '5';
 process.env.JOBS_ENABLED ??= 'false';
 process.env.INBOUND_EMAIL_ADDRESS ??= 'leads@inbound.test';
+process.env.META_LEADS_PROVIDER ??= 'graph';
+process.env.META_APP_SECRET ??= 'test-meta-app-secret-0123456789';
+process.env.META_VERIFY_TOKEN ??= 'test-meta-verify-token-0123456789';
+// A stand-in for Meta's Graph API that the Meta lead ads tests start on this port.
+process.env.META_GRAPH_URL ??= 'http://127.0.0.1:47811';
+process.env.SECRETS_KEY ??= 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
