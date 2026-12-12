@@ -398,7 +398,7 @@ function Assign({ lead, onDone }: { lead: LeadDetail; onDone: () => Promise<void
       <form onSubmit={onSubmit} className="space-y-3">
         <h2 className="font-semibold text-slate-900">Owner</h2>
         <Field label="Assigned to" htmlFor="a-owner">
-          <Select id="a-owner" name="ownerId" defaultValue={lead.owner?.id ?? ''} required>
+          <Select key={`${people ? 'ready' : 'loading'}-${lead.owner?.id ?? 'none'}`} id="a-owner" name="ownerId" defaultValue={lead.owner?.id ?? ''} required>
             <option value="" disabled>{people ? 'Choose a person' : 'Loading…'}</option>
             {lead.owner && !people?.some((p) => p.id === lead.owner!.id) && <option value={lead.owner.id}>{lead.owner.fullName}</option>}
             {people?.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}

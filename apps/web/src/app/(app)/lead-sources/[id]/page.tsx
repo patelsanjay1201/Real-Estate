@@ -1,0 +1,262 @@
+'use client';
+
+import Link from 'next/link';
+import { use, useCallback, useEffect, useState } from 'react';
+import { ConnectPanel } from '@/components/intake/key-panel';
+import { SourceForm } from '@/components/intake/source-form';
+import { Alert, Badge, Button, Card, EmptyState, Select, Spinner } from '@/components/ui';
+import { api, ApiError, Page } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { Intake, IntakeSource, KINDS, STATUS_TEXT, statusTone } from '@/lib/intake';
+import { SOURCES } from '@/lib/leads';
+import { useOrgTime } from '@/lib/time';
+
+export default function LeadSourcePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { can } = useAuth();
+  const time = useOrgTime();
+  const [source, setSource] = useState<IntakeSource | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [key, setKey] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const manage = can('intake:manage');
+
+  const load = useCallback(async () => {
+    try {
+      setSource((await api<{ data: IntakeSource }>(`/intake-sources/${id}`)).data);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not load the lead source');
+    }
+  }, [id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set when the fetch this effect starts resolves
+    void load();
+  }, [load]);
+
+  async function act(fn: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Something went wrong');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!source) {
+    return error ? <Alert>{error}</Alert> : <Spinner />;
+  }
+
+  return (
+    <>
+      <nav className="mb-2 text-sm text-slate-500" aria-label="Breadcrumb">
+        <Link href="/lead-sources" className="hover:underline">
+          Lead sources
+        </Link>{' '}
+        / <span className="text-slate-800">{source.name}</span>
+      </nav>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">{source.name}</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {KINDS[source.kind]} · leads tagged {SOURCES[source.channel] ?? source.channel}
+            {source.project && <> · {source.project.name}</>}
+            {source.campaign && <> · campaign {source.campaign}</>} · go to {source.owner?.fullName ?? 'nobody (unassigned)'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {source.active ? <Badge tone="green">On</Badge> : <Badge>Off</Badge>}
+          {manage && (
+            <>
+              <Button variant="secondary" onClick={() => setEditing((v) => !v)}>
+                {editing ? 'Close' : 'Edit'}
+              </Button>
+              <Button
+                variant="secondary"
+                busy={busy}
+                onClick={() =>
+                  void act(async () => {
+                    const r = await api<{ data: IntakeSource }>(`/intake-sources/${id}`, {
+                      method: 'PATCH',
+                      headers: { 'If-Match': String(source.version) },
+                      json: { active: !source.active },
+                    });
+                    setSource(r.data);
+                  })
+                }
+              >
+                {source.active ? 'Switch off' : 'Switch on'}
+              </Button>
+              <Button
+                variant="danger"
+                busy={busy}
+                onClick={() =>
+                  void act(async () => {
+                    const r = await api<{ data: IntakeSource; key: string }>(`/intake-sources/${id}/rotate-key`, { method: 'POST' });
+                    setSource(r.data);
+                    setKey(r.key);
+                  })
+                }
+              >
+                Issue new key
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {key && (
+        <div className="mb-4">
+          <Alert tone="info">The previous key has stopped working. Update your website or partner with the new one.</Alert>
+        </div>
+      )}
+      {editing && (
+        <div className="mb-6">
+          <SourceForm
+            source={source}
+            onSaved={(s) => {
+              setSource(s);
+              setEditing(false);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        </div>
+      )}
+      <div className="grid gap-6 lg:grid-cols-[1fr_26rem]">
+        <Submissions sourceId={id} />
+        <div className="space-y-6">
+          <ConnectPanel source={source} revealedKey={key} />
+          {source.kind === 'WEB_FORM' && (
+            <Card>
+              <h2 className="mb-2 font-semibold text-slate-900">Allowed websites</h2>
+              {source.allowedOrigins.length ? (
+                <ul className="text-sm">
+                  {source.allowedOrigins.map((o) => (
+                    <li key={o}>{o}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-slate-600">Any website may post to this form. Add your site&apos;s address to refuse others.</p>
+              )}
+              {source.redirectUrl && <p className="mt-2 text-sm text-slate-600">Thank-you page: {source.redirectUrl}</p>}
+              <p className="mt-2 text-xs text-slate-400">Created {time.date(source.createdAt)}</p>
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Submissions({ sourceId }: { sourceId: string }) {
+  const time = useOrgTime();
+  const [status, setStatus] = useState('');
+  const [rows, setRows] = useState<Intake[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(
+    async (after?: string) => {
+      setLoading(true);
+      try {
+        const q = new URLSearchParams({ limit: '50' });
+        if (status) q.set('status', status);
+        if (after) q.set('cursor', after);
+        const r = await api<Page<Intake>>(`/intake-sources/${sourceId}/intakes?${q}`);
+        setRows((prev) => (after && prev ? [...prev, ...r.data] : r.data));
+        setCursor(r.page.hasMore ? r.page.nextCursor : null);
+        setError(null);
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : 'Could not load submissions');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [sourceId, status],
+  );
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set when the fetch this effect starts resolves
+    void load();
+  }, [load]);
+
+  return (
+    <Card>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="font-semibold text-slate-900">Recent submissions</h2>
+        <div className="w-48">
+          <label htmlFor="intake-status" className="sr-only">
+            Show
+          </label>
+          <Select id="intake-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All</option>
+            {Object.entries(STATUS_TEXT).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      <p className="mb-3 text-xs text-slate-500">Names and full numbers are on the lead itself, where your data scope decides who sees them.</p>
+      {error && <Alert>{error}</Alert>}
+      {!rows && !error ? (
+        <Spinner />
+      ) : rows && rows.length === 0 ? (
+        <EmptyState title="Nothing received yet">Submissions appear here as soon as the form or partner sends one.</EmptyState>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-slate-500">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Received</th>
+                <th className="py-2 pr-3 font-medium">Result</th>
+                <th className="py-2 pr-3 font-medium">Phone</th>
+                <th className="py-2 pr-3 font-medium">Campaign</th>
+                <th className="py-2 font-medium">Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows?.map((r) => (
+                <tr key={r.id} className="border-t border-slate-100 align-top">
+                  <td className="py-2 pr-3 whitespace-nowrap">{time.dateTime(r.createdAt)}</td>
+                  <td className="py-2 pr-3">
+                    <Badge tone={statusTone(r.status)}>{STATUS_TEXT[r.status]}</Badge>
+                  </td>
+                  <td className="py-2 pr-3">{r.phoneLast4 ? `…${r.phoneLast4}` : '—'}</td>
+                  <td className="py-2 pr-3">{r.attribution.utm_campaign ?? '—'}</td>
+                  <td className="py-2 text-slate-600">
+                    {r.leadId && (
+                      <Link className="underline" href={`/leads/${r.leadId}`}>
+                        Open lead
+                      </Link>
+                    )}
+                    {r.reason && <span>{r.reason}</span>}
+                    {r.attribution.utm_source && <span className="block text-xs text-slate-400">from {r.attribution.utm_source}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {cursor && (
+        <div className="mt-3 flex justify-center">
+          <Button variant="secondary" busy={loading} onClick={() => void load(cursor)}>
+            Load more
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}

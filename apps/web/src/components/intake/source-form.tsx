@@ -1,0 +1,165 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useProjects } from '@/components/leads/use-projects';
+import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
+import { IntakeSource, INTAKE_CHANNELS, KINDS } from '@/lib/intake';
+import { SOURCES } from '@/lib/leads';
+
+/** Creates a lead source, or edits one when `source` is given. */
+export function SourceForm({
+  source,
+  onSaved,
+  onCancel,
+}: {
+  source?: IntakeSource;
+  onSaved: (s: IntakeSource, key?: string) => void | Promise<void>;
+  onCancel?: () => void;
+}) {
+  const projects = useProjects();
+  const [owners, setOwners] = useState<{ id: string; fullName: string }[]>([]);
+  const [kind, setKind] = useState<IntakeSource['kind']>(source?.kind ?? 'WEB_FORM');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const p = source ? 'es' : 'ns';
+
+  useEffect(() => {
+    api<{ data: { id: string; fullName: string }[] }>('/intake-sources/owners')
+      .then((r) => setOwners(r.data))
+      .catch(() => setOwners([]));
+  }, []);
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const text = (k: string) => ((f.get(k) as string) ?? '').trim();
+    const body = {
+      name: text('name'),
+      channel: text('channel'),
+      projectId: text('projectId') || (source ? null : undefined),
+      campaign: text('campaign') || (source ? null : undefined),
+      ownerId: text('ownerId') || (source ? null : undefined),
+      allowedOrigins: text('allowedOrigins')
+        .split(/[\s,]+/)
+        .filter(Boolean),
+      redirectUrl: text('redirectUrl') || (source ? null : undefined),
+    };
+    setBusy(true);
+    setError(null);
+    try {
+      if (source) {
+        const r = await api<{ data: IntakeSource }>(`/intake-sources/${source.id}`, {
+          method: 'PATCH',
+          headers: { 'If-Match': String(source.version) },
+          json: body,
+        });
+        await onSaved(r.data);
+      } else {
+        const r = await api<{ data: IntakeSource; key: string }>('/intake-sources', { method: 'POST', json: { ...body, kind } });
+        await onSaved(r.data, r.key);
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.problem.code === 'STALE_VERSION'
+          ? 'Someone else changed this source. Reload the page and try again.'
+          : err instanceof ApiError
+            ? err.message
+            : 'Could not save',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <form onSubmit={onSubmit} className="space-y-4" aria-label={source ? 'Edit lead source' : 'New lead source'}>
+        {!source && (
+          <div role="radiogroup" aria-label="Where leads come from" className="flex flex-wrap gap-2">
+            {(Object.keys(KINDS) as IntakeSource['kind'][]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={kind === k}
+                onClick={() => setKind(k)}
+                className={`rounded-full px-3 py-1 text-sm ${kind === k ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
+              >
+                {KINDS[k]}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Name" htmlFor={`${p}-name`}>
+            <Input id={`${p}-name`} name="name" required maxLength={120} defaultValue={source?.name} placeholder="Riverside Heights landing page" />
+          </Field>
+          <Field label="Tag leads as" htmlFor={`${p}-channel`}>
+            <Select id={`${p}-channel`} name="channel" defaultValue={source?.channel ?? (kind === 'WEB_FORM' ? 'WEBSITE' : 'CHANNEL_PARTNER')}>
+              {INTAKE_CHANNELS.map((c) => (
+                <option key={c} value={c}>
+                  {SOURCES[c] ?? c}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Project (optional)" htmlFor={`${p}-project`}>
+            <Select id={`${p}-project`} name="projectId" defaultValue={source?.project?.id ?? ''}>
+              <option value="">No project</option>
+              {projects.map((pr) => (
+                <option key={pr.id} value={pr.id}>
+                  {pr.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Campaign (optional)" htmlFor={`${p}-campaign`} hint="Used when the visit has no utm_campaign tag.">
+            <Input id={`${p}-campaign`} name="campaign" maxLength={120} defaultValue={source?.campaign ?? ''} />
+          </Field>
+          <Field label="Give new leads to" htmlFor={`${p}-owner`} hint="They also get a first-call task. Leave unassigned to share out by hand.">
+            <Select id={`${p}-owner`} name="ownerId" defaultValue={source?.owner?.id ?? ''}>
+              <option value="">Unassigned</option>
+              {owners.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.fullName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {(source?.kind ?? kind) === 'WEB_FORM' && (
+            <Field label="Thank-you page (optional)" htmlFor={`${p}-redirect`} hint="Where a plain HTML form sends the visitor after submitting.">
+              <Input id={`${p}-redirect`} name="redirectUrl" type="url" maxLength={500} defaultValue={source?.redirectUrl ?? ''} placeholder="https://www.example.com/thank-you" />
+            </Field>
+          )}
+        </div>
+        {(source?.kind ?? kind) === 'WEB_FORM' && (
+          <Field
+            label="Websites allowed to send leads (optional)"
+            htmlFor={`${p}-origins`}
+            hint="One per line, like https://www.example.com. Leave empty to accept any website."
+          >
+            <textarea
+              id={`${p}-origins`}
+              name="allowedOrigins"
+              rows={2}
+              defaultValue={source?.allowedOrigins.join('\n')}
+              className="block w-full rounded-md border border-slate-300 p-2 text-sm"
+            />
+          </Field>
+        )}
+        <div className="flex gap-2">
+          <Button type="submit" busy={busy}>
+            {source ? 'Save' : 'Create source'}
+          </Button>
+          {onCancel && (
+            <Button type="button" variant="secondary" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+        </div>
+        {error && <Alert>{error}</Alert>}
+      </form>
+    </Card>
+  );
+}

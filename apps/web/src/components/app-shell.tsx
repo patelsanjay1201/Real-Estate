@@ -13,6 +13,7 @@ const NAV = [
   { href: '/leads', label: 'Leads', permission: 'lead:read' },
   { href: '/pipeline', label: 'Pipeline', permission: 'lead:read' },
   { href: '/projects', label: 'Projects', permission: 'project:read' },
+  { href: '/lead-sources', label: 'Lead sources', permission: 'intake:read' },
   { href: '/organization', label: 'Organization', permission: 'org:read' },
   { href: '/members', label: 'Members', permission: 'member:read' },
   { href: '/roles', label: 'Roles', permission: 'role:read' },

@@ -10,6 +10,8 @@ Rule: every external capability is a port (an interface in the API) with adapter
 | WhatsApp | `WHATSAPP_PROVIDER` | planned (Phase 3) | `console` until a number is verified, then the Cloud API | A BSP |
 | Telephony | `TELEPHONY_PROVIDER` | planned (Phase 3) | `manual` call logging | Exotel, Twilio |
 | Voice agent | `VOICE_PROVIDER` | planned (Phase 3) | disabled | ElevenLabs Agents or another provider |
-| Lead sources | per connection | planned (Phase 2) | Web forms, CSV, Meta and Google lead webhooks, portal email parsing | Portal APIs where your plan includes them |
+| Lead sources: website forms and partner systems | per source, in the app | `POST /api/v1/ingest/leads` with a per-source key (built, Milestone 2.1) | Free: your own website or landing page posts to it | |
+| Bot check on website forms | `CAPTCHA_PROVIDER` | `none`, `turnstile` | `none` (honeypot and rate limits); Cloudflare Turnstile is free | |
+| Lead sources: CSV, portals, ads | per connection | planned (later in Phase 2) | CSV import, portal lead-alert emails, Meta and Google lead webhooks | Portal APIs where your plan includes them |
 
 Costs and free allowances change. Check the providers' pricing pages before enabling a paid adapter. The design package lists the sources used in December 2026.
