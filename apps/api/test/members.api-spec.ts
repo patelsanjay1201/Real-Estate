@@ -76,6 +76,9 @@ describe('Members and roles business rules', () => {
           'lead:read',
           'lead:create',
           'lead:update',
+          'task:read',
+          'task:create',
+          'task:update',
         ],
       })
       .expect(201);

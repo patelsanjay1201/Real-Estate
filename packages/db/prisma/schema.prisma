@@ -173,6 +173,7 @@ model Membership {
   teams        TeamMember[]
   managedTeams Team[]           @relation("TeamManager")
   ownedLeads   Lead[]           @relation("LeadOwner")
+  tasks        Task[]           @relation("TaskAssignee")
   invitations  Invitation[]
 
   @@unique([organizationId, userId])
@@ -556,6 +557,7 @@ enum ActivityType {
   ASSIGNED
   UPDATED
   REPEAT_INQUIRY
+  TASK_COMPLETED
 }
 
 enum DataOrigin {
@@ -670,6 +672,7 @@ model Lead {
   preferredUnitType UnitType?       @relation(fields: [preferredUnitTypeId], references: [id], onDelete: SetNull)
   owner             Membership?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   activities        LeadActivity[]
+  tasks             Task[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -696,4 +699,61 @@ model LeadActivity {
 
   @@index([organizationId, leadId, createdAt])
   @@map("lead_activities")
+}
+
+// ─── Milestone 1.4: tasks and follow-ups ─────────────────────────────────────
+
+enum TaskType {
+  FOLLOW_UP
+  CALL
+  WHATSAPP
+  EMAIL
+  MEETING
+  SITE_VISIT
+  DOCUMENT
+  OTHER
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+/// Work someone has to do by a given time, optionally for a lead. A lead's
+/// "next follow-up" is the earliest open task due on that lead.
+model Task {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  title          String
+  description    String?
+  type           TaskType     @default(FOLLOW_UP)
+  priority       TaskPriority @default(NORMAL)
+  status         TaskStatus   @default(OPEN)
+  dueAt          DateTime     @map("due_at") @db.Timestamptz(3)
+  assigneeId     String       @map("assignee_id") @db.Uuid
+  leadId         String?      @map("lead_id") @db.Uuid
+  origin         DataOrigin   @default(HUMAN)
+  createdById    String?      @map("created_by_id") @db.Uuid
+  completedAt    DateTime?    @map("completed_at") @db.Timestamptz(3)
+  completedById  String?      @map("completed_by_id") @db.Uuid
+  outcome        String?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int          @default(0)
+
+  assignee Membership @relation("TaskAssignee", fields: [organizationId, assigneeId], references: [organizationId, id], onDelete: Restrict)
+  lead     Lead?      @relation(fields: [leadId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, assigneeId, status, dueAt])
+  @@index([organizationId, leadId, status])
+  @@map("tasks")
 }

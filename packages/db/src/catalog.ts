@@ -24,6 +24,10 @@ export const PERMISSIONS = {
   'lead:update': 'Update leads, log notes and calls, and move leads between pipeline stages',
   'lead:assign': 'Assign leads to members within your data scope',
   'pipeline:manage': 'Rename pipeline stages and change required fields and allowed moves',
+  'task:read': 'View your tasks, and tasks of people within your data scope',
+  'task:create': 'Create tasks for yourself',
+  'task:update': 'Edit, complete, cancel and reopen tasks you can see',
+  'task:assign': 'Give tasks to other members within your data scope',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -38,6 +42,7 @@ export interface SystemRoleDef {
 
 const VIEW_INVENTORY: PermissionKey[] = ['project:read', 'unit:read'];
 const WORK_LEADS: PermissionKey[] = ['lead:read', 'lead:create', 'lead:update'];
+const OWN_TASKS: PermissionKey[] = ['task:read', 'task:create', 'task:update'];
 
 /** Seeded per organization; kept in sync on every API start. Matrix: design package, section 4. */
 export const SYSTEM_ROLES: SystemRoleDef[] = [
@@ -49,26 +54,26 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     permissions: [
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
-      ...WORK_LEADS, 'lead:assign', 'pipeline:manage',
+      ...WORK_LEADS, 'lead:assign', 'pipeline:manage', ...OWN_TASKS, 'task:assign',
     ],
   },
   {
     key: 'sales_head',
     name: 'Sales Head',
     scope: 'COMPANY',
-    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, 'lead:assign'],
+    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, 'lead:assign', ...OWN_TASKS, 'task:assign'],
   },
   {
     key: 'sales_manager',
     name: 'Sales Manager',
     scope: 'TEAM',
-    permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, 'lead:assign'],
+    permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, 'lead:assign', ...OWN_TASKS, 'task:assign'],
   },
-  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS] },
-  { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS] },
-  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read'] },
-  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read'] },
-  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read'] },
+  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
+  { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
+  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS] },
+  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', ...OWN_TASKS] },
+  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...OWN_TASKS] },
 ];
 
 /** Lead fields a stage can require before a lead may enter it. */
