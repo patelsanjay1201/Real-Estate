@@ -5,6 +5,7 @@ import { RequirePermissions, Tenant } from '../../common/decorators';
 import { businessRule } from '../../common/errors';
 import type { TenantContext } from '../../common/tenant-context';
 import { toMinorString } from '../inventory/money';
+import { LeadMergeService } from './lead-merge.service';
 import * as D from './leads.dto';
 import { LeadRow, LeadsService } from './leads.service';
 import { PipelineService, StageWithNext } from './pipeline.service';
@@ -58,6 +59,7 @@ const lead = (l: LeadRow) => ({
   stageChangedAt: l.stageChangedAt,
   lostReason: l.lostReason,
   closedAt: l.closedAt,
+  mergedIntoId: l.mergedIntoId,
   createdAt: l.createdAt,
   version: l.version,
 });
@@ -75,6 +77,8 @@ const stage = (s: StageWithNext) => ({
 
 const activity = (a: LeadActivity & { actorName: string | null }) => ({
   id: a.id,
+  /** The lead the entry was written on: this lead, or one merged into it. */
+  leadId: a.leadId,
   type: a.type,
   origin: a.origin,
   body: a.body,
@@ -97,7 +101,30 @@ export class LeadsController {
   constructor(
     private readonly leads: LeadsService,
     private readonly pipeline: PipelineService,
+    private readonly merges: LeadMergeService,
   ) {}
+
+  /** Open leads that look like the same person (same email, a shared phone number, or same name plus project or city). */
+  @Get('leads/:id/duplicates')
+  @RequirePermissions('lead:merge')
+  async duplicates(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
+    const found = await this.merges.duplicates(ctx, id);
+    return { data: found.map((d) => ({ lead: lead(d.lead), reasons: d.reasons })) };
+  }
+
+  /** Merges another lead into this one. This lead keeps its source, owner and stage; the other is closed and kept. */
+  @Post('leads/:id/merge')
+  @HttpCode(200)
+  @RequirePermissions('lead:merge')
+  @ApiHeader({ name: 'If-Match', required: false, description: 'The version of this lead you read' })
+  async merge(
+    @Tenant() ctx: TenantContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: D.MergeLeadDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: lead(await this.merges.merge(ctx, id, dto.otherLeadId, parseIfMatch(ifMatch))) };
+  }
 
   @Get('pipeline/stages')
   @RequirePermissions('lead:read')

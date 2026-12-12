@@ -18,7 +18,7 @@
 | Task reminders are in-app only | Overdue tasks show in the sidebar badge, the overview and the Tasks page, but nobody gets an email or WhatsApp nudge, and managers are not alerted | Phase 2: scheduled reminder and escalation jobs (BullMQ) through the notification port |
 | A task on a lead goes only to the lead's owner or to the person creating it | A manager cannot hand one lead task to a colleague without reassigning the lead | Safe default so nobody sees a customer outside their data scope. Revisit if you want shared lead work (for example a site-visit helper) |
 | Tasks have no recurrence or bulk actions | Repeating to-dos must be added one by one | Add with the workflow engine |
-| Duplicate detection matches the phone number only | The same person entered with two different numbers becomes two contacts | Phase 2: fuzzy matching (email, name) and a merge tool that keeps both attributions |
+| Duplicates are suggested, never merged automatically | Someone with `lead:merge` must look at the Possible duplicates card | By design (ADR 0010); revisit after seeing real data |
 | Pipeline settings have an API but no screen yet | Renaming stages or changing allowed moves needs an API call | Add a settings screen with the workflow builder |
 | Lead score is entered by hand | No predictive score yet | AI-suggested score (stored as AI_SUGGESTED) in Phase 3 |
 | Lead capture runs synchronously | Fine for forms; a burst of thousands of leads at once would queue on the database | Accept-store-queue with BullMQ comes with the portal and ad webhooks (later in Phase 2) |
@@ -37,3 +37,5 @@
 | SLA alerts go by email only | With the default `log` email adapter nobody receives them; the lead page and list still show "First call overdue" | Set EMAIL_PROVIDER=smtp (free Brevo or Gmail SMTP); WhatsApp and in-app notifications come with the notification module |
 | An SLA email can be lost if the server stops between saving a step and sending | That reminder is not resent | Deliberate: never double-send (ADR 0009); move to the outbox with retries when the notification module lands |
 | The SLA sweep runs inside the API process | Fine for one or a few API instances | Split into a worker process when load needs it (same code, JOBS_ENABLED switch) |
+| A merge cannot be undone in the app | A wrong merge needs a manual fix | The merged lead is kept intact, so an unmerge can be added if needed |
+| Leads for two different projects cannot be merged | The same person with two interests keeps two leads, and two contacts if the numbers differ | Add a contact-only merge if that turns out to be common |

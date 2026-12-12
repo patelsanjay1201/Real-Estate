@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
+import { Duplicates } from '@/components/leads/duplicates';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
@@ -70,6 +71,14 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
         </div>
       </div>
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+      {lead.mergedIntoId && (
+        <div className="mb-4">
+          <Alert tone="info">
+            This lead was merged into another lead for the same person. Its history now shows there.{' '}
+            <Link href={`/leads/${lead.mergedIntoId}`} className="font-medium underline">Open the lead it was merged into</Link>
+          </Alert>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
@@ -78,9 +87,12 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           <Card>
             <h2 className="mb-3 font-semibold text-slate-900">Timeline</h2>
             <ol className="space-y-4">
-              {activities.map((a) => (
+              {activities.filter((a) => !(a.type === 'MERGED' && a.leadId !== lead.id)).map((a) => (
                 <li key={a.id} className="border-l-2 border-slate-200 pl-3">
-                  <div className="text-sm text-slate-900">{describe(a)}</div>
+                  <div className="text-sm text-slate-900">
+                    {describe(a)}
+                    {a.leadId !== lead.id && <span className="ml-2 text-xs text-slate-500">(from a merged lead)</span>}
+                  </div>
                   {a.body && <p className="mt-0.5 whitespace-pre-wrap text-sm text-slate-600">{a.body}</p>}
                   <div className="mt-0.5 text-xs text-slate-400">
                     {time.dateTime(a.createdAt)}{a.actor?.fullName && ` · ${a.actor.fullName}`}{a.origin !== 'HUMAN' && ` · ${label(a.origin)}`}
@@ -91,6 +103,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           </Card>
         </div>
         <div className="space-y-6">
+          {can('lead:merge') && open && !lead.mergedIntoId && <Duplicates lead={lead} onMerged={reload} />}
           {can('task:read') && <LeadTasks lead={lead} open={open} onChanged={reload} />}
           <Details lead={lead} editable={canUpdate && open} onDone={reload} />
           {can('lead:assign') && <Assign lead={lead} onDone={reload} />}
@@ -145,6 +158,10 @@ function describe(a: Activity): string {
       if (d.step === 'REASSIGNED') return `Still no first call: handed to ${d.reassignedTo}`;
       return 'Still no first call, and nobody else was available to take it';
     }
+    case 'MERGED':
+      return d.mergedIntoId
+        ? `Merged into the lead for ${d.contactName}`
+        : `Merged in the lead for ${d.contactName} (${d.phone}, from ${SOURCES[String(d.source)] ?? d.source}${d.campaign ? `, ${d.campaign}` : ''})`;
     case 'TASK_COMPLETED':
       return `Task done: ${d.title}`;
     default:
@@ -466,6 +483,7 @@ function ContactCard({ lead, editable, onDone }: { lead: LeadDetail; editable: b
       <h2 className="mb-3 font-semibold text-slate-900">Contact and consent</h2>
       <dl className="mb-3 grid grid-cols-2 gap-3 text-sm">
         <div><dt className="text-xs text-slate-400">Phone</dt><dd>{c.phone}</dd></div>
+        {c.altPhone && <div><dt className="text-xs text-slate-400">Other phone</dt><dd>{c.altPhone}</dd></div>}
         <div><dt className="text-xs text-slate-400">City</dt><dd>{c.city ?? '—'}</dd></div>
         <div className="col-span-2"><dt className="text-xs text-slate-400">Email</dt><dd>{c.email ?? '—'}</dd></div>
       </dl>

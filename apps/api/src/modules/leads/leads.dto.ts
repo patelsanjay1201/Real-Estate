@@ -140,6 +140,10 @@ export class MoveStageDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) note?: string;
 }
 
+export class MergeLeadDto {
+  @ApiProperty({ description: 'The lead to merge into this one' }) @IsUUID() otherLeadId!: string;
+}
+
 export class AssignLeadDto {
   @ApiProperty() @IsUUID() ownerId!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;

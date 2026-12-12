@@ -56,7 +56,11 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
   const org = actor.organizationId;
   const c = e.contact;
   const anyOptIn = !!(c.whatsappOptIn || c.smsOptIn || c.emailOptIn);
-  const existing = await tx.contact.findUnique({ where: { organizationId_phone: { organizationId: org, phone: c.phone } } });
+  const byPhone = await tx.contact.findUnique({ where: { organizationId_phone: { organizationId: org, phone: c.phone } } });
+  // A contact merged into another person sends new inquiries to that person.
+  const existing = byPhone?.mergedIntoId
+    ? await tx.contact.findUniqueOrThrow({ where: { organizationId_id: { organizationId: org, id: byPhone.mergedIntoId } } })
+    : byPhone;
   const contact =
     existing ??
     (await tx.contact.create({

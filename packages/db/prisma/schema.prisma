@@ -572,6 +572,7 @@ enum ActivityType {
   REPEAT_INQUIRY
   TASK_COMPLETED
   SLA_ESCALATED
+  MERGED
 }
 
 enum DataOrigin {
@@ -602,8 +603,12 @@ model Contact {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int       @default(0)
+  /// Set when this contact turned out to be the same person as another; new inquiries go to that one.
+  mergedIntoId   String?   @map("merged_into_id") @db.Uuid
 
-  leads Lead[]
+  leads      Lead[]
+  mergedInto Contact?  @relation("ContactMerge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  mergedFrom Contact[] @relation("ContactMerge")
 
   @@unique([organizationId, phone])
   @@unique([organizationId, id])
@@ -683,6 +688,8 @@ model Lead {
   slaLevel            Int           @default(0) @map("sla_level")
   /// When the SLA sweep should next look at this lead. Null when nothing is pending.
   slaNextAt           DateTime?     @map("sla_next_at") @db.Timestamptz(3)
+  /// Set when this lead was merged into another; it is then closed and its history shows on that lead.
+  mergedIntoId        String?       @map("merged_into_id") @db.Uuid
   createdById         String?       @map("created_by_id") @db.Uuid
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -696,6 +703,8 @@ model Lead {
   activities        LeadActivity[]
   tasks             Task[]
   intakes           LeadIntake[]
+  mergedInto        Lead?          @relation("LeadMerge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  mergedFrom        Lead[]         @relation("LeadMerge")
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -704,6 +713,7 @@ model Lead {
   @@index([organizationId, projectId])
   @@index([organizationId, nextFollowUpAt])
   @@index([slaNextAt])
+  @@index([organizationId, mergedIntoId])
   @@map("leads")
 }
 
