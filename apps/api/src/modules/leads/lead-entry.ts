@@ -2,6 +2,7 @@ import type { DataOrigin, LeadSource } from '@reos/db';
 import { businessRule } from '../../common/errors';
 import type { Tx } from '../../infrastructure/prisma/prisma.service';
 import type { AuditActor, AuditService } from '../audit/audit.service';
+import { assignByRules } from '../assignment/assignment-engine';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 
 /** Who is entering the lead: a member (manual entry) or the system (capture from a form, portal or import). */
@@ -36,6 +37,7 @@ export interface LeadEntry {
   budgetMaxMinor?: bigint | null;
   bedrooms?: number | null;
   requirements?: string | null;
+  /** Null lets the organization's assignment rules choose; it stays unassigned if none match. */
   ownerId: string | null;
   origin: DataOrigin;
   /** Extra attribution kept on the CREATED or REPEAT_INQUIRY timeline entry (UTM tags, page, intake id). */
@@ -112,6 +114,8 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
     orderBy: { position: 'asc' },
   });
   if (!firstStage) throw businessRule('NO_PIPELINE', 'The organization has no pipeline stages configured');
+  const byRule = e.ownerId ? null : await assignByRules(tx, org, { source: e.source, projectId: e.projectId });
+  const ownerId = e.ownerId ?? byRule?.memberId ?? null;
   const lead = await tx.lead.create({
     data: {
       organizationId: org,
@@ -125,7 +129,7 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
       budgetMaxMinor: e.budgetMaxMinor,
       bedrooms: e.bedrooms,
       requirements: e.requirements,
-      ownerId: e.ownerId,
+      ownerId,
       stageId: firstStage.id,
       createdById: actor.membershipId,
     },
@@ -138,7 +142,7 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
       type: 'CREATED',
       origin: e.origin,
       actorId: actor.membershipId,
-      data: { source: e.source, campaign: e.campaign ?? null, ownerId: e.ownerId, repeatContact: !!existing, ...e.attribution },
+      data: { source: e.source, campaign: e.campaign ?? null, ownerId, repeatContact: !!existing, ...e.attribution },
     },
   });
   await audit.record(
@@ -152,12 +156,44 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
         source: e.source,
         campaign: e.campaign,
         projectId: e.projectId,
-        ownerId: e.ownerId,
+        ownerId,
         contactId: contact.id,
         newContact: !existing,
       },
     },
     actorType,
   );
+  if (byRule) {
+    await tx.leadActivity.create({
+      data: {
+        organizationId: org,
+        leadId: lead.id,
+        type: 'ASSIGNED',
+        origin: 'SYSTEM',
+        actorId: null,
+        body: null,
+        data: {
+          from: null,
+          to: byRule.memberId,
+          fromName: null,
+          toName: byRule.memberName,
+          ruleId: byRule.ruleId,
+          ruleName: byRule.ruleName,
+        },
+      },
+    });
+    await audit.record(
+      tx,
+      actor,
+      {
+        action: 'lead.assigned',
+        entityType: 'lead',
+        entityId: lead.id,
+        before: { ownerId: null },
+        after: { ownerId, ruleId: byRule.ruleId },
+      },
+      'SYSTEM',
+    );
+  }
   return { kind: 'created', lead, newContact: !existing };
 }

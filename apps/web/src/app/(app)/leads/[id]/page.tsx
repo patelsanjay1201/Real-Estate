@@ -128,7 +128,7 @@ function describe(a: Activity): string {
     case 'STAGE_CHANGED':
       return `Moved from ${d.fromName} to ${d.toName}${d.lostReason ? `: ${d.lostReason}` : ''}`;
     case 'ASSIGNED':
-      return `Assigned to ${d.toName ?? 'someone'}${d.fromName ? ` (was ${d.fromName})` : ''}`;
+      return `Assigned to ${d.toName ?? 'someone'}${d.fromName ? ` (was ${d.fromName})` : ''}${d.ruleName ? ` by the rule “${d.ruleName}”` : ''}`;
     case 'CALL_LOGGED':
       return `${d.direction === 'INBOUND' ? 'Incoming' : 'Outgoing'} call: ${label(String(d.outcome))}${d.durationSeconds ? `, ${Math.round(Number(d.durationSeconds) / 60)} min` : ''}`;
     case 'NOTE':

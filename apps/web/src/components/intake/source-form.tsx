@@ -117,7 +117,7 @@ export function SourceForm({
           <Field label="Campaign (optional)" htmlFor={`${p}-campaign`} hint="Used when the visit has no utm_campaign tag.">
             <Input id={`${p}-campaign`} name="campaign" maxLength={120} defaultValue={source?.campaign ?? ''} />
           </Field>
-          <Field label="Give new leads to" htmlFor={`${p}-owner`} hint="They also get a first-call task. Leave unassigned to share out by hand.">
+          <Field label="Give new leads to" htmlFor={`${p}-owner`} hint="They also get a first-call task. Leave unassigned to let your lead assignment rules decide.">
             <Select id={`${p}-owner`} name="ownerId" defaultValue={source?.owner?.id ?? ''}>
               <option value="">Unassigned</option>
               {owners.map((o) => (

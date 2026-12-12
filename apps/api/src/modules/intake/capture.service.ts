@@ -150,7 +150,9 @@ export class CaptureService {
             attribution,
           });
           const leadId = entry.kind === 'created' ? entry.lead.id : entry.leadId;
-          if (entry.kind === 'created' && ownerId) {
+          // The source's owner, or whoever the assignment rules picked.
+          const firstCallTo = entry.kind === 'created' ? entry.lead.ownerId : null;
+          if (firstCallTo) {
             const due = new Date(Date.now() + this.config.get<number>('INTAKE_FIRST_CALL_MINUTES', 30) * 60_000);
             await setLeadFollowUp(
               tx,
@@ -158,7 +160,7 @@ export class CaptureService {
               leadId,
               due,
               `Call ${dto.name} (new ${source.name} lead)`,
-              ownerId,
+              firstCallTo,
             );
           }
           const intake = await this.writeIntake(tx, {

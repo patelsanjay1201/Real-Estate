@@ -166,16 +166,17 @@ model Membership {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int          @default(0)
 
-  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
-  branch        Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  roles         MembershipRole[]
-  teams         TeamMember[]
-  managedTeams  Team[]           @relation("TeamManager")
-  ownedLeads    Lead[]           @relation("LeadOwner")
-  tasks         Task[]           @relation("TaskAssignee")
-  intakeSources IntakeSource[]   @relation("IntakeSourceOwner")
-  invitations   Invitation[]
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branch          Branch?                @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  roles           MembershipRole[]
+  teams           TeamMember[]
+  managedTeams    Team[]                 @relation("TeamManager")
+  ownedLeads      Lead[]                 @relation("LeadOwner")
+  tasks           Task[]                 @relation("TaskAssignee")
+  intakeSources   IntakeSource[]         @relation("IntakeSourceOwner")
+  invitations     Invitation[]
+  assignmentPools AssignmentRuleMember[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -372,13 +373,14 @@ model Project {
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int           @default(0)
 
-  company       Company        @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
-  towers        Tower[]
-  unitTypes     UnitType[]
-  units         Unit[]
-  priceLists    PriceList[]
-  leads         Lead[]
-  intakeSources IntakeSource[]
+  company         Company          @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
+  towers          Tower[]
+  unitTypes       UnitType[]
+  units           Unit[]
+  priceLists      PriceList[]
+  leads           Lead[]
+  intakeSources   IntakeSource[]
+  assignmentRules AssignmentRule[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -861,4 +863,62 @@ model LeadImport {
   @@unique([organizationId, id])
   @@index([organizationId, createdAt])
   @@map("lead_imports")
+}
+
+// ---------------------------------------------------------------------------
+// Milestone 2.3: lead assignment rules
+// ---------------------------------------------------------------------------
+
+enum AssignmentMethod {
+  /// Each member in turn.
+  ROUND_ROBIN
+  /// The member with the fewest open leads; ties go round robin.
+  LEAST_LOADED
+}
+
+/// Decides who gets a lead that arrives without an owner (lead sources without an owner, imports).
+/// Active rules are tried in position order; the first whose filters match and that has an
+/// eligible member wins.
+model AssignmentRule {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  name           String
+  position       Int
+  active         Boolean          @default(true)
+  /// Empty means any source.
+  sources        LeadSource[]
+  /// Null means any project (and leads without one).
+  projectId      String?          @map("project_id") @db.Uuid
+  method         AssignmentMethod
+  /// The member who got the last lead from this rule; the next turn starts after them.
+  lastMemberId   String?          @map("last_member_id") @db.Uuid
+  assignedCount  Int              @default(0) @map("assigned_count")
+  lastAssignedAt DateTime?        @map("last_assigned_at") @db.Timestamptz(3)
+  createdById    String?          @map("created_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int              @default(0)
+
+  project Project?               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict)
+  members AssignmentRuleMember[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@index([organizationId, position])
+  @@map("assignment_rules")
+}
+
+model AssignmentRuleMember {
+  organizationId String @map("organization_id") @db.Uuid
+  ruleId         String @map("rule_id") @db.Uuid
+  membershipId   String @map("membership_id") @db.Uuid
+  position       Int
+
+  rule       AssignmentRule @relation(fields: [organizationId, ruleId], references: [organizationId, id], onDelete: Cascade)
+  membership Membership     @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([ruleId, membershipId])
+  @@unique([ruleId, position])
+  @@index([organizationId, membershipId])
+  @@map("assignment_rule_members")
 }
