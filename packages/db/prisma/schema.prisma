@@ -839,3 +839,26 @@ model LeadIntake {
   @@index([organizationId, sourceId, createdAt])
   @@map("lead_intakes")
 }
+
+// ─── Milestone 2.2: CSV lead import ──────────────────────────────────────────
+
+/// One uploaded file of leads and what happened to each row. Written once, never changed.
+model LeadImport {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  fileName       String   @map("file_name")
+  total          Int
+  created        Int
+  repeated       Int
+  rejected       Int
+  /// Source, project, campaign and owner applied to rows that did not name their own.
+  defaults       Json
+  /// [{ row, status: CREATED | REPEAT | REJECTED, leadId?, reason? }]
+  results        Json
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt])
+  @@map("lead_imports")
+}
