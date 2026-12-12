@@ -44,6 +44,8 @@ const source = (s: SourceRow) => ({
   // The token itself never leaves the server; only whether one is saved, and when.
   hasPageToken: s.secretCiphertext !== null,
   pageTokenSetAt: s.secretSetAt,
+  whatsappPhoneNumberId: s.whatsappPhoneNumberId,
+  whatsappDisplayPhone: s.whatsappDisplayPhone,
   redirectUrl: s.redirectUrl,
   active: s.active,
   keyPrefix: s.keyPrefix,

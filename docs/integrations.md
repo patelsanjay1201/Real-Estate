@@ -7,7 +7,7 @@ Rule: every external capability is a port (an interface in the API) with adapter
 | Email | `EMAIL_PROVIDER` | `log`, `smtp` | `smtp` with Mailpit locally; a free SMTP account (Gmail, Brevo) in production | SES, SendGrid |
 | LLM | `LLM_PROVIDER` | planned (Phase 3) | Ollama (local) | Gemini, Anthropic, OpenAI |
 | File storage | `STORAGE_PROVIDER` | planned (Phase 4) | MinIO (S3-compatible) | AWS S3, Cloudflare R2 |
-| WhatsApp | `WHATSAPP_PROVIDER` | planned (Phase 3) | `console` until a number is verified, then the Cloud API | A BSP |
+| WhatsApp | `WHATSAPP_PROVIDER` (`none`, `cloud`), with `META_APP_SECRET`, `META_VERIFY_TOKEN`; number id and token per source, in the app | `none` (shows "not connected"), `cloud` (built, Milestone 3.1: receive messages, reply within 24 hours) | Cloud API with a free Meta app: receiving and service replies are free up to the monthly allowance; templates (starting a conversation) are paid and not built yet | A BSP |
 | Telephony | `TELEPHONY_PROVIDER` | planned (Phase 3) | `manual` call logging | Exotel, Twilio |
 | Voice agent | `VOICE_PROVIDER` | planned (Phase 3) | disabled | ElevenLabs Agents or another provider |
 | Lead sources: website forms and partner systems | per source, in the app | `POST /api/v1/ingest/leads` with a per-source key (built, Milestone 2.1) | Free: your own website or landing page posts to it | |

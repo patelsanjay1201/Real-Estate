@@ -14,6 +14,7 @@ const DEFAULT_CHANNEL: Record<IntakeSource['kind'], string> = {
   EMAIL: 'PORTAL_99ACRES',
   GOOGLE_LEAD_FORM: 'GOOGLE_ADS',
   META_LEAD_ADS: 'FACEBOOK',
+  WHATSAPP: 'WHATSAPP',
 };
 
 /** Creates a lead source, or edits one when `source` is given. */
@@ -33,6 +34,7 @@ export function SourceForm({
   const [error, setError] = useState<string | null>(null);
   const p = source ? 'es' : 'ns';
   const meta = (source?.kind ?? kind) === 'META_LEAD_ADS';
+  const whatsapp = (source?.kind ?? kind) === 'WHATSAPP';
 
   useEffect(() => {
     api<{ data: { id: string; fullName: string }[] }>('/intake-sources/owners')
@@ -65,6 +67,14 @@ export function SourceForm({
               .filter(Boolean),
             // Write-only: sent only when typed, so editing other fields keeps the saved token.
             metaPageToken: text('metaPageToken') || undefined,
+          }
+        : {}),
+      ...(whatsapp
+        ? {
+            whatsappPhoneNumberId: text('whatsappPhoneNumberId'),
+            whatsappDisplayPhone: text('whatsappDisplayPhone') || undefined,
+            // Write-only, like the Page token.
+            whatsappToken: text('whatsappToken') || undefined,
           }
         : {}),
     };
@@ -228,6 +238,34 @@ export function SourceForm({
                 defaultValue={source?.metaFormIds.join('\n')}
                 className="block w-full rounded-md border border-slate-300 p-2 text-sm"
               />
+            </Field>
+          </div>
+        )}
+        {whatsapp && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="Phone number id"
+              htmlFor={`${p}-wa-id`}
+              hint="In WhatsApp Manager or the app's WhatsApp > API Setup page. It is a long number, not the phone number."
+            >
+              <Input
+                id={`${p}-wa-id`}
+                name="whatsappPhoneNumberId"
+                required
+                inputMode="numeric"
+                pattern="[0-9]{1,30}"
+                defaultValue={source?.whatsappPhoneNumberId ?? ''}
+              />
+            </Field>
+            <Field label="Number customers see (optional)" htmlFor={`${p}-wa-phone`} hint="Shown to your team, like +91 98200 00000.">
+              <Input id={`${p}-wa-phone`} name="whatsappDisplayPhone" maxLength={24} defaultValue={source?.whatsappDisplayPhone ?? ''} />
+            </Field>
+            <Field
+              label={source?.hasPageToken ? 'Access token (leave empty to keep the saved one)' : 'Access token'}
+              htmlFor={`${p}-wa-token`}
+              hint="A system user token with whatsapp_business_messaging. Stored encrypted; it is never shown again. Needed to reply."
+            >
+              <Input id={`${p}-wa-token`} name="whatsappToken" type="password" autoComplete="off" minLength={20} maxLength={1000} />
             </Field>
           </div>
         )}

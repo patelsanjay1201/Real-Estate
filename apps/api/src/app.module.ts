@@ -20,6 +20,7 @@ import { InventoryModule } from './modules/inventory/inventory.module';
 import { LeadsModule } from './modules/leads/leads.module';
 import { MembersModule } from './modules/members/members.module';
 import { IntakeModule } from './modules/intake/intake.module';
+import { MessagingModule } from './modules/messaging/messaging.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
@@ -64,6 +65,7 @@ import { RolesModule } from './modules/roles/roles.module';
     LeadsModule,
     TasksModule,
     IntakeModule,
+    MessagingModule,
     AssignmentModule,
     SlaModule,
   ],

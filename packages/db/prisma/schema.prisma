@@ -187,6 +187,8 @@ model Membership {
   invitations     Invitation[]
   assignmentPools AssignmentRuleMember[]
 
+  messagesSent Message[] @relation("MessageSender")
+
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
   @@unique([organizationId, id])
@@ -573,6 +575,10 @@ enum ActivityType {
   TASK_COMPLETED
   SLA_ESCALATED
   MERGED
+  /// A WhatsApp (or later SMS or email) message from the customer.
+  MESSAGE_RECEIVED
+  /// A message sent to the customer.
+  MESSAGE_SENT
 }
 
 enum DataOrigin {
@@ -609,6 +615,8 @@ model Contact {
   leads      Lead[]
   mergedInto Contact?  @relation("ContactMerge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   mergedFrom Contact[] @relation("ContactMerge")
+
+  messages Message[]
 
   @@unique([organizationId, phone])
   @@unique([organizationId, id])
@@ -705,6 +713,8 @@ model Lead {
   intakes           LeadIntake[]
   mergedInto        Lead?          @relation("LeadMerge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   mergedFrom        Lead[]         @relation("LeadMerge")
+
+  messages Message[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -805,6 +815,8 @@ enum IntakeKind {
   GOOGLE_LEAD_FORM
   /// Lead ads on a Facebook Page (Facebook and Instagram), delivered by Meta's leadgen webhook and read with the Page's token.
   META_LEAD_ADS
+  /// A WhatsApp Business number on the Cloud API: incoming messages become leads and conversations.
+  WHATSAPP
 }
 
 enum IntakeStatus {
@@ -822,44 +834,49 @@ enum IntakeStatus {
 
 /// A configured way leads arrive automatically. Each has its own key; the key is stored only as a hash.
 model IntakeSource {
-  id               String     @id @default(uuid(7)) @db.Uuid
-  organizationId   String     @map("organization_id") @db.Uuid
-  name             String
-  kind             IntakeKind
+  id                    String     @id @default(uuid(7)) @db.Uuid
+  organizationId        String     @map("organization_id") @db.Uuid
+  name                  String
+  kind                  IntakeKind
   /// What leads from here are tagged as (Website, Landing page, a portal...).
-  channel          LeadSource
-  projectId        String?    @map("project_id") @db.Uuid
-  campaign         String?
+  channel               LeadSource
+  projectId             String?    @map("project_id") @db.Uuid
+  campaign              String?
   /// Who new leads go to. Empty means unassigned (visible to organization-wide roles).
-  ownerId          String?    @map("owner_id") @db.Uuid
+  ownerId               String?    @map("owner_id") @db.Uuid
   /// Browser origins allowed to post to a web form source, e.g. https://www.example.com. Empty allows any.
-  allowedOrigins   String[]   @default([]) @map("allowed_origins")
+  allowedOrigins        String[]   @default([]) @map("allowed_origins")
   /// Email sources: senders allowed to deliver alerts, as full addresses or @domain. Empty allows any.
-  allowedSenders   String[]   @default([]) @map("allowed_senders")
+  allowedSenders        String[]   @default([]) @map("allowed_senders")
   /// Meta lead ads: the Facebook Page whose leads this source takes.
-  metaPageId       String?    @map("meta_page_id")
+  metaPageId            String?    @map("meta_page_id")
   /// Meta lead ads: only these lead form ids. Empty takes every form on the Page.
-  metaFormIds      String[]   @default([]) @map("meta_form_ids")
+  metaFormIds           String[]   @default([]) @map("meta_form_ids")
   /// A credential for the source (Meta: the Page access token), AES-256-GCM encrypted with SECRETS_KEY. Never returned by the API.
-  secretCiphertext String?    @map("secret_ciphertext")
-  secretSetAt      DateTime?  @map("secret_set_at") @db.Timestamptz(3)
+  secretCiphertext      String?    @map("secret_ciphertext")
+  secretSetAt           DateTime?  @map("secret_set_at") @db.Timestamptz(3)
+  /// WhatsApp: the Cloud API phone number id. One number belongs to one source in the whole platform.
+  whatsappPhoneNumberId String?    @unique @map("whatsapp_phone_number_id")
+  /// WhatsApp: the number as people see it, e.g. +91 98200 00000.
+  whatsappDisplayPhone  String?    @map("whatsapp_display_phone")
   /// Where a plain HTML form sends the visitor after submitting.
-  redirectUrl      String?    @map("redirect_url")
-  active           Boolean    @default(true)
+  redirectUrl           String?    @map("redirect_url")
+  active                Boolean    @default(true)
   /// SHA-256 of the key (hex). The key itself is shown once and never stored.
-  keyHash          String     @unique @map("key_hash")
+  keyHash               String     @unique @map("key_hash")
   /// First characters of the key, to recognise it in lists.
-  keyPrefix        String     @map("key_prefix")
-  lastUsedAt       DateTime?  @map("last_used_at") @db.Timestamptz(3)
-  createdById      String     @map("created_by_id") @db.Uuid
-  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version          Int        @default(0)
+  keyPrefix             String     @map("key_prefix")
+  lastUsedAt            DateTime?  @map("last_used_at") @db.Timestamptz(3)
+  createdById           String     @map("created_by_id") @db.Uuid
+  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version               Int        @default(0)
 
   project    Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
   owner      Membership?     @relation("IntakeSourceOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   intakes    LeadIntake[]
   metaEvents MetaLeadEvent[]
+  messages   Message[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, name])
@@ -1013,4 +1030,68 @@ model MetaLeadEvent {
   @@index([status, nextAttemptAt])
   @@index([organizationId, sourceId, createdAt])
   @@map("meta_lead_events")
+}
+
+// ---------------------------------------------------------------------------
+// Milestone 3.1: WhatsApp conversations
+// ---------------------------------------------------------------------------
+
+enum MessageChannel {
+  WHATSAPP
+}
+
+enum MessageDirection {
+  IN
+  OUT
+}
+
+enum MessageStatus {
+  /// From the customer.
+  RECEIVED
+  /// Being handed to the provider.
+  SENDING
+  /// Accepted by the provider.
+  SENT
+  DELIVERED
+  READ
+  /// The provider refused it or could not deliver it; see error.
+  FAILED
+}
+
+/**
+ * One message in a conversation with a contact, through one of the organization's numbers.
+ */
+model Message {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  organizationId    String           @map("organization_id") @db.Uuid
+  /// The number (lead source) it went through.
+  sourceId          String           @map("source_id") @db.Uuid
+  contactId         String           @map("contact_id") @db.Uuid
+  /// The lead it belongs to, when the contact had one open.
+  leadId            String?          @map("lead_id") @db.Uuid
+  channel           MessageChannel
+  direction         MessageDirection
+  /// The provider's id (WhatsApp wamid). Unique per number.
+  providerMessageId String?          @map("provider_message_id")
+  /// text, image, audio, document, location... Only text bodies are stored in full.
+  type              String
+  body              String
+  status            MessageStatus
+  error             String?
+  sentById          String?          @map("sent_by_id") @db.Uuid
+  /// When the provider says the customer sent it (incoming) or when it was handed over (outgoing).
+  at                DateTime         @default(now()) @db.Timestamptz(3)
+  statusAt          DateTime?        @map("status_at") @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  source  IntakeSource @relation(fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Restrict)
+  contact Contact      @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict)
+  lead    Lead?        @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  sentBy  Membership?  @relation("MessageSender", fields: [organizationId, sentById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, sourceId, providerMessageId])
+  @@index([organizationId, contactId, at])
+  @@index([organizationId, leadId, at])
+  @@map("messages")
 }

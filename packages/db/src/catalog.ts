@@ -25,6 +25,7 @@ export const PERMISSIONS = {
   'lead:assign': 'Assign leads to members within your data scope',
   'lead:merge': 'Merge two leads for the same person into one, keeping both histories and sources',
   'lead:import': 'Import leads from a CSV file (past leads, portal exports) and see import reports',
+  'message:send': 'Send WhatsApp messages to leads you can see (replies within the customer service window)',
   'pipeline:manage': 'Rename pipeline stages and change required fields and allowed moves',
   'task:read': 'View your tasks, and tasks of people within your data scope',
   'task:create': 'Create tasks for yourself',
@@ -32,7 +33,7 @@ export const PERMISSIONS = {
   'task:assign': 'Give tasks to other members within your data scope',
   'assignment:read': 'View the rules that share out new leads',
   'assignment:manage': 'Create and change the rules that share out new leads',
-  'intake:read': 'View lead sources (website forms, partner feeds, lead-alert emails) and the submissions they received',
+  'intake:read': 'View lead sources (website forms, partner feeds, lead-alert emails, ad forms, WhatsApp numbers) and what they received',
   'intake:manage': 'Create lead sources, issue and rotate their keys, and choose where their leads go',
 } as const;
 
@@ -47,7 +48,7 @@ export interface SystemRoleDef {
 }
 
 const VIEW_INVENTORY: PermissionKey[] = ['project:read', 'unit:read'];
-const WORK_LEADS: PermissionKey[] = ['lead:read', 'lead:create', 'lead:update'];
+const WORK_LEADS: PermissionKey[] = ['lead:read', 'lead:create', 'lead:update', 'message:send'];
 const OWN_TASKS: PermissionKey[] = ['task:read', 'task:create', 'task:update'];
 
 /** Seeded per organization; kept in sync on every API start. Matrix: design package, section 4. */

@@ -40,6 +40,7 @@ export const INTAKE_CHANNELS: LeadSource[] = [
   'PORTAL_HOUSING',
   'PORTAL_NOBROKER',
   'EMAIL',
+  'WHATSAPP',
   'REFERRAL',
   'CHANNEL_PARTNER',
 ];
@@ -93,6 +94,24 @@ export class CreateIntakeSourceDto {
   @Length(20, 1000)
   @Matches(/^\S+$/, { message: 'The Page token cannot contain spaces' })
   metaPageToken?: string;
+  @ApiPropertyOptional({ example: '106540352242922', description: 'WhatsApp: the Cloud API phone number id (not the phone number)' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^\d{1,30}$/, { message: 'whatsappPhoneNumberId must be the numeric phone number id from WhatsApp Manager' })
+  whatsappPhoneNumberId?: string;
+  @ApiPropertyOptional({ example: '+91 98200 00000', description: 'WhatsApp: the number as customers see it' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^\+?[0-9 ()-]{6,24}$/, { message: 'whatsappDisplayPhone must be a phone number' })
+  whatsappDisplayPhone?: string;
+  @ApiPropertyOptional({
+    description: 'WhatsApp: an access token with whatsapp_business_messaging. Write-only: stored encrypted, never returned',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(20, 1000)
+  @Matches(/^\S+$/, { message: 'The WhatsApp token cannot contain spaces' })
+  whatsappToken?: string;
   @ApiPropertyOptional({ example: 'https://www.example.com/thank-you' })
   @IsOptional()
   @Matches(URL_RE, { message: 'redirectUrl must be a full http(s) address' })
@@ -153,6 +172,24 @@ export class UpdateIntakeSourceDto {
   @Length(20, 1000)
   @Matches(/^\S+$/, { message: 'The Page token cannot contain spaces' })
   metaPageToken?: string;
+  @ApiPropertyOptional({ example: '106540352242922', description: 'WhatsApp: the Cloud API phone number id (not the phone number)' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^\d{1,30}$/, { message: 'whatsappPhoneNumberId must be the numeric phone number id from WhatsApp Manager' })
+  whatsappPhoneNumberId?: string;
+  @ApiPropertyOptional({ example: '+91 98200 00000', description: 'WhatsApp: the number as customers see it' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^\+?[0-9 ()-]{6,24}$/, { message: 'whatsappDisplayPhone must be a phone number' })
+  whatsappDisplayPhone?: string;
+  @ApiPropertyOptional({
+    description: 'WhatsApp: an access token with whatsapp_business_messaging. Write-only: stored encrypted, never returned',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(20, 1000)
+  @Matches(/^\S+$/, { message: 'The WhatsApp token cannot contain spaces' })
+  whatsappToken?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
 
