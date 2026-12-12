@@ -17,6 +17,7 @@ import { HealthController } from './modules/health/health.controller';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { LeadsModule } from './modules/leads/leads.module';
 import { MembersModule } from './modules/members/members.module';
+import { IntakeModule } from './modules/intake/intake.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
@@ -36,7 +37,7 @@ import { RolesModule } from './modules/roles/roles.module';
             return id;
           },
           // Never log credentials, tokens or cookies.
-          redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+          redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]', 'res.headers["set-cookie"]'],
           transport: config.get('NODE_ENV') === 'development' ? { target: 'pino-pretty' } : undefined,
         },
       }),
@@ -60,6 +61,7 @@ import { RolesModule } from './modules/roles/roles.module';
     InventoryModule,
     LeadsModule,
     TasksModule,
+    IntakeModule,
   ],
   controllers: [HealthController],
   providers: [

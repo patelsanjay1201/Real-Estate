@@ -65,6 +65,24 @@ export class Env {
   @ValidateIf((e: Env) => e.EMAIL_PROVIDER === 'smtp')
   @IsString()
   EMAIL_FROM?: string;
+
+  /** none | turnstile. Bot check for public website forms; Cloudflare Turnstile is free. */
+  @IsIn(['none', 'turnstile'])
+  CAPTCHA_PROVIDER = 'none';
+
+  @ValidateIf((e: Env) => e.CAPTCHA_PROVIDER === 'turnstile')
+  @IsString()
+  TURNSTILE_SECRET_KEY?: string;
+
+  /** Most submissions one lead source accepts per minute, across all senders. */
+  @Type(() => Number)
+  @IsInt()
+  INTAKE_RATE_PER_MINUTE = 60;
+
+  /** A captured lead with an owner gets a first-call task due this many minutes after it arrives. */
+  @Type(() => Number)
+  @IsInt()
+  INTAKE_FIRST_CALL_MINUTES = 30;
 }
 
 export function validateEnv(raw: Record<string, unknown>): Env {

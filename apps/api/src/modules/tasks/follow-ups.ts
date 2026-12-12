@@ -1,4 +1,7 @@
 import type { TenantContext } from '../../common/tenant-context';
+
+/** A member, or the system (membershipId null) when a lead arrives on its own. */
+type Actor = Pick<TenantContext, 'organizationId'> & { membershipId: string | null };
 import type { Tx } from '../../infrastructure/prisma/prisma.service';
 
 /**
@@ -8,7 +11,7 @@ import type { Tx } from '../../infrastructure/prisma/prisma.service';
  */
 
 /** Sets (or clears, with null) the lead's automatic follow-up task, then refreshes nextFollowUpAt. */
-export async function setLeadFollowUp(tx: Tx, ctx: TenantContext, leadId: string, dueAt: Date | null, title: string, assigneeId: string) {
+export async function setLeadFollowUp(tx: Tx, ctx: Actor, leadId: string, dueAt: Date | null, title: string, assigneeId: string) {
   const existing = await tx.task.findFirst({
     where: { organizationId: ctx.organizationId, leadId, status: 'OPEN', origin: 'SYSTEM', type: 'FOLLOW_UP' },
   });
@@ -37,7 +40,7 @@ export async function setLeadFollowUp(tx: Tx, ctx: TenantContext, leadId: string
 }
 
 /** nextFollowUpAt = the earliest due open task on the lead, or null. */
-export async function refreshNextFollowUp(tx: Tx, ctx: TenantContext, leadId: string) {
+export async function refreshNextFollowUp(tx: Tx, ctx: Pick<TenantContext, 'organizationId'>, leadId: string) {
   const next = await tx.task.findFirst({
     where: { organizationId: ctx.organizationId, leadId, status: 'OPEN' },
     orderBy: { dueAt: 'asc' },

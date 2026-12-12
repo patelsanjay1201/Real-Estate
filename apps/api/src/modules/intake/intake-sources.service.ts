@@ -1,0 +1,219 @@
+import { Injectable } from '@nestjs/common';
+import { IntakeStatus, Prisma } from '@reos/db';
+import { createHash, randomBytes } from 'node:crypto';
+import { businessRule, conflict, notFound, staleVersion } from '../../common/errors';
+import { toPage } from '../../common/pagination';
+import type { TenantContext } from '../../common/tenant-context';
+import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import * as D from './intake.dto';
+
+export const SOURCE_INCLUDE = {
+  project: { select: { id: true, name: true } },
+  owner: { select: { id: true, status: true, user: { select: { fullName: true } } } },
+} satisfies Prisma.IntakeSourceInclude;
+export type SourceRow = Prisma.IntakeSourceGetPayload<{ include: typeof SOURCE_INCLUDE }>;
+
+/** Keys look like rk_ followed by 32 random URL-safe characters (192 bits). */
+export function newKey() {
+  const key = `rk_${randomBytes(24).toString('base64url')}`;
+  return { key, hash: hashKey(key), prefix: key.slice(0, 11) };
+}
+export const hashKey = (key: string) => createHash('sha256').update(key, 'utf8').digest('hex');
+
+@Injectable()
+export class IntakeSourcesService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  list(ctx: TenantContext) {
+    return this.db.tenant(ctx, async (tx) => {
+      const rows = await tx.intakeSource.findMany({
+        where: { organizationId: ctx.organizationId },
+        include: SOURCE_INCLUDE,
+        orderBy: [{ active: 'desc' }, { name: 'asc' }],
+      });
+      const counts = await tx.leadIntake.groupBy({
+        by: ['sourceId', 'status'],
+        where: { organizationId: ctx.organizationId, createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } },
+        _count: { _all: true },
+      });
+      return rows.map((r) => ({ row: r, last30Days: tally(counts.filter((c) => c.sourceId === r.id)) }));
+    });
+  }
+
+  get(ctx: TenantContext, id: string) {
+    return this.db.tenant(ctx, (tx) => this.find(tx, ctx, id));
+  }
+
+  /** Creates the source and returns its key. The key is shown once; only its hash is kept. */
+  create(ctx: TenantContext, dto: D.CreateIntakeSourceDto) {
+    return this.db.tenant(ctx, async (tx) => {
+      await this.checkProject(tx, ctx, dto.projectId);
+      if (dto.ownerId) await this.checkOwner(tx, ctx, dto.ownerId);
+      const { key, hash, prefix } = newKey();
+      const source = await tx.intakeSource
+        .create({
+          data: {
+            organizationId: ctx.organizationId,
+            name: dto.name,
+            kind: dto.kind,
+            channel: dto.channel,
+            projectId: dto.projectId,
+            campaign: dto.campaign || null,
+            ownerId: dto.ownerId,
+            allowedOrigins: normaliseOrigins(dto.allowedOrigins),
+            redirectUrl: dto.redirectUrl,
+            keyHash: hash,
+            keyPrefix: prefix,
+            createdById: ctx.membershipId,
+          },
+          include: SOURCE_INCLUDE,
+        })
+        .catch(uniqueName);
+      await this.audit.record(tx, ctx, {
+        action: 'intake_source.created',
+        entityType: 'intake_source',
+        entityId: source.id,
+        after: { ...dto, keyPrefix: prefix },
+      });
+      return { source, key };
+    });
+  }
+
+  update(ctx: TenantContext, id: string, dto: D.UpdateIntakeSourceDto, expectedVersion?: number) {
+    return this.db.tenant(ctx, async (tx) => {
+      const before = await this.lock(tx, ctx, id);
+      if (expectedVersion !== undefined && before.version !== expectedVersion) throw staleVersion();
+      if (dto.projectId) await this.checkProject(tx, ctx, dto.projectId);
+      if (dto.ownerId) await this.checkOwner(tx, ctx, dto.ownerId);
+      const after = await tx.intakeSource
+        .update({
+          where: { id },
+          data: {
+            name: dto.name,
+            channel: dto.channel,
+            projectId: dto.projectId,
+            campaign: dto.campaign === undefined ? undefined : dto.campaign || null,
+            ownerId: dto.ownerId,
+            allowedOrigins: dto.allowedOrigins === undefined ? undefined : normaliseOrigins(dto.allowedOrigins),
+            redirectUrl: dto.redirectUrl,
+            active: dto.active,
+            version: { increment: 1 },
+          },
+          include: SOURCE_INCLUDE,
+        })
+        .catch(uniqueName);
+      const changed = Object.keys(dto).filter((k) => (dto as Record<string, unknown>)[k] !== undefined);
+      await this.audit.record(tx, ctx, {
+        action: dto.active === false ? 'intake_source.disabled' : dto.active === true ? 'intake_source.enabled' : 'intake_source.updated',
+        entityType: 'intake_source',
+        entityId: id,
+        before: Object.fromEntries(changed.map((k) => [k, (before as Record<string, unknown>)[k]])),
+        after: dto,
+      });
+      return after;
+    });
+  }
+
+  /** Replaces the key. The old key stops working at once. */
+  rotateKey(ctx: TenantContext, id: string) {
+    return this.db.tenant(ctx, async (tx) => {
+      const before = await this.lock(tx, ctx, id);
+      const { key, hash, prefix } = newKey();
+      const source = await tx.intakeSource.update({
+        where: { id },
+        data: { keyHash: hash, keyPrefix: prefix, version: { increment: 1 } },
+        include: SOURCE_INCLUDE,
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'intake_source.key_rotated',
+        entityType: 'intake_source',
+        entityId: id,
+        before: { keyPrefix: before.keyPrefix },
+        after: { keyPrefix: prefix },
+      });
+      return { source, key };
+    });
+  }
+
+  intakes(ctx: TenantContext, sourceId: string, q: D.IntakeQuery) {
+    return this.db.tenant(ctx, async (tx) => {
+      await this.find(tx, ctx, sourceId);
+      const rows = await tx.leadIntake.findMany({
+        where: { organizationId: ctx.organizationId, sourceId, status: q.status as IntakeStatus | undefined },
+        orderBy: { id: 'desc' },
+        take: q.limit + 1,
+        ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      });
+      return toPage(rows, q.limit, (r) => r);
+    });
+  }
+
+  /** Members who can be given a source's leads: active, and able to work leads. */
+  owners(ctx: TenantContext) {
+    return this.db.tenant(ctx, (tx) =>
+      tx.membership.findMany({
+        where: {
+          organizationId: ctx.organizationId,
+          status: 'ACTIVE',
+          roles: { some: { role: { permissions: { some: { permissionKey: 'lead:update' } } } } },
+        },
+        select: { id: true, user: { select: { fullName: true } } },
+        orderBy: { user: { fullName: 'asc' } },
+      }),
+    );
+  }
+
+  // ─── Helpers ───────────────────────────────────────────────────────────────
+
+  private async find(tx: Tx, ctx: TenantContext, id: string): Promise<SourceRow> {
+    const s = await tx.intakeSource.findFirst({ where: { id, organizationId: ctx.organizationId }, include: SOURCE_INCLUDE });
+    if (!s) throw notFound('Lead source');
+    return s;
+  }
+
+  private async lock(tx: Tx, ctx: TenantContext, id: string): Promise<SourceRow> {
+    await tx.$queryRaw`SELECT id FROM intake_sources WHERE id = ${id}::uuid AND organization_id = ${ctx.organizationId}::uuid FOR UPDATE`;
+    return this.find(tx, ctx, id);
+  }
+
+  private async checkProject(tx: Tx, ctx: TenantContext, projectId?: string | null) {
+    if (!projectId) return;
+    const p = await tx.project.findFirst({ where: { id: projectId, organizationId: ctx.organizationId }, select: { id: true } });
+    if (!p) throw businessRule('UNKNOWN_PROJECT', 'The project does not exist');
+  }
+
+  private async checkOwner(tx: Tx, ctx: TenantContext, ownerId: string) {
+    const m = await tx.membership.findFirst({
+      where: {
+        id: ownerId,
+        organizationId: ctx.organizationId,
+        status: 'ACTIVE',
+        roles: { some: { role: { permissions: { some: { permissionKey: 'lead:update' } } } } },
+      },
+      select: { id: true },
+    });
+    if (!m) throw businessRule('INVALID_OWNER', 'Leads can only go to an active member who can work leads');
+  }
+}
+
+function tally(rows: { status: IntakeStatus; _count: { _all: number } }[]) {
+  const t = { CREATED: 0, REPEAT: 0, REJECTED: 0, SPAM: 0 };
+  for (const r of rows) t[r.status] = r._count._all;
+  return t;
+}
+
+/** Lowercase, without a trailing slash, no duplicates. Browsers send origins in this form. */
+function normaliseOrigins(list?: string[]) {
+  return [...new Set((list ?? []).map((o) => o.trim().toLowerCase().replace(/\/+$/, '')))];
+}
+
+function uniqueName(e: unknown): never {
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+    throw conflict('NAME_TAKEN', 'Another lead source already has this name');
+  }
+  throw e;
+}

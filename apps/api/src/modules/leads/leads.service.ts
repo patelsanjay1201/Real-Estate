@@ -9,16 +9,11 @@ import { assignableMemberIds, leadScopeWhere } from './lead-scope';
 import * as D from './leads.dto';
 import { PipelineService, StageWithNext } from './pipeline.service';
 import { toE164 } from './phone';
+import { LEAD_INCLUDE, type LeadRow } from './lead-include';
+import { enterLead } from './lead-entry';
 import { cancelLeadTasks, moveLeadTasks, setLeadFollowUp } from '../tasks/follow-ups';
 
-export const LEAD_INCLUDE = {
-  contact: true,
-  stage: { select: { id: true, key: true, name: true, category: true } },
-  owner: { select: { id: true, user: { select: { fullName: true } } } },
-  project: { select: { id: true, name: true } },
-  preferredUnitType: { select: { id: true, name: true } },
-} satisfies Prisma.LeadInclude;
-export type LeadRow = Prisma.LeadGetPayload<{ include: typeof LEAD_INCLUDE }>;
+export { LEAD_INCLUDE, type LeadRow } from './lead-include';
 
 const CONNECTED_OUTCOMES = new Set(['CONNECTED', 'CALLBACK_REQUESTED', 'NOT_INTERESTED']);
 const big = (v?: string | null) => (v === undefined ? undefined : v === null ? null : BigInt(v));
@@ -166,102 +161,33 @@ export class LeadsService {
       }
 
       const c = dto.contact;
-      const anyOptIn = !!(c.whatsappOptIn || c.smsOptIn || c.emailOptIn);
-      const existing = await tx.contact.findUnique({ where: { organizationId_phone: { organizationId: ctx.organizationId, phone } } });
-      const contact =
-        existing ??
-        (await tx.contact.create({
-          data: {
-            organizationId: ctx.organizationId,
-            fullName: c.fullName,
-            phone,
-            email: c.email?.toLowerCase(),
-            altPhone,
-            city: c.city,
-            callOptIn: c.callOptIn ?? true,
-            whatsappOptIn: c.whatsappOptIn ?? false,
-            smsOptIn: c.smsOptIn ?? false,
-            emailOptIn: c.emailOptIn ?? false,
-            dnd: c.dnd ?? false,
-            consentSource: c.consentSource ?? (anyOptIn ? `${dto.source.toLowerCase()} lead entry` : undefined),
-            consentAt: anyOptIn ? new Date() : undefined,
-          },
-        }));
-      // A known person keeps their profile; only a missing email is filled in.
-      if (existing && !existing.email && c.email) {
-        await tx.contact.update({ where: { id: existing.id }, data: { email: c.email.toLowerCase(), version: { increment: 1 } } });
-      }
-
-      if (existing) {
-        const open = await tx.lead.findFirst({
-          where: { organizationId: ctx.organizationId, contactId: contact.id, projectId: projectId ?? null, stage: { category: 'OPEN' } },
-        });
-        if (open) {
-          await tx.leadActivity.create({
-            data: {
-              organizationId: ctx.organizationId,
-              leadId: open.id,
-              type: 'REPEAT_INQUIRY',
-              origin: 'HUMAN',
-              actorId: ctx.membershipId,
-              body: dto.requirements ?? null,
-              data: { source: dto.source, sourceDetail: dto.sourceDetail ?? null, campaign: dto.campaign ?? null },
-            },
-          });
-          await tx.lead.update({ where: { id: open.id }, data: { lastInteractionAt: new Date() } });
-          await this.audit.record(tx, ctx, {
-            action: 'lead.repeat_inquiry',
-            entityType: 'lead',
-            entityId: open.id,
-            after: { source: dto.source, campaign: dto.campaign },
-          });
-          const visible = !!(await tx.lead.findFirst({
-            where: { AND: [{ id: open.id }, await leadScopeWhere(tx, ctx)] },
-            select: { id: true },
-          }));
-          return new DuplicateLead(open.id, visible);
-        }
-      }
-
-      const firstStage = await tx.pipelineStage.findFirst({
-        where: { organizationId: ctx.organizationId, category: 'OPEN', systemControlled: false, active: true },
-        orderBy: { position: 'asc' },
-      });
-      if (!firstStage) throw businessRule('NO_PIPELINE', 'The organization has no pipeline stages configured');
-      const lead = await tx.lead.create({
-        data: {
-          organizationId: ctx.organizationId,
-          contactId: contact.id,
+      const entry = await enterLead(
+        tx,
+        this.audit,
+        { ...ctx, membershipId: ctx.membershipId },
+        {
+          contact: { ...c, phone, altPhone },
           source: dto.source,
           sourceDetail: dto.sourceDetail,
           campaign: dto.campaign,
-          projectId,
+          projectId: projectId ?? null,
           preferredUnitTypeId,
           budgetMinMinor: big(dto.budgetMinMinor),
           budgetMaxMinor: big(dto.budgetMaxMinor),
           bedrooms: dto.bedrooms,
           requirements: dto.requirements,
           ownerId,
-          stageId: firstStage.id,
-          createdById: ctx.membershipId,
+          origin: 'HUMAN',
         },
-        include: LEAD_INCLUDE,
-      });
-      await tx.leadActivity.create({
-        data: {
-          organizationId: ctx.organizationId,
-          leadId: lead.id,
-          type: 'CREATED',
-          actorId: ctx.membershipId,
-          data: { source: dto.source, campaign: dto.campaign ?? null, ownerId, repeatContact: !!existing },
-        },
-      });
-      await this.audit.record(tx, ctx, {
-        action: 'lead.created',
-        entityType: 'lead',
-        entityId: lead.id,
-        after: { source: dto.source, campaign: dto.campaign, projectId, ownerId, contactId: contact.id, newContact: !existing },
-      });
+      );
+      if (entry.kind === 'repeat') {
+        const visible = !!(await tx.lead.findFirst({
+          where: { AND: [{ id: entry.leadId }, await leadScopeWhere(tx, ctx)] },
+          select: { id: true },
+        }));
+        return new DuplicateLead(entry.leadId, visible);
+      }
+      const lead = entry.lead;
       if (dto.nextFollowUpAt) {
         await this.followUp(tx, ctx, lead, new Date(dto.nextFollowUpAt));
         return this.reload(tx, lead.id);

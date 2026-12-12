@@ -28,6 +28,8 @@ export const PERMISSIONS = {
   'task:create': 'Create tasks for yourself',
   'task:update': 'Edit, complete, cancel and reopen tasks you can see',
   'task:assign': 'Give tasks to other members within your data scope',
+  'intake:read': 'View lead sources (website forms, partner feeds) and the submissions they received',
+  'intake:manage': 'Create lead sources, issue and rotate their keys, and choose where their leads go',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -54,14 +56,14 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     permissions: [
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
-      ...WORK_LEADS, 'lead:assign', 'pipeline:manage', ...OWN_TASKS, 'task:assign',
+      ...WORK_LEADS, 'lead:assign', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage',
     ],
   },
   {
     key: 'sales_head',
     name: 'Sales Head',
     scope: 'COMPANY',
-    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, 'lead:assign', ...OWN_TASKS, 'task:assign'],
+    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, 'lead:assign', ...OWN_TASKS, 'task:assign', 'intake:read'],
   },
   {
     key: 'sales_manager',
@@ -71,7 +73,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
   },
   { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
   { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
-  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS] },
+  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage'] },
   { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', ...OWN_TASKS] },
   { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...OWN_TASKS] },
 ];

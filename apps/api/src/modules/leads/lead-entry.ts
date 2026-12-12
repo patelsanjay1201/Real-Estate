@@ -1,0 +1,163 @@
+import type { DataOrigin, LeadSource } from '@reos/db';
+import { businessRule } from '../../common/errors';
+import type { Tx } from '../../infrastructure/prisma/prisma.service';
+import type { AuditActor, AuditService } from '../audit/audit.service';
+import { LEAD_INCLUDE, type LeadRow } from './lead-include';
+
+/** Who is entering the lead: a member (manual entry) or the system (capture from a form, portal or import). */
+export interface EntryActor extends AuditActor {
+  organizationId: string;
+  /** The member entering it, or null for the system. */
+  membershipId: string | null;
+}
+
+export interface LeadEntry {
+  contact: {
+    fullName: string;
+    /** Already normalised to E.164. */
+    phone: string;
+    altPhone?: string;
+    email?: string;
+    city?: string;
+    callOptIn?: boolean;
+    whatsappOptIn?: boolean;
+    smsOptIn?: boolean;
+    emailOptIn?: boolean;
+    dnd?: boolean;
+    consentSource?: string;
+  };
+  source: LeadSource;
+  sourceDetail?: string | null;
+  campaign?: string | null;
+  /** Already checked to belong to the organization. */
+  projectId: string | null;
+  preferredUnitTypeId?: string | null;
+  budgetMinMinor?: bigint | null;
+  budgetMaxMinor?: bigint | null;
+  bedrooms?: number | null;
+  requirements?: string | null;
+  ownerId: string | null;
+  origin: DataOrigin;
+  /** Extra attribution kept on the CREATED or REPEAT_INQUIRY timeline entry (UTM tags, page, intake id). */
+  attribution?: Record<string, string | null>;
+}
+
+export type EntryResult = { kind: 'created'; lead: LeadRow; newContact: boolean } | { kind: 'repeat'; leadId: string };
+
+/**
+ * The one place a lead is born. The phone number identifies the person: a known number reuses the
+ * existing contact. If that person already has an open lead for the same project, no new lead is
+ * made; the inquiry is logged on the existing lead as a repeat, so its original source and campaign
+ * stay intact. Runs inside the caller's tenant transaction.
+ */
+export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, e: LeadEntry): Promise<EntryResult> {
+  const org = actor.organizationId;
+  const c = e.contact;
+  const anyOptIn = !!(c.whatsappOptIn || c.smsOptIn || c.emailOptIn);
+  const existing = await tx.contact.findUnique({ where: { organizationId_phone: { organizationId: org, phone: c.phone } } });
+  const contact =
+    existing ??
+    (await tx.contact.create({
+      data: {
+        organizationId: org,
+        fullName: c.fullName,
+        phone: c.phone,
+        email: c.email?.toLowerCase(),
+        altPhone: c.altPhone,
+        city: c.city,
+        callOptIn: c.callOptIn ?? true,
+        whatsappOptIn: c.whatsappOptIn ?? false,
+        smsOptIn: c.smsOptIn ?? false,
+        emailOptIn: c.emailOptIn ?? false,
+        dnd: c.dnd ?? false,
+        consentSource: c.consentSource ?? (anyOptIn ? `${e.source.toLowerCase()} lead entry` : undefined),
+        consentAt: anyOptIn ? new Date() : undefined,
+      },
+    }));
+  // A known person keeps their profile; only a missing email is filled in.
+  if (existing && !existing.email && c.email) {
+    await tx.contact.update({ where: { id: existing.id }, data: { email: c.email.toLowerCase(), version: { increment: 1 } } });
+  }
+  const actorType = actor.membershipId ? 'USER' : 'SYSTEM';
+
+  if (existing) {
+    const open = await tx.lead.findFirst({
+      where: { organizationId: org, contactId: contact.id, projectId: e.projectId, stage: { category: 'OPEN' } },
+    });
+    if (open) {
+      await tx.leadActivity.create({
+        data: {
+          organizationId: org,
+          leadId: open.id,
+          type: 'REPEAT_INQUIRY',
+          origin: e.origin,
+          actorId: actor.membershipId,
+          body: e.requirements ?? null,
+          data: { source: e.source, sourceDetail: e.sourceDetail ?? null, campaign: e.campaign ?? null, ...e.attribution },
+        },
+      });
+      await tx.lead.update({ where: { id: open.id }, data: { lastInteractionAt: new Date() } });
+      await audit.record(
+        tx,
+        actor,
+        { action: 'lead.repeat_inquiry', entityType: 'lead', entityId: open.id, after: { source: e.source, campaign: e.campaign } },
+        actorType,
+      );
+      return { kind: 'repeat', leadId: open.id };
+    }
+  }
+
+  const firstStage = await tx.pipelineStage.findFirst({
+    where: { organizationId: org, category: 'OPEN', systemControlled: false, active: true },
+    orderBy: { position: 'asc' },
+  });
+  if (!firstStage) throw businessRule('NO_PIPELINE', 'The organization has no pipeline stages configured');
+  const lead = await tx.lead.create({
+    data: {
+      organizationId: org,
+      contactId: contact.id,
+      source: e.source,
+      sourceDetail: e.sourceDetail,
+      campaign: e.campaign,
+      projectId: e.projectId,
+      preferredUnitTypeId: e.preferredUnitTypeId ?? null,
+      budgetMinMinor: e.budgetMinMinor,
+      budgetMaxMinor: e.budgetMaxMinor,
+      bedrooms: e.bedrooms,
+      requirements: e.requirements,
+      ownerId: e.ownerId,
+      stageId: firstStage.id,
+      createdById: actor.membershipId,
+    },
+    include: LEAD_INCLUDE,
+  });
+  await tx.leadActivity.create({
+    data: {
+      organizationId: org,
+      leadId: lead.id,
+      type: 'CREATED',
+      origin: e.origin,
+      actorId: actor.membershipId,
+      data: { source: e.source, campaign: e.campaign ?? null, ownerId: e.ownerId, repeatContact: !!existing, ...e.attribution },
+    },
+  });
+  await audit.record(
+    tx,
+    actor,
+    {
+      action: 'lead.created',
+      entityType: 'lead',
+      entityId: lead.id,
+      after: {
+        source: e.source,
+        campaign: e.campaign,
+        projectId: e.projectId,
+        ownerId: e.ownerId,
+        contactId: contact.id,
+        newContact: !existing,
+      },
+    },
+    actorType,
+  );
+  return { kind: 'created', lead, newContact: !existing };
+}
