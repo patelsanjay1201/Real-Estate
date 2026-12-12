@@ -9,7 +9,7 @@
 | No browser end-to-end tests in CI | UI regressions can slip through | Add Playwright in Milestone 1.3, once lead flows exist |
 | Hierarchy records cannot be deleted or archived | Typos need renaming instead | Add archive (soft delete) with checks for children and members |
 | Rate limiting counts per IP and route only | Per-user and per-API-key limits from the design are not in place yet | Add with API keys in Phase 2 |
-| `app.rls_bypass` session flag | Any code path that sets it skips RLS | Used only by organization provisioning and invitation acceptance, both audited; reviewed in every PR |
+| `app.rls_bypass` session flag | Any code path that sets it skips RLS | Used only by organization provisioning and invitation acceptance (both audited), and inside the `intake_source_for_key` lookup function, which resets it before returning (ADR 0007); reviewed in every PR |
 | Holds expire lazily | An expired hold is closed the next time anyone reads or acts on that unit or lists units, not at the exact expiry time; no one is notified | Add a BullMQ scheduled job (and a notification to the holder) with the workflow engine in Phase 2 |
 | Price lists cannot be deleted | Abandoned drafts stay in the list | Add discard for DRAFT and REJECTED lists |
 | Inventory grid loads all units of a project in the browser | Fine to a few thousand units; slow beyond that | Load per tower and add server-side counts when a project exceeds ~5,000 units |
@@ -22,3 +22,8 @@
 | Duplicate detection matches the phone number only | The same person entered with two different numbers becomes two contacts | Phase 2: fuzzy matching (email, name) and a merge tool that keeps both attributions |
 | Pipeline settings have an API but no screen yet | Renaming stages or changing allowed moves needs an API call | Add a settings screen with the workflow builder |
 | Lead score is entered by hand | No predictive score yet | AI-suggested score (stored as AI_SUGGESTED) in Phase 3 |
+| Lead capture runs synchronously | Fine for forms; a burst of thousands of leads at once would queue on the database | Accept-store-queue with BullMQ comes with the portal and ad webhooks (later in Phase 2) |
+| A website form's key is visible in the page | Anyone can post leads to that one source | By design (publishable key, ADR 0007); limited by allowed websites, honeypot, rate limits and the optional Turnstile check; rotate the key to stop abuse |
+| First-call task 30 minutes after a captured lead arrives | A default, not your rule | Confirm or change; becomes part of response SLA rules later in Phase 2 |
+| The intake log keeps submissions indefinitely | Personal data in rejected and spam submissions is kept with no expiry | Add a retention period (for example 90 days for rejected and spam) with the data-retention work |
+| Error replies to plain HTML forms are JSON | A visitor who submits a bad phone number without the script sees raw JSON | The script version shows a friendly message; an error page option can be added |
