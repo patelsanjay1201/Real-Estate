@@ -121,9 +121,9 @@ export class UpdateIntakeSourceDto {
 }
 
 export class IntakeQuery extends PageQuery {
-  @ApiPropertyOptional({ enum: ['CREATED', 'REPEAT', 'REJECTED', 'SPAM'] })
+  @ApiPropertyOptional({ enum: ['CREATED', 'REPEAT', 'REJECTED', 'SPAM', 'TEST'] })
   @IsOptional()
-  @IsIn(['CREATED', 'REPEAT', 'REJECTED', 'SPAM'])
+  @IsIn(['CREATED', 'REPEAT', 'REJECTED', 'SPAM', 'TEST'])
   status?: string;
 }
 

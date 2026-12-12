@@ -114,7 +114,16 @@ export function SourceForm({
               key={kind}
               id={`${p}-channel`}
               name="channel"
-              defaultValue={source?.channel ?? (kind === 'WEB_FORM' ? 'WEBSITE' : kind === 'EMAIL' ? 'PORTAL_99ACRES' : 'CHANNEL_PARTNER')}
+              defaultValue={
+                source?.channel ??
+                (kind === 'WEB_FORM'
+                  ? 'WEBSITE'
+                  : kind === 'EMAIL'
+                    ? 'PORTAL_99ACRES'
+                    : kind === 'GOOGLE_LEAD_FORM'
+                      ? 'GOOGLE_ADS'
+                      : 'CHANNEL_PARTNER')
+              }
             >
               {INTAKE_CHANNELS.map((c) => (
                 <option key={c} value={c}>

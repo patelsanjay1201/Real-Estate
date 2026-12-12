@@ -1,9 +1,9 @@
-export type IntakeStatus = 'CREATED' | 'REPEAT' | 'REJECTED' | 'SPAM';
+export type IntakeStatus = 'CREATED' | 'REPEAT' | 'REJECTED' | 'SPAM' | 'TEST';
 
 export interface IntakeSource {
   id: string;
   name: string;
-  kind: 'WEB_FORM' | 'API' | 'EMAIL';
+  kind: 'WEB_FORM' | 'API' | 'EMAIL' | 'GOOGLE_LEAD_FORM';
   channel: string;
   project: { id: string; name: string } | null;
   campaign: string | null;
@@ -37,6 +37,8 @@ export interface Intake {
   attribution: Record<string, string>;
   /** Lead-alert emails: sender and subject; the text only for rejected ones. */
   email: { from: string | null; subject: string; text: string | null } | null;
+  /** Ad platform leads: the form and campaign ids the platform sent. */
+  ad: { platform: 'google'; formId: string | null; campaignId: string | null } | null;
   origin: string | null;
   createdAt: string;
 }
@@ -62,6 +64,7 @@ export const KINDS = {
   WEB_FORM: 'Website form',
   API: 'Server to server',
   EMAIL: 'Lead-alert emails',
+  GOOGLE_LEAD_FORM: 'Google Ads lead form',
 } as const;
 
 /** Whether the platform mailbox for lead-alert emails is set up, and how its last check went. */
@@ -79,9 +82,13 @@ export const STATUS_TEXT: Record<IntakeStatus, string> = {
   REPEAT: 'Added to existing lead',
   REJECTED: 'Rejected',
   SPAM: 'Spam',
+  TEST: 'Test (no lead)',
 };
 export const statusTone = (s: IntakeStatus) =>
-  s === 'CREATED' ? 'green' : s === 'REPEAT' ? 'neutral' : s === 'REJECTED' ? 'amber' : 'red';
+  s === 'CREATED' ? 'green' : s === 'REPEAT' || s === 'TEST' ? 'neutral' : s === 'REJECTED' ? 'amber' : 'red';
+
+/** Where Google Ads posts lead form submissions. */
+export const googleWebhookUrl = () => `${window.location.origin}/api/v1/ingest/google-lead-forms`;
 
 /** The public capture address, as visitors' browsers and partner servers reach it. */
 export const captureUrl = () => `${window.location.origin}/api/v1/ingest/leads`;

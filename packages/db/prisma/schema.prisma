@@ -801,6 +801,8 @@ enum IntakeKind {
   API
   /// Lead-alert emails (from a property portal or any sender), forwarded to the address that carries this source's key.
   EMAIL
+  /// A Google Ads lead form whose webhook posts here, with this source's key as the form's webhook key.
+  GOOGLE_LEAD_FORM
 }
 
 enum IntakeStatus {
@@ -812,6 +814,8 @@ enum IntakeStatus {
   REJECTED
   /// Caught by the spam checks; no lead was made.
   SPAM
+  /// A test submission sent by the ad platform (for example "Send test data" in Google Ads); no lead was made.
+  TEST
 }
 
 /// A configured way leads arrive automatically. Each has its own key; the key is stored only as a hash.

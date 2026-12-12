@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Alert, Button, Card } from '@/components/ui';
-import { curlSnippet, formSnippet, IntakeSource } from '@/lib/intake';
+import { curlSnippet, formSnippet, googleWebhookUrl, IntakeSource } from '@/lib/intake';
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const [copied, setCopied] = useState(false);
@@ -44,6 +44,7 @@ export function ConnectPanel({
   emailAddress?: string | null;
 }) {
   if (source.kind === 'EMAIL') return <EmailConnectPanel source={source} revealed={!!revealedKey} address={emailAddress ?? null} />;
+  if (source.kind === 'GOOGLE_LEAD_FORM') return <GoogleConnectPanel source={source} revealedKey={revealedKey} />;
   const key = revealedKey ?? 'PASTE_YOUR_KEY_HERE';
   return (
     <Card>
@@ -130,6 +131,44 @@ function EmailConnectPanel({ source, revealed, address }: { source: IntakeSource
         Only official alert emails are read; nothing is collected from the portal&apos;s website. Labels recognised: Name or Buyer Name,
         Mobile or Phone, Email, City or Location, Message or Requirement.
       </p>
+    </Card>
+  );
+}
+
+/** A Google Ads lead form is connected by pasting the webhook address and this source's key into the form. */
+function GoogleConnectPanel({ source, revealedKey }: { source: IntakeSource; revealedKey?: string }) {
+  return (
+    <Card>
+      <h2 className="mb-3 font-semibold text-slate-900">Connect</h2>
+      <div className="space-y-4">
+        <CopyBlock label="Webhook URL" text={googleWebhookUrl()} />
+        {revealedKey ? (
+          <div className="space-y-2">
+            <Alert tone="success">Copy this key now. For safety it will not be shown again; if you lose it, issue a new key.</Alert>
+            <CopyBlock label="Key" text={revealedKey} />
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">
+            The key starts with <code className="rounded bg-slate-100 px-1">{source.keyPrefix}</code>. It was shown once when issued. If you
+            no longer have it, issue a new key and update the form in Google Ads.
+          </p>
+        )}
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+          <li>In Google Ads, open the lead form asset and find &quot;Lead delivery options&quot; (webhook integration).</li>
+          <li>
+            Paste the webhook URL and the key above, then press &quot;Send test data&quot;. The test appears below as &quot;Test (no
+            lead)&quot;.
+          </li>
+          <li>
+            Ask for the name and phone number on the form; leads without them are listed below as rejected. Other questions are kept on the
+            lead.
+          </li>
+        </ol>
+        <p className="text-xs text-slate-500">
+          Google can only reach this address once the app is on a public https address. Leads arrive in seconds; the same lead sent twice is
+          kept once.
+        </p>
+      </div>
     </Card>
   );
 }
