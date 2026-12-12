@@ -579,6 +579,8 @@ enum ActivityType {
   MESSAGE_RECEIVED
   /// A message sent to the customer.
   MESSAGE_SENT
+  /// A call handled by the AI voice agent, with its structured record.
+  AI_CALL
 }
 
 enum DataOrigin {
@@ -617,6 +619,7 @@ model Contact {
   mergedFrom Contact[] @relation("ContactMerge")
 
   messages Message[]
+  calls    Call[]
 
   @@unique([organizationId, phone])
   @@unique([organizationId, id])
@@ -715,6 +718,7 @@ model Lead {
   mergedFrom        Lead[]         @relation("LeadMerge")
 
   messages Message[]
+  calls    Call[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -817,6 +821,8 @@ enum IntakeKind {
   META_LEAD_ADS
   /// A WhatsApp Business number on the Cloud API: incoming messages become leads and conversations.
   WHATSAPP
+  /// An AI voice agent (ElevenLabs Agents) on a phone number: each finished call is recorded; a caller without an open lead becomes one.
+  VOICE_AGENT
 }
 
 enum IntakeStatus {
@@ -859,6 +865,8 @@ model IntakeSource {
   whatsappPhoneNumberId String?    @unique @map("whatsapp_phone_number_id")
   /// WhatsApp: the number as people see it, e.g. +91 98200 00000.
   whatsappDisplayPhone  String?    @map("whatsapp_display_phone")
+  /// Voice agent: the ElevenLabs agent id. One agent belongs to one source in the whole platform.
+  voiceAgentId          String?    @unique @map("voice_agent_id")
   /// Where a plain HTML form sends the visitor after submitting.
   redirectUrl           String?    @map("redirect_url")
   active                Boolean    @default(true)
@@ -877,6 +885,7 @@ model IntakeSource {
   intakes    LeadIntake[]
   metaEvents MetaLeadEvent[]
   messages   Message[]
+  calls      Call[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, name])
@@ -1094,4 +1103,68 @@ model Message {
   @@index([organizationId, contactId, at])
   @@index([organizationId, leadId, at])
   @@map("messages")
+}
+
+// ─── Milestone 3.2: AI voice agent calls ─────────────────────────────────────
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallOutcome {
+  ANSWERED
+  VOICEMAIL
+  BUSY
+  NO_ANSWER
+  FAILED
+  UNKNOWN
+}
+
+/// A call handled by the AI voice agent. The summary and everything under "collected" were written by
+/// the AI from the conversation: they are suggestions (AI_SUGGESTED), never verified facts.
+model Call {
+  id                     String        @id @default(uuid(7)) @db.Uuid
+  organizationId         String        @map("organization_id") @db.Uuid
+  sourceId               String        @map("source_id") @db.Uuid
+  contactId              String        @map("contact_id") @db.Uuid
+  leadId                 String?       @map("lead_id") @db.Uuid
+  /// elevenlabs
+  provider               String
+  /// The provider's conversation id. Unique per source, so a resent webhook is stored once.
+  providerCallId         String        @map("provider_call_id")
+  direction              CallDirection
+  outcome                CallOutcome
+  /// Customer's number (E.164) and the agent's number, as the provider reported them.
+  customerNumber         String        @map("customer_number")
+  agentNumber            String?       @map("agent_number")
+  startedAt              DateTime      @map("started_at") @db.Timestamptz(3)
+  durationSeconds        Int           @default(0) @map("duration_seconds")
+  /// AI-written summary of the call.
+  summary                String?
+  /// What the customer asked for, as the AI understood it.
+  requirements           String?
+  /// e.g. buy now, exploring, investor, not interested (free text from the agent's analysis).
+  intent                 String?
+  followUpRecommendation String?       @map("follow_up_recommendation")
+  nextAction             String?       @map("next_action")
+  /// The caller asked for a person, or the agent decided a person should call back.
+  escalationRequested    Boolean       @default(false) @map("escalation_requested")
+  /// Every data collection result the agent returned: { id: { value, rationale } }.
+  collected              Json?
+  /// Turn by turn: [{ role, message, at }]. Capped in size.
+  transcript             Json?
+  /// Always AI_SUGGESTED for the AI-written fields above.
+  origin                 DataOrigin    @default(AI_SUGGESTED)
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  source  IntakeSource @relation(fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Restrict)
+  contact Contact      @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict)
+  lead    Lead?        @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, sourceId, providerCallId])
+  @@index([organizationId, contactId, startedAt])
+  @@index([organizationId, leadId, startedAt])
+  @@map("calls")
 }

@@ -11,6 +11,7 @@ process.env.META_LEADS_PROVIDER ??= 'graph';
 process.env.META_APP_SECRET ??= 'test-meta-app-secret-0123456789';
 process.env.META_VERIFY_TOKEN ??= 'test-meta-verify-token-0123456789';
 process.env.WHATSAPP_PROVIDER ??= 'cloud';
+process.env.VOICE_PROVIDER ??= 'elevenlabs';
 // A stand-in for Meta's Graph API that the Meta lead ads tests start on this port.
 process.env.META_GRAPH_URL ??= 'http://127.0.0.1:47811';
 process.env.SECRETS_KEY ??= 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';

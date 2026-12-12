@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { curlSnippet, formSnippet, googleWebhookUrl, IntakeSource, MetaStatus, WhatsAppStatus } from '@/lib/intake';
+import { curlSnippet, formSnippet, googleWebhookUrl, IntakeSource, MetaStatus, VoiceStatus, WhatsAppStatus } from '@/lib/intake';
 import { ago } from '@/lib/leads';
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
@@ -50,6 +50,7 @@ export function ConnectPanel({
   if (source.kind === 'GOOGLE_LEAD_FORM') return <GoogleConnectPanel source={source} revealedKey={revealedKey} />;
   if (source.kind === 'META_LEAD_ADS') return <MetaConnectPanel source={source} />;
   if (source.kind === 'WHATSAPP') return <WhatsAppConnectPanel source={source} />;
+  if (source.kind === 'VOICE_AGENT') return <VoiceConnectPanel source={source} />;
   const key = revealedKey ?? 'PASTE_YOUR_KEY_HERE';
   return (
     <Card>
@@ -336,6 +337,72 @@ function WhatsAppConnectPanel({ source }: { source: IntakeSource }) {
       <p className="mt-3 text-xs text-slate-500">
         Replies are sent from the lead page, only within 24 hours of the customer&apos;s last message, as WhatsApp requires. Starting a
         conversation needs approved message templates, which are not available yet.
+      </p>
+    </Card>
+  );
+}
+
+/** A voice agent is connected in ElevenLabs: a post-call webhook sends each finished call here. */
+function VoiceConnectPanel({ source }: { source: IntakeSource }) {
+  const [status, setStatus] = useState<VoiceStatus | null>(null);
+  useEffect(() => {
+    api<{ data: VoiceStatus }>('/voice/status')
+      .then((r) => setStatus(r.data))
+      .catch(() => setStatus(null));
+  }, []);
+  const callback =
+    typeof window === 'undefined' ? '' : `${window.location.origin}${status?.callbackPath ?? '/api/v1/ingest/voice/elevenlabs'}`;
+
+  return (
+    <Card>
+      <h2 className="mb-3 font-semibold text-slate-900">Connect</h2>
+      {status && status.provider === 'none' && (
+        <div className="mb-3">
+          <Alert>
+            Not connected: the voice agent is not set up on this server (VOICE_PROVIDER is none). Calls will not be recorded until it is set
+            to elevenlabs.
+          </Alert>
+        </div>
+      )}
+      {status && !status.secretsConfigured && (
+        <div className="mb-3">
+          <Alert>The server has no SECRETS_KEY, so the webhook secret cannot be saved or used.</Alert>
+        </div>
+      )}
+      <dl className="mb-3 space-y-1 text-sm">
+        <div>
+          <dt className="inline text-slate-500">Agent id: </dt>
+          <dd className="inline">{source.voiceAgentId}</dd>
+        </div>
+        <div>
+          <dt className="inline text-slate-500">Webhook secret: </dt>
+          <dd className="inline">
+            {source.hasPageToken
+              ? `saved${source.pageTokenSetAt ? ` ${ago(source.pageTokenSetAt)} ago` : ''}`
+              : 'not saved yet: calls are refused until it is (edit the source to add it)'}
+          </dd>
+        </div>
+        {status?.lastWebhookAt && (
+          <div>
+            <dt className="inline text-slate-500">Last call from ElevenLabs: </dt>
+            <dd className="inline">{ago(status.lastWebhookAt)} ago (any agent)</dd>
+          </div>
+        )}
+      </dl>
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+        <li>In ElevenLabs, create a post-call webhook (transcription) with the URL below, and save its secret on this source.</li>
+        <li>Attach your phone number (Exotel, Twilio or SIP) to the agent in ElevenLabs.</li>
+        <li>
+          In the agent&apos;s Analysis settings, add data collection items named customer_name, requirements, intent, follow_up, next_action
+          and wants_human. They fill the call record.
+        </li>
+      </ol>
+      <div className="mt-3">
+        <CopyBlock label="Webhook URL" text={callback} />
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Each finished call is recorded on the caller&apos;s lead; a new caller becomes a lead. The summary and details are written by the AI
+        and are shown as suggestions to check.
       </p>
     </Card>
   );

@@ -3,7 +3,7 @@ export type IntakeStatus = 'CREATED' | 'REPEAT' | 'REJECTED' | 'SPAM' | 'TEST';
 export interface IntakeSource {
   id: string;
   name: string;
-  kind: 'WEB_FORM' | 'API' | 'EMAIL' | 'GOOGLE_LEAD_FORM' | 'META_LEAD_ADS' | 'WHATSAPP';
+  kind: 'WEB_FORM' | 'API' | 'EMAIL' | 'GOOGLE_LEAD_FORM' | 'META_LEAD_ADS' | 'WHATSAPP' | 'VOICE_AGENT';
   channel: string;
   project: { id: string; name: string } | null;
   campaign: string | null;
@@ -17,6 +17,7 @@ export interface IntakeSource {
   pageTokenSetAt: string | null;
   whatsappPhoneNumberId: string | null;
   whatsappDisplayPhone: string | null;
+  voiceAgentId: string | null;
   redirectUrl: string | null;
   active: boolean;
   keyPrefix: string;
@@ -64,6 +65,8 @@ export const INTAKE_CHANNELS = [
   'PORTAL_NOBROKER',
   'EMAIL',
   'WHATSAPP',
+  'VOICE_AGENT',
+  'INCOMING_CALL',
   'REFERRAL',
   'CHANNEL_PARTNER',
 ];
@@ -75,6 +78,7 @@ export const KINDS = {
   GOOGLE_LEAD_FORM: 'Google Ads lead form',
   META_LEAD_ADS: 'Meta lead ads',
   WHATSAPP: 'WhatsApp number',
+  VOICE_AGENT: 'AI voice agent',
 } as const;
 
 /** Whether the platform mailbox for lead-alert emails is set up, and how its last check went. */
@@ -119,6 +123,13 @@ export interface MetaStatus {
 
 export interface WhatsAppStatus {
   provider: 'cloud' | 'none';
+  secretsConfigured: boolean;
+  callbackPath: string;
+  lastWebhookAt: string | null;
+}
+
+export interface VoiceStatus {
+  provider: 'elevenlabs' | 'none';
   secretsConfigured: boolean;
   callbackPath: string;
   lastWebhookAt: string | null;

@@ -46,6 +46,7 @@ const source = (s: SourceRow) => ({
   pageTokenSetAt: s.secretSetAt,
   whatsappPhoneNumberId: s.whatsappPhoneNumberId,
   whatsappDisplayPhone: s.whatsappDisplayPhone,
+  voiceAgentId: s.voiceAgentId,
   redirectUrl: s.redirectUrl,
   active: s.active,
   keyPrefix: s.keyPrefix,

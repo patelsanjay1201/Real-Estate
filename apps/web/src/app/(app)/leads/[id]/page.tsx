@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
 import { Duplicates } from '@/components/leads/duplicates';
 import { WhatsAppConversation } from '@/components/messages/conversation';
+import { AgentCalls } from '@/components/calls/agent-calls';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
@@ -86,6 +87,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           {canUpdate && <StageMover lead={lead} onDone={reload} />}
           {canUpdate && <LogActivity leadId={lead.id} onDone={reload} />}
           <WhatsAppConversation leadId={lead.id} onSent={reload} />
+          <AgentCalls leadId={lead.id} />
           <Card>
             <h2 className="mb-3 font-semibold text-slate-900">Timeline</h2>
             <ol className="space-y-4">
@@ -170,6 +172,8 @@ function describe(a: Activity): string {
       return `WhatsApp message received${d.number ? ` on ${d.number}` : ''}`;
     case 'MESSAGE_SENT':
       return 'WhatsApp reply sent';
+    case 'AI_CALL':
+      return `${d.direction === 'OUTBOUND' ? 'Outgoing' : 'Incoming'} call with the voice agent${d.durationSeconds ? `, ${Math.max(1, Math.round(Number(d.durationSeconds) / 60))} min` : ''}${d.outcome && d.outcome !== 'ANSWERED' ? ` (${label(String(d.outcome))})` : ''}${d.escalationRequested ? ': asked for a person' : ''}`;
     default:
       return a.type;
   }

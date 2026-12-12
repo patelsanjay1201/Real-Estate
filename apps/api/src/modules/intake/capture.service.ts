@@ -113,6 +113,7 @@ export class CaptureService {
         GOOGLE_LEAD_FORM: 'This key belongs to a Google Ads lead form; Google sends its leads to /ingest/google-lead-forms',
         META_LEAD_ADS: 'This key belongs to a Meta lead ads source; Meta sends its leads to /ingest/meta-lead-ads',
         WHATSAPP: 'This key belongs to a WhatsApp number; WhatsApp messages arrive through /ingest/whatsapp',
+        VOICE_AGENT: 'This key belongs to a voice agent; its calls arrive through /ingest/voice/elevenlabs',
       };
       throw new HttpException(
         { code: 'WRONG_SOURCE_KIND', message: where[source.kind] ?? 'This key cannot be used here' },

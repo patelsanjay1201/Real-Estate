@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@reos/db';
 import type Redis from 'ioredis';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { businessRule, notFound } from '../../common/errors';
+import { businessRule } from '../../common/errors';
 import { toPage } from '../../common/pagination';
 import type { TenantContext } from '../../common/tenant-context';
 import { MetaGraph, MetaGraphError } from '../../infrastructure/meta/meta-graph';
@@ -13,7 +13,7 @@ import { SecretBox } from '../../infrastructure/secrets/secret-box';
 import { AuditService } from '../audit/audit.service';
 import { CaptureService } from '../intake/capture.service';
 import { sourceSecretContext } from '../intake/intake-sources.service';
-import { leadScopeWhere } from '../leads/lead-scope';
+import { openLeadFor, personContactIds, visibleLead } from '../leads/lead-lookup';
 import { toE164 } from '../leads/phone';
 import { markResponded } from '../sla/sla-clock';
 import { readWhatsAppWebhook, statusMovesForward, type WaInbound, type WaStatus } from './whatsapp-webhook';
@@ -245,8 +245,8 @@ export class WhatsAppService {
   /** The conversation with a lead's contact, newest first, and whether a reply can be sent now. */
   list(ctx: TenantContext, leadId: string, q: { limit: number; cursor?: string }) {
     return this.db.tenant(ctx, async (tx) => {
-      const lead = await this.visibleLead(tx, ctx, leadId);
-      const contactIds = await this.contactIds(tx, ctx, lead.contactId);
+      const lead = await visibleLead(tx, ctx, leadId);
+      const contactIds = await personContactIds(tx, ctx.organizationId, lead.contactId);
       const rows = await tx.message.findMany({
         where: { organizationId: ctx.organizationId, contactId: { in: contactIds } },
         include: MESSAGE_INCLUDE,
@@ -269,9 +269,9 @@ export class WhatsAppService {
     if (!body) throw businessRule('EMPTY_MESSAGE', 'Write a message first');
 
     const prepared = await this.db.tenant(ctx, async (tx) => {
-      const lead = await this.visibleLead(tx, ctx, leadId);
+      const lead = await visibleLead(tx, ctx, leadId);
       if (lead.mergedIntoId) throw businessRule('LEAD_MERGED', 'This lead was merged into another; reply from that lead');
-      const contactIds = await this.contactIds(tx, ctx, lead.contactId);
+      const contactIds = await personContactIds(tx, ctx.organizationId, lead.contactId);
       const conv = await this.conversation(tx, ctx, lead, contactIds);
       if (conv.blockedReason) throw businessRule(conv.blockedReason, blockedMessage(conv.blockedReason));
       const source = await tx.intakeSource.findFirstOrThrow({ where: { id: conv.number!.sourceId, organizationId: ctx.organizationId } });
@@ -360,25 +360,6 @@ export class WhatsAppService {
     });
   }
 
-  private async visibleLead(tx: Tx, ctx: TenantContext, leadId: string) {
-    const scope = await leadScopeWhere(tx, ctx);
-    const lead = await tx.lead.findFirst({
-      where: { AND: [{ id: leadId, organizationId: ctx.organizationId }, scope] },
-      select: { id: true, contactId: true, mergedIntoId: true, contact: { select: { phone: true, dnd: true } } },
-    });
-    if (!lead) throw notFound('Lead');
-    return lead;
-  }
-
-  /** The contact and any contacts merged into it: their messages are one conversation. */
-  private async contactIds(tx: Tx, ctx: TenantContext, contactId: string) {
-    const merged = await tx.contact.findMany({
-      where: { organizationId: ctx.organizationId, mergedIntoId: contactId },
-      select: { id: true },
-    });
-    return [contactId, ...merged.map((c) => c.id)];
-  }
-
   private async conversation(tx: Tx, ctx: TenantContext, lead: { contact: { dnd: boolean } }, contactIds: string[]): Promise<Conversation> {
     const last = await tx.message.findFirst({
       where: { organizationId: ctx.organizationId, contactId: { in: contactIds }, direction: 'IN' },
@@ -429,22 +410,6 @@ const BLOCKED: Record<string, string> = {
 export const blockedMessage = (code: string) => BLOCKED[code] ?? 'A reply cannot be sent now';
 
 const order = (s: WaStatus['status']) => ({ SENT: 1, DELIVERED: 2, READ: 3, FAILED: 4 })[s];
-
-/** The person's open lead (most recently active), found by phone, following contact merges. */
-async function openLeadFor(tx: Tx, organizationId: string, phone: string) {
-  const byPhone = await tx.contact.findUnique({
-    where: { organizationId_phone: { organizationId, phone } },
-    select: { id: true, mergedIntoId: true },
-  });
-  if (!byPhone) return null;
-  const contactId = byPhone.mergedIntoId ?? byPhone.id;
-  const lead = await tx.lead.findFirst({
-    where: { organizationId, contactId, mergedIntoId: null, stage: { category: 'OPEN' } },
-    orderBy: [{ lastInteractionAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
-    select: { id: true },
-  });
-  return lead ? { contactId, leadId: lead.id as string | null } : null;
-}
 
 async function applyStatus(tx: Tx, organizationId: string, sourceId: string, s: WaStatus): Promise<'changed' | 'unchanged' | 'unknown'> {
   const msg = await tx.message.findFirst({

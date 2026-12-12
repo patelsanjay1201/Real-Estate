@@ -114,6 +114,13 @@ export class Env {
   @IsIn(['none', 'cloud'])
   WHATSAPP_PROVIDER = 'none';
 
+  /**
+   * none | elevenlabs. AI voice agent: elevenlabs receives ElevenLabs Agents post-call webhooks and
+   * records each call. Each organization's agent id and webhook secret are saved on its lead source.
+   */
+  @IsIn(['none', 'elevenlabs'])
+  VOICE_PROVIDER = 'none';
+
   /** The Meta app's App Secret: checks the X-Hub-Signature-256 of every webhook call. */
   @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph' || e.WHATSAPP_PROVIDER === 'cloud')
   @IsString()
