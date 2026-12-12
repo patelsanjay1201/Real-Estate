@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Create database roles
+        run: psql -h localhost -U postgres -f docker/postgres/init.sql
+
+      - name: Apply migrations
+        working-directory: packages/db
+        env:
+          MIGRATION_DATABASE_URL: postgresql://reos:reos@localhost:5432/reos_test
+        run: |
+          npx prisma migrate deploy
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url postgresql://reos:reos@localhost:5432/reos_shadow --exit-code
+
+      - run: pnpm --filter @reos/db build
+      - run: pnpm --filter @reos/api lint
+      - run: pnpm --filter @reos/api typecheck
+      - run: pnpm --filter @reos/api test
+      - name: API, authorization and tenant-isolation tests
+        run: pnpm --filter @reos/api test:api
+      - run: pnpm --filter @reos/web lint
+      - run: pnpm --filter @reos/web typecheck
+      - run: pnpm --filter @reos/web build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"

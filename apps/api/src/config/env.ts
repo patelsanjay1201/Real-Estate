@@ -1,0 +1,68 @@
+import { plainToInstance, Type } from 'class-transformer';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, MinLength, ValidateIf, validateSync } from 'class-validator';
+
+export enum NodeEnv {
+  development = 'development',
+  test = 'test',
+  production = 'production',
+}
+
+/** Environment contract. The app refuses to start when this does not validate. */
+export class Env {
+  @IsEnum(NodeEnv)
+  NODE_ENV: NodeEnv = NodeEnv.development;
+
+  @Type(() => Number)
+  @IsInt()
+  PORT = 4000;
+
+  /** Runtime role (reos_app): RLS applies. Never the migration owner. */
+  @IsString()
+  APP_DATABASE_URL!: string;
+
+  @IsString()
+  REDIS_URL = 'redis://localhost:6379';
+
+  @IsString()
+  @MinLength(32)
+  JWT_ACCESS_SECRET!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  JWT_ACCESS_TTL_SECONDS = 900;
+
+  @Type(() => Number)
+  @IsInt()
+  REFRESH_TTL_DAYS = 14;
+
+  @IsString()
+  @IsOptional()
+  WEB_ORIGIN = 'http://localhost:3000';
+
+  @Type(() => Number)
+  @IsInt()
+  LOGIN_MAX_FAILURES = 5;
+
+  /** log | smtp. Every third-party capability is chosen by a *_PROVIDER variable. */
+  @IsIn(['log', 'smtp'])
+  EMAIL_PROVIDER = 'log';
+
+  /** e.g. smtp://localhost:1025 (Mailpit) or smtps://user:pass@smtp-relay.brevo.com:465 */
+  @ValidateIf((e: Env) => e.EMAIL_PROVIDER === 'smtp')
+  @IsString()
+  SMTP_URL?: string;
+
+  @ValidateIf((e: Env) => e.EMAIL_PROVIDER === 'smtp')
+  @IsString()
+  EMAIL_FROM?: string;
+}
+
+export function validateEnv(raw: Record<string, unknown>): Env {
+  const env = plainToInstance(Env, raw, { enableImplicitConversion: true });
+  const errors = validateSync(env, { skipMissingProperties: false });
+  if (errors.length) {
+    const msg = errors.map((e) => `${e.property}: ${Object.values(e.constraints ?? {}).join(', ')}`).join('; ');
+    throw new Error(`Invalid environment: ${msg}`);
+  }
+  return env;
+}

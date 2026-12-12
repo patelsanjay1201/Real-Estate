@@ -1,0 +1,64 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import type Redis from 'ioredis';
+import { LoggerModule } from 'nestjs-pino';
+import { randomUUID } from 'node:crypto';
+import { ProblemDetailsFilter } from './common/problem-details.filter';
+import { validateEnv } from './config/env';
+import { MailModule } from './infrastructure/mail/mailer';
+import { PrismaModule } from './infrastructure/prisma/prisma.module';
+import { REDIS, RedisModule } from './infrastructure/redis/redis.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { HealthController } from './modules/health/health.controller';
+import { MembersModule } from './modules/members/members.module';
+import { OrganizationModule } from './modules/organization/organization.module';
+import { PlatformModule } from './modules/platform/platform.module';
+import { RolesModule } from './modules/roles/roles.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    LoggerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        pinoHttp: {
+          level: config.get('NODE_ENV') === 'test' ? 'silent' : 'info',
+          genReqId: (req, res) => {
+            const id = (req.headers['x-request-id'] as string | undefined) ?? randomUUID();
+            res.setHeader('x-request-id', id);
+            return id;
+          },
+          // Never log credentials, tokens or cookies.
+          redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+          transport: config.get('NODE_ENV') === 'development' ? { target: 'pino-pretty' } : undefined,
+        },
+      }),
+    }),
+    RedisModule,
+    ThrottlerModule.forRootAsync({
+      inject: [REDIS],
+      useFactory: (redis: Redis) => ({
+        throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
+        storage: new ThrottlerStorageRedisService(redis),
+      }),
+    }),
+    PrismaModule,
+    MailModule,
+    AuditModule,
+    AuthModule,
+    OrganizationModule,
+    MembersModule,
+    RolesModule,
+    PlatformModule,
+  ],
+  controllers: [HealthController],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_FILTER, useClass: ProblemDetailsFilter },
+  ],
+})
+export class AppModule {}

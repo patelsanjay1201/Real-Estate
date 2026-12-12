@@ -1,0 +1,95 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Branch, Company, Department, Organization, Team } from '@reos/db';
+import { RequirePermissions, Tenant } from '../../common/decorators';
+import type { TenantContext } from '../../common/tenant-context';
+import * as D from './organization.dto';
+import { OrganizationService } from './organization.service';
+
+const org = (o: Organization) => ({ id: o.id, name: o.name, slug: o.slug, timezone: o.timezone, currency: o.currency, status: o.status });
+const company = (c: Company) => ({ id: c.id, name: c.name, reraNumber: c.reraNumber, version: c.version });
+const branch = (b: Branch) => ({ id: b.id, companyId: b.companyId, name: b.name, city: b.city, version: b.version });
+const department = (d: Department) => ({ id: d.id, branchId: d.branchId, name: d.name, version: d.version });
+const team = (t: Team) => ({ id: t.id, departmentId: t.departmentId, name: t.name, managerId: t.managerId, version: t.version });
+
+@ApiTags('organization')
+@ApiBearerAuth()
+@Controller()
+export class OrganizationController {
+  constructor(private readonly svc: OrganizationService) {}
+
+  @Get('organization')
+  @RequirePermissions('org:read')
+  async get(@Tenant() ctx: TenantContext) {
+    return { data: org(await this.svc.getOrganization(ctx)) };
+  }
+  @Patch('organization')
+  @RequirePermissions('org:update')
+  async update(@Tenant() ctx: TenantContext, @Body() dto: D.UpdateOrganizationDto) {
+    return { data: org(await this.svc.updateOrganization(ctx, dto)) };
+  }
+
+  @Get('companies')
+  @RequirePermissions('org:read')
+  async companies(@Tenant() ctx: TenantContext) {
+    return { data: (await this.svc.listCompanies(ctx)).map(company) };
+  }
+  @Post('companies')
+  @RequirePermissions('org:update')
+  async createCompany(@Tenant() ctx: TenantContext, @Body() dto: D.CreateCompanyDto) {
+    return { data: company(await this.svc.createCompany(ctx, dto)) };
+  }
+  @Patch('companies/:id')
+  @RequirePermissions('org:update')
+  async updateCompany(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.UpdateCompanyDto) {
+    return { data: company(await this.svc.updateCompany(ctx, id, dto)) };
+  }
+
+  @Get('branches')
+  @RequirePermissions('org:read')
+  async branches(@Tenant() ctx: TenantContext, @Query() q: D.ParentFilter) {
+    return { data: (await this.svc.listBranches(ctx, q.parentId)).map(branch) };
+  }
+  @Post('branches')
+  @RequirePermissions('org:update')
+  async createBranch(@Tenant() ctx: TenantContext, @Body() dto: D.CreateBranchDto) {
+    return { data: branch(await this.svc.createBranch(ctx, dto)) };
+  }
+  @Patch('branches/:id')
+  @RequirePermissions('org:update')
+  async updateBranch(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.UpdateBranchDto) {
+    return { data: branch(await this.svc.updateBranch(ctx, id, dto)) };
+  }
+
+  @Get('departments')
+  @RequirePermissions('org:read')
+  async departments(@Tenant() ctx: TenantContext, @Query() q: D.ParentFilter) {
+    return { data: (await this.svc.listDepartments(ctx, q.parentId)).map(department) };
+  }
+  @Post('departments')
+  @RequirePermissions('org:update')
+  async createDepartment(@Tenant() ctx: TenantContext, @Body() dto: D.CreateDepartmentDto) {
+    return { data: department(await this.svc.createDepartment(ctx, dto)) };
+  }
+  @Patch('departments/:id')
+  @RequirePermissions('org:update')
+  async updateDepartment(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.UpdateDepartmentDto) {
+    return { data: department(await this.svc.updateDepartment(ctx, id, dto)) };
+  }
+
+  @Get('teams')
+  @RequirePermissions('org:read')
+  async teams(@Tenant() ctx: TenantContext, @Query() q: D.ParentFilter) {
+    return { data: (await this.svc.listTeams(ctx, q.parentId)).map(team) };
+  }
+  @Post('teams')
+  @RequirePermissions('org:update')
+  async createTeam(@Tenant() ctx: TenantContext, @Body() dto: D.CreateTeamDto) {
+    return { data: team(await this.svc.createTeam(ctx, dto)) };
+  }
+  @Patch('teams/:id')
+  @RequirePermissions('org:update')
+  async updateTeam(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.UpdateTeamDto) {
+    return { data: team(await this.svc.updateTeam(ctx, id, dto)) };
+  }
+}

@@ -1,0 +1,102 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/lib/auth';
+import { Spinner } from './ui';
+
+const NAV = [
+  { href: '/', label: 'Overview', permission: null },
+  { href: '/organization', label: 'Organization', permission: 'org:read' },
+  { href: '/members', label: 'Members', permission: 'member:read' },
+  { href: '/roles', label: 'Roles', permission: 'role:read' },
+  { href: '/audit', label: 'Audit log', permission: 'audit:read' },
+] as const;
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { status, me, can, logout, switchOrganization } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (status === 'anonymous') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  }, [status, router, pathname]);
+
+  if (status !== 'authenticated' || !me) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
+  const nav = NAV.filter((n) => !n.permission || can(n.permission));
+  const activeOrg = me.organizations.find((o) => o.id === me.activeOrganizationId);
+
+  return (
+    <div className="flex min-h-screen bg-slate-50">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">
+        Skip to content
+      </a>
+      <aside
+        className={`fixed inset-y-0 left-0 z-30 w-60 transform border-r border-slate-200 bg-white transition md:static md:translate-x-0 ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        aria-label="Main navigation"
+      >
+        <div className="flex h-14 items-center border-b border-slate-200 px-4 font-semibold text-slate-900">Real Estate OS</div>
+        <nav className="space-y-1 p-3">
+          {nav.map((n) => {
+            const active = n.href === '/' ? pathname === '/' : pathname.startsWith(n.href);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                onClick={() => setNavOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                className={`block rounded-md px-3 py-2 text-sm ${active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
+              >
+                {n.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
+          <button className="rounded p-2 md:hidden" aria-label="Open navigation" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)}>
+            ☰
+          </button>
+          {me.organizations.length > 1 ? (
+            <label className="flex items-center gap-2 text-sm">
+              <span className="sr-only">Organization</span>
+              <select
+                value={me.activeOrganizationId}
+                onChange={(e) => void switchOrganization(e.target.value).then(() => router.push('/'))}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+              >
+                {me.organizations.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="text-sm font-medium text-slate-800">{activeOrg?.name}</span>
+          )}
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            <span className="hidden text-slate-600 sm:inline">{me.user.fullName}</span>
+            <button onClick={() => void logout()} className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50">
+              Sign out
+            </button>
+          </div>
+        </header>
+        <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
