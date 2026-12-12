@@ -9,6 +9,7 @@ import { assignableMemberIds, leadScopeWhere } from './lead-scope';
 import * as D from './leads.dto';
 import { PipelineService, StageWithNext } from './pipeline.service';
 import { toE164 } from './phone';
+import { cancelLeadTasks, moveLeadTasks, setLeadFollowUp } from '../tasks/follow-ups';
 
 export const LEAD_INCLUDE = {
   contact: true,
@@ -240,7 +241,6 @@ export class LeadsService {
           budgetMaxMinor: big(dto.budgetMaxMinor),
           bedrooms: dto.bedrooms,
           requirements: dto.requirements,
-          nextFollowUpAt: when(dto.nextFollowUpAt),
           ownerId,
           stageId: firstStage.id,
           createdById: ctx.membershipId,
@@ -262,6 +262,10 @@ export class LeadsService {
         entityId: lead.id,
         after: { source: dto.source, campaign: dto.campaign, projectId, ownerId, contactId: contact.id, newContact: !existing },
       });
+      if (dto.nextFollowUpAt) {
+        await this.followUp(tx, ctx, lead, new Date(dto.nextFollowUpAt));
+        return this.reload(tx, lead.id);
+      }
       return lead;
     });
     if (result instanceof DuplicateLead) {
@@ -300,7 +304,6 @@ export class LeadsService {
           budgetMaxMinor: big(dto.budgetMaxMinor),
           bedrooms: dto.bedrooms,
           requirements: dto.requirements,
-          nextFollowUpAt: when(dto.nextFollowUpAt),
           qualification: dto.qualification,
           score: dto.score,
           scoreOrigin: dto.score === undefined ? undefined : dto.score === null ? null : 'HUMAN',
@@ -319,6 +322,10 @@ export class LeadsService {
         before: pick(before, changed),
         after: dto,
       });
+      if (dto.nextFollowUpAt !== undefined) {
+        await this.followUp(tx, ctx, after, when(dto.nextFollowUpAt) ?? null);
+        return this.reload(tx, id);
+      }
       return after;
     });
   }
@@ -428,6 +435,10 @@ export class LeadsService {
         before: { stage: from.key },
         after: { stage: to.key, lostReason },
       });
+      if (closing) {
+        await cancelLeadTasks(tx, ctx, id, `Lead moved to ${to.name}`);
+        return this.reload(tx, id);
+      }
       return after;
     });
   }
@@ -460,13 +471,24 @@ export class LeadsService {
         before: { ownerId: lead.ownerId },
         after: { ownerId },
       });
+      const moved = await moveLeadTasks(tx, ctx, id, lead.ownerId, ownerId);
+      if (moved) {
+        await this.audit.record(tx, ctx, {
+          action: 'task.reassigned_with_lead',
+          entityType: 'lead',
+          entityId: id,
+          after: { tasks: moved, to: ownerId },
+        });
+      }
       return after;
     });
   }
 
   logActivity(ctx: TenantContext, id: string, dto: D.LogActivityDto) {
     return this.db.tenant(ctx, async (tx) => {
-      await this.lockVisible(tx, ctx, id);
+      const lead = await this.lockVisible(tx, ctx, id);
+      if (dto.nextFollowUpAt && lead.stage.category !== 'OPEN')
+        throw businessRule('LEAD_CLOSED', 'This lead is closed, so it cannot have a follow-up');
       if (dto.type === 'NOTE' && !dto.body) throw businessRule('NOTE_EMPTY', 'A note needs some text');
       if (dto.type === 'CALL_LOGGED' && !dto.outcome) throw businessRule('CALL_OUTCOME_REQUIRED', 'Choose how the call went');
       const activity = await tx.leadActivity.create({
@@ -486,13 +508,10 @@ export class LeadsService {
       if (interacted || dto.nextFollowUpAt) {
         await tx.lead.update({
           where: { id },
-          data: {
-            lastInteractionAt: interacted ? new Date() : undefined,
-            nextFollowUpAt: dto.nextFollowUpAt ? new Date(dto.nextFollowUpAt) : undefined,
-            version: { increment: 1 },
-          },
+          data: { lastInteractionAt: interacted ? new Date() : undefined, version: { increment: 1 } },
         });
       }
+      if (dto.nextFollowUpAt) await this.followUp(tx, ctx, lead, new Date(dto.nextFollowUpAt));
       return activity;
     });
   }
@@ -537,6 +556,15 @@ export class LeadsService {
   }
 
   /** Locks the lead row for the rest of the transaction, then checks visibility. */
+  /** Keeps the lead's single automatic follow-up task in step with the follow-up time set on the lead. */
+  private followUp(tx: Tx, ctx: TenantContext, lead: LeadRow, dueAt: Date | null) {
+    return setLeadFollowUp(tx, ctx, lead.id, dueAt, `Follow up with ${lead.contact.fullName}`, lead.ownerId ?? ctx.membershipId);
+  }
+
+  private reload(tx: Tx, id: string): Promise<LeadRow> {
+    return tx.lead.findUniqueOrThrow({ where: { id }, include: LEAD_INCLUDE });
+  }
+
   private async lockVisible(tx: Tx, ctx: TenantContext, id: string): Promise<LeadRow> {
     await tx.$queryRaw`SELECT id FROM leads WHERE id = ${id}::uuid AND organization_id = ${ctx.organizationId}::uuid FOR UPDATE`;
     return this.visible(tx, ctx, id);
