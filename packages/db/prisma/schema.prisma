@@ -882,8 +882,9 @@ model LeadIntake {
   origin         String?
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  source IntakeSource @relation(fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Restrict)
-  lead   Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  source     IntakeSource    @relation(fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Restrict)
+  lead       Lead?           @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  metaEvents MetaLeadEvent[]
 
   @@unique([organizationId, sourceId, externalRef])
   @@index([organizationId, sourceId, createdAt])
@@ -1006,6 +1007,7 @@ model MetaLeadEvent {
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   source IntakeSource @relation(fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Restrict)
+  intake LeadIntake?  @relation(fields: [intakeId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, sourceId, leadgenId])
   @@index([status, nextAttemptAt])
