@@ -3,13 +3,18 @@ export type IntakeStatus = 'CREATED' | 'REPEAT' | 'REJECTED' | 'SPAM' | 'TEST';
 export interface IntakeSource {
   id: string;
   name: string;
-  kind: 'WEB_FORM' | 'API' | 'EMAIL' | 'GOOGLE_LEAD_FORM';
+  kind: 'WEB_FORM' | 'API' | 'EMAIL' | 'GOOGLE_LEAD_FORM' | 'META_LEAD_ADS';
   channel: string;
   project: { id: string; name: string } | null;
   campaign: string | null;
   owner: { id: string; fullName: string; active: boolean } | null;
   allowedOrigins: string[];
   allowedSenders: string[];
+  metaPageId: string | null;
+  metaFormIds: string[];
+  /** Whether a Page access token is saved. The token itself is never sent to the browser. */
+  hasPageToken: boolean;
+  pageTokenSetAt: string | null;
   redirectUrl: string | null;
   active: boolean;
   keyPrefix: string;
@@ -38,7 +43,7 @@ export interface Intake {
   /** Lead-alert emails: sender and subject; the text only for rejected ones. */
   email: { from: string | null; subject: string; text: string | null } | null;
   /** Ad platform leads: the form and campaign ids the platform sent. */
-  ad: { platform: 'google'; formId: string | null; campaignId: string | null } | null;
+  ad: { platform: 'google' | 'meta'; formId: string | null; campaignId: string | null; adId: string | null } | null;
   origin: string | null;
   createdAt: string;
 }
@@ -65,6 +70,7 @@ export const KINDS = {
   API: 'Server to server',
   EMAIL: 'Lead-alert emails',
   GOOGLE_LEAD_FORM: 'Google Ads lead form',
+  META_LEAD_ADS: 'Meta lead ads',
 } as const;
 
 /** Whether the platform mailbox for lead-alert emails is set up, and how its last check went. */
@@ -86,6 +92,26 @@ export const STATUS_TEXT: Record<IntakeStatus, string> = {
 };
 export const statusTone = (s: IntakeStatus) =>
   s === 'CREATED' ? 'green' : s === 'REPEAT' || s === 'TEST' ? 'neutral' : s === 'REJECTED' ? 'amber' : 'red';
+
+export interface MetaEvent {
+  id: string;
+  leadgenId: string;
+  formId: string | null;
+  adId: string | null;
+  status: 'PENDING' | 'DONE' | 'IGNORED' | 'FAILED';
+  attempts: number;
+  nextAttemptAt: string | null;
+  lastError: string | null;
+  intakeId: string | null;
+  createdAt: string;
+}
+
+export interface MetaStatus {
+  provider: 'graph' | 'none';
+  secretsConfigured: boolean;
+  callbackPath: string;
+  lastWebhookAt: string | null;
+}
 
 /** Where Google Ads posts lead form submissions. */
 export const googleWebhookUrl = () => `${window.location.origin}/api/v1/ingest/google-lead-forms`;

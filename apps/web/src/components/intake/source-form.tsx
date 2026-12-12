@@ -7,6 +7,15 @@ import { api, ApiError } from '@/lib/api';
 import { IntakeSource, INTAKE_CHANNELS, KINDS } from '@/lib/intake';
 import { SOURCES } from '@/lib/leads';
 
+/** What a new source's leads are tagged as until the person picks otherwise. */
+const DEFAULT_CHANNEL: Record<IntakeSource['kind'], string> = {
+  WEB_FORM: 'WEBSITE',
+  API: 'CHANNEL_PARTNER',
+  EMAIL: 'PORTAL_99ACRES',
+  GOOGLE_LEAD_FORM: 'GOOGLE_ADS',
+  META_LEAD_ADS: 'FACEBOOK',
+};
+
 /** Creates a lead source, or edits one when `source` is given. */
 export function SourceForm({
   source,
@@ -23,6 +32,7 @@ export function SourceForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const p = source ? 'es' : 'ns';
+  const meta = (source?.kind ?? kind) === 'META_LEAD_ADS';
 
   useEffect(() => {
     api<{ data: { id: string; fullName: string }[] }>('/intake-sources/owners')
@@ -47,6 +57,16 @@ export function SourceForm({
       allowedSenders: text('allowedSenders')
         .split(/[\s,]+/)
         .filter(Boolean),
+      ...(meta
+        ? {
+            metaPageId: text('metaPageId'),
+            metaFormIds: text('metaFormIds')
+              .split(/[\s,]+/)
+              .filter(Boolean),
+            // Write-only: sent only when typed, so editing other fields keeps the saved token.
+            metaPageToken: text('metaPageToken') || undefined,
+          }
+        : {}),
     };
     setBusy(true);
     setError(null);
@@ -110,21 +130,7 @@ export function SourceForm({
             />
           </Field>
           <Field label="Tag leads as" htmlFor={`${p}-channel`}>
-            <Select
-              key={kind}
-              id={`${p}-channel`}
-              name="channel"
-              defaultValue={
-                source?.channel ??
-                (kind === 'WEB_FORM'
-                  ? 'WEBSITE'
-                  : kind === 'EMAIL'
-                    ? 'PORTAL_99ACRES'
-                    : kind === 'GOOGLE_LEAD_FORM'
-                      ? 'GOOGLE_ADS'
-                      : 'CHANNEL_PARTNER')
-              }
-            >
+            <Select key={kind} id={`${p}-channel`} name="channel" defaultValue={source?.channel ?? DEFAULT_CHANNEL[kind]}>
               {INTAKE_CHANNELS.map((c) => (
                 <option key={c} value={c}>
                   {SOURCES[c] ?? c}
@@ -190,6 +196,40 @@ export function SourceForm({
               className="block w-full rounded-md border border-slate-300 p-2 text-sm"
             />
           </Field>
+        )}
+        {meta && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Facebook Page id" htmlFor={`${p}-page`} hint="The number in the Page's About section, under Page transparency.">
+              <Input
+                id={`${p}-page`}
+                name="metaPageId"
+                required
+                inputMode="numeric"
+                pattern="[0-9]{1,30}"
+                defaultValue={source?.metaPageId ?? ''}
+              />
+            </Field>
+            <Field
+              label={source?.hasPageToken ? 'Page access token (leave empty to keep the saved one)' : 'Page access token'}
+              htmlFor={`${p}-token`}
+              hint="A long-lived Page token with leads_retrieval and pages_manage_metadata. Stored encrypted; it is never shown again."
+            >
+              <Input id={`${p}-token`} name="metaPageToken" type="password" autoComplete="off" minLength={20} maxLength={1000} />
+            </Field>
+            <Field
+              label="Only these lead form ids (optional)"
+              htmlFor={`${p}-forms`}
+              hint="One per line. Leave empty to take leads from every form on the Page."
+            >
+              <textarea
+                id={`${p}-forms`}
+                name="metaFormIds"
+                rows={2}
+                defaultValue={source?.metaFormIds.join('\n')}
+                className="block w-full rounded-md border border-slate-300 p-2 text-sm"
+              />
+            </Field>
+          </div>
         )}
         {(source?.kind ?? kind) === 'EMAIL' && (
           <Field

@@ -47,3 +47,7 @@
 | Google Ads campaign names are not shown | Leads from a Google lead form carry the campaign, ad group and form ids, not their names | Names need the Google Ads API (developer token); add with marketing analytics |
 | Lead forms without a phone question are refused | An email-only Google lead is logged as rejected | Leads currently need a phone number; ask for the phone on the form |
 | The Google webhook has not been tested against a live Google Ads account | Tested against Google's documented format only | Use "Send test data" in Google Ads once the app has a public https address |
+| Meta lead ads have not been tested against Meta itself | Tested against a local stand-in built from Meta's documented formats; field names or error codes may differ in practice | Set up the Meta app, subscribe a Page and send a lead with Meta's Lead Ads Testing Tool before relying on it |
+| Losing SECRETS_KEY makes saved Page tokens unreadable | Meta leads fail until each token is entered again | Keep SECRETS_KEY in the secret store and its backup; key rotation (re-encrypting with a new key) can be added |
+| Page tokens expire if they are not long-lived, or when the person who made them loses access | Meta leads fail with error 190 until a new token is saved | Failed leads are listed on the source and can be retried after saving a new token; an alert to admins can be added with notifications |
+| Meta campaign names are not shown | Leads carry the Meta form and ad ids only | Reading campaign names needs the ads_read permission; add with marketing analytics |

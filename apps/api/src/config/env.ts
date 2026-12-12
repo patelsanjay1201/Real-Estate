@@ -100,6 +100,39 @@ export class Env {
   @IsString()
   IMAP_MAILBOX = 'INBOX';
 
+  /**
+   * none | graph. Meta (Facebook and Instagram) lead ads: graph receives Meta's leadgen webhook and
+   * reads each lead from the Graph API with the Page's token. Needs a Meta app (free).
+   */
+  @IsIn(['none', 'graph'])
+  META_LEADS_PROVIDER = 'none';
+
+  /** The Meta app's App Secret: checks the X-Hub-Signature-256 of every webhook call. */
+  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph')
+  @IsString()
+  @MinLength(16)
+  META_APP_SECRET?: string;
+
+  /** The Verify Token typed into the Meta app's webhook settings. */
+  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph')
+  @IsString()
+  @MinLength(16)
+  META_VERIFY_TOKEN?: string;
+
+  @IsString()
+  META_GRAPH_URL = 'https://graph.facebook.com';
+
+  @Matches(/^v\d+\.\d+$/)
+  META_GRAPH_VERSION = 'v25.0';
+
+  /**
+   * 32 random bytes, base64 (openssl rand -base64 32). Encrypts credentials that organizations give
+   * the app, such as a Facebook Page token. Without it such credentials cannot be saved.
+   */
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9+/]{43}=$/, { message: 'SECRETS_KEY must be 32 bytes in base64 (openssl rand -base64 32)' })
+  SECRETS_KEY?: string;
+
   /** false stops background jobs (the SLA sweep) in this process. Tests run with false. */
   @IsIn(['true', 'false'])
   JOBS_ENABLED = 'true';
