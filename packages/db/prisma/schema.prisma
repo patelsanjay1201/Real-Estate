@@ -53,8 +53,8 @@ model Organization {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  companies   Company[]
-  memberships Membership[]
+  companies      Company[]
+  memberships    Membership[]
   roles          Role[]
   pipelineStages PipelineStage[]
 
@@ -166,15 +166,16 @@ model Membership {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int          @default(0)
 
-  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user         User             @relation(fields: [userId], references: [id], onDelete: Restrict)
-  branch       Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  roles        MembershipRole[]
-  teams        TeamMember[]
-  managedTeams Team[]           @relation("TeamManager")
-  ownedLeads   Lead[]           @relation("LeadOwner")
-  tasks        Task[]           @relation("TaskAssignee")
-  invitations  Invitation[]
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branch        Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  roles         MembershipRole[]
+  teams         TeamMember[]
+  managedTeams  Team[]           @relation("TeamManager")
+  ownedLeads    Lead[]           @relation("LeadOwner")
+  tasks         Task[]           @relation("TaskAssignee")
+  intakeSources IntakeSource[]   @relation("IntakeSourceOwner")
+  invitations   Invitation[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -253,18 +254,18 @@ model MembershipRole {
 
 /// Rotating refresh tokens. A reused (already rotated) token revokes its whole family.
 model RefreshToken {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  familyId   String    @map("family_id") @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  familyId       String    @map("family_id") @db.Uuid
   /// Organization the session is working in; refresh re-issues access for this membership.
-  organizationId String? @map("organization_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash")
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
-  rotatedAt  DateTime? @map("rotated_at") @db.Timestamptz(3)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  userAgent  String?   @map("user_agent")
-  ip         String?
+  organizationId String?   @map("organization_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  rotatedAt      DateTime? @map("rotated_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  userAgent      String?   @map("user_agent")
+  ip             String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -371,12 +372,13 @@ model Project {
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int           @default(0)
 
-  company    Company     @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
-  towers     Tower[]
-  unitTypes  UnitType[]
-  units      Unit[]
-  priceLists PriceList[]
-  leads      Lead[]
+  company       Company        @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
+  towers        Tower[]
+  unitTypes     UnitType[]
+  units         Unit[]
+  priceLists    PriceList[]
+  leads         Lead[]
+  intakeSources IntakeSource[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -617,7 +619,7 @@ model PipelineStage {
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   leads        Lead[]
   outgoing     PipelineTransition[] @relation("TransitionFrom")
-  incoming PipelineTransition[] @relation("TransitionTo")
+  incoming     PipelineTransition[] @relation("TransitionTo")
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -666,13 +668,14 @@ model Lead {
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   version             Int           @default(0)
 
-  contact           Contact         @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict)
-  stage             PipelineStage   @relation(fields: [organizationId, stageId], references: [organizationId, id], onDelete: Restrict)
-  project           Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  preferredUnitType UnitType?       @relation(fields: [preferredUnitTypeId], references: [id], onDelete: SetNull)
-  owner             Membership?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  contact           Contact        @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict)
+  stage             PipelineStage  @relation(fields: [organizationId, stageId], references: [organizationId, id], onDelete: Restrict)
+  project           Project?       @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  preferredUnitType UnitType?      @relation(fields: [preferredUnitTypeId], references: [id], onDelete: SetNull)
+  owner             Membership?    @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   activities        LeadActivity[]
   tasks             Task[]
+  intakes           LeadIntake[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -756,4 +759,83 @@ model Task {
   @@index([organizationId, assigneeId, status, dueAt])
   @@index([organizationId, leadId, status])
   @@map("tasks")
+}
+
+// ─── Milestone 2.1: lead capture ─────────────────────────────────────────────
+
+enum IntakeKind {
+  /// A form on a website or landing page, posted from a visitor's browser.
+  WEB_FORM
+  /// Another server (a partner, a portal push, your own website backend) posting leads.
+  API
+}
+
+enum IntakeStatus {
+  /// A new lead was made.
+  CREATED
+  /// The person already had an open lead for that project; the inquiry was added to it.
+  REPEAT
+  /// The submission was invalid (for example a bad phone number).
+  REJECTED
+  /// Caught by the spam checks; no lead was made.
+  SPAM
+}
+
+/// A configured way leads arrive automatically. Each has its own key; the key is stored only as a hash.
+model IntakeSource {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  name           String
+  kind           IntakeKind
+  /// What leads from here are tagged as (Website, Landing page, a portal...).
+  channel        LeadSource
+  projectId      String?    @map("project_id") @db.Uuid
+  campaign       String?
+  /// Who new leads go to. Empty means unassigned (visible to organization-wide roles).
+  ownerId        String?    @map("owner_id") @db.Uuid
+  /// Browser origins allowed to post to a web form source, e.g. https://www.example.com. Empty allows any.
+  allowedOrigins String[]   @default([]) @map("allowed_origins")
+  /// Where a plain HTML form sends the visitor after submitting.
+  redirectUrl    String?    @map("redirect_url")
+  active         Boolean    @default(true)
+  /// SHA-256 of the key (hex). The key itself is shown once and never stored.
+  keyHash        String     @unique @map("key_hash")
+  /// First characters of the key, to recognise it in lists.
+  keyPrefix      String     @map("key_prefix")
+  lastUsedAt     DateTime?  @map("last_used_at") @db.Timestamptz(3)
+  createdById    String     @map("created_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int        @default(0)
+
+  project Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  owner   Membership?  @relation("IntakeSourceOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  intakes LeadIntake[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("intake_sources")
+}
+
+/// Every submission a source received, kept as received (append-only), with what happened to it.
+model LeadIntake {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  sourceId       String       @map("source_id") @db.Uuid
+  status         IntakeStatus
+  /// The sender's own id for the submission; repeats of the same id are ignored.
+  externalRef    String?      @map("external_ref")
+  leadId         String?      @map("lead_id") @db.Uuid
+  reason         String?
+  payload        Json
+  ip             String?
+  origin         String?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  source IntakeSource @relation(fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Restrict)
+  lead   Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, sourceId, externalRef])
+  @@index([organizationId, sourceId, createdAt])
+  @@map("lead_intakes")
 }

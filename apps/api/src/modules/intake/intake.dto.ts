@@ -1,0 +1,130 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IntakeKind, LeadSource } from '@reos/db';
+import { Transform } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { PageQuery } from '../../common/pagination';
+
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : value;
+const emptyToUndefined = ({ value }: { value: unknown }) => {
+  const v = typeof value === 'string' ? value.trim() : value;
+  return v === '' ? undefined : v;
+};
+
+/** Channels a lead source can tag its leads with. Walk-ins, manual entry and imports are entered other ways. */
+export const INTAKE_CHANNELS: LeadSource[] = [
+  'WEBSITE',
+  'LANDING_PAGE',
+  'GOOGLE_ADS',
+  'META_ADS',
+  'FACEBOOK',
+  'INSTAGRAM',
+  'PORTAL_99ACRES',
+  'PORTAL_MAGICBRICKS',
+  'PORTAL_HOUSING',
+  'PORTAL_NOBROKER',
+  'EMAIL',
+  'REFERRAL',
+  'CHANNEL_PARTNER',
+];
+
+/** Scheme, host and optional port: https://www.example.com or http://localhost:8080. No path. */
+const ORIGIN = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?\/?$/i;
+/** An absolute http(s) URL. */
+const URL_RE = /^https?:\/\/[^\s]+$/i;
+
+export class CreateIntakeSourceDto {
+  @ApiProperty({ example: 'Riverside Heights landing page' }) @Transform(trim) @IsString() @Length(1, 120) name!: string;
+  @ApiProperty({ enum: IntakeKind }) @IsEnum(IntakeKind) kind!: IntakeKind;
+  @ApiProperty({ enum: INTAKE_CHANNELS }) @IsIn(INTAKE_CHANNELS) channel!: LeadSource;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() projectId?: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(120) campaign?: string;
+  @ApiPropertyOptional({ description: 'Who new leads go to; leave empty for unassigned' }) @IsOptional() @IsUUID() ownerId?: string;
+  @ApiPropertyOptional({ type: [String], example: ['https://www.example.com'] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @Matches(ORIGIN, { each: true, message: 'Each allowed origin must look like https://www.example.com (no path)' })
+  allowedOrigins?: string[];
+  @ApiPropertyOptional({ example: 'https://www.example.com/thank-you' })
+  @IsOptional()
+  @Matches(URL_RE, { message: 'redirectUrl must be a full http(s) address' })
+  @MaxLength(500)
+  redirectUrl?: string;
+}
+
+export class UpdateIntakeSourceDto {
+  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @Length(1, 120) name?: string;
+  @ApiPropertyOptional({ enum: INTAKE_CHANNELS }) @IsOptional() @IsIn(INTAKE_CHANNELS) channel?: LeadSource;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() projectId?: string | null;
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  campaign?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() ownerId?: string | null;
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @Matches(ORIGIN, { each: true, message: 'Each allowed origin must look like https://www.example.com (no path)' })
+  allowedOrigins?: string[];
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @Matches(URL_RE, { message: 'redirectUrl must be a full http(s) address' })
+  @MaxLength(500)
+  redirectUrl?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
+}
+
+export class IntakeQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: ['CREATED', 'REPEAT', 'REJECTED', 'SPAM'] })
+  @IsOptional()
+  @IsIn(['CREATED', 'REPEAT', 'REJECTED', 'SPAM'])
+  status?: string;
+}
+
+const truthy = ({ value }: { value: unknown }) =>
+  value === true || (typeof value === 'string' && ['on', 'true', '1', 'yes'].includes(value.trim().toLowerCase()));
+
+/**
+ * What a website form or partner system may send. Field names suit plain HTML forms.
+ * Unknown fields are dropped, not rejected, because forms often carry extra inputs.
+ */
+export class CaptureDto {
+  @Transform(trim) @IsString() @Length(1, 120) name!: string;
+  @Transform(trim) @IsString() @Length(6, 32) phone!: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsEmail() @MaxLength(254) email?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(80) city?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(2000) message?: string;
+  /** The visitor ticked "I agree to be contacted on WhatsApp, SMS and email". */
+  @IsOptional() @Transform(truthy) @IsBoolean() consent?: boolean;
+  /** The sender's own id for this submission. Sending it again does not make a second lead. */
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(120) external_id?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(120) utm_source?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(120) utm_medium?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(120) utm_campaign?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(120) utm_content?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(120) utm_term?: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(500) page_url?: string;
+  /** Hidden honeypot: people leave it empty, bots fill it in. */
+  @IsOptional() @IsString() @MaxLength(500) website?: string;
+  @IsOptional() @IsString() @MaxLength(4096) 'cf-turnstile-response'?: string;
+}
