@@ -15,7 +15,7 @@
 | Inventory grid loads all units of a project in the browser | Fine to a few thousand units; slow beyond that | Load per tower and add server-side counts when a project exceeds ~5,000 units |
 | Price lists set one list price per unit | No price components yet (PLC, floor rise, parking, GST, stamp duty) | Add a cost-sheet model with the booking module (Phase 4); needs your rules per project |
 | Branch and company scope need a branch on the member | A Sales Head, Marketing Manager, Finance or CRM user with no branch set sees only their own leads | Set each member's branch on the Members page. Safe default chosen on purpose: show less, never more |
-| No automatic lead assignment or SLA timers yet | New leads belong to whoever enters them | Phase 2: assignment rules, response SLA and escalation with BullMQ |
+| No response SLA timers yet | Assignment rules share out new leads, but nobody is reminded or escalated when an owner does not respond in time | Next milestone: response SLA, reminders and escalation with BullMQ |
 | Task reminders are in-app only | Overdue tasks show in the sidebar badge, the overview and the Tasks page, but nobody gets an email or WhatsApp nudge, and managers are not alerted | Phase 2: scheduled reminder and escalation jobs (BullMQ) through the notification port |
 | A task on a lead goes only to the lead's owner or to the person creating it | A manager cannot hand one lead task to a colleague without reassigning the lead | Safe default so nobody sees a customer outside their data scope. Revisit if you want shared lead work (for example a site-visit helper) |
 | Tasks have no recurrence or bulk actions | Repeating to-dos must be added one by one | Add with the workflow engine |
@@ -31,3 +31,6 @@
 | CSV reader does not support line breaks inside a quoted cell | A row whose remarks contain a line break is split and its pieces are rejected, which the check shows before anything is saved | Switch to a full CSV parser if real exports need it |
 | Imported leads get no first-call task | Old leads land without a follow-up | Safe default (a big backlog would flood task lists); assignment rules and SLAs later in Phase 2 can add them |
 | An import cannot be undone in one step | Wrongly imported leads must be closed one by one | Each lead carries its import id, so a bulk "close leads from this import" action can be added |
+| Assignment rules cannot route by language | The design lists language-based routing | Add when leads record a preferred language |
+| A sales head with no branch can only put themselves in a rule's pool | Same safe scope default as manual assignment | Set the sales head's branch on the Members page, or let an admin build the rule |
+| Assignment rules apply only to leads that arrive without an owner | A lead source with its own owner, or manual entry, never uses the rules | By design (ADR 0008); clear a source's owner to let the rules decide |

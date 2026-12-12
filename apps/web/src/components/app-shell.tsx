@@ -14,6 +14,7 @@ const NAV = [
   { href: '/pipeline', label: 'Pipeline', permission: 'lead:read' },
   { href: '/projects', label: 'Projects', permission: 'project:read' },
   { href: '/lead-sources', label: 'Lead sources', permission: 'intake:read' },
+  { href: '/assignment-rules', label: 'Lead assignment', permission: 'assignment:read' },
   { href: '/organization', label: 'Organization', permission: 'org:read' },
   { href: '/members', label: 'Members', permission: 'member:read' },
   { href: '/roles', label: 'Roles', permission: 'role:read' },

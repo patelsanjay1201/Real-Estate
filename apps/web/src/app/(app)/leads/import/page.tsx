@@ -218,7 +218,7 @@ export default function LeadImportPage() {
               <Field label="Campaign" htmlFor="d-campaign">
                 <Input id="d-campaign" maxLength={120} value={campaign} onChange={(e) => { setCampaign(e.target.value); setPreview(null); }} />
               </Field>
-              <Field label="Owner" htmlFor="d-owner" hint="Leave empty to keep them unassigned.">
+              <Field label="Owner" htmlFor="d-owner" hint="Leave empty to let your lead assignment rules decide.">
                 <Select id="d-owner" value={ownerId} onChange={(e) => { setOwnerId(e.target.value); setPreview(null); }}>
                   <option value="">Unassigned</option>
                   {owners.map((o) => <option key={o.id} value={o.id}>{o.fullName}</option>)}
