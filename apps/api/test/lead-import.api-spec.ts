@@ -199,6 +199,14 @@ describe('CSV lead import', () => {
     ).expect(400);
   });
 
+  it('lists who imported leads can go to', async () => {
+    const res = await t.http().get(`${api}/lead-imports/owners`).auth(tk.marketing, bearer).expect(200);
+    const ids = res.body.data.map((m: { id: string }) => m.id);
+    expect(ids).toContain(mid.exec);
+    expect(ids).not.toContain(mid.finance);
+    expect(res.body.data[0]).toEqual({ id: expect.any(String), fullName: expect.any(String), email: expect.any(String) });
+  });
+
   it('lists imports newest first', async () => {
     const list = await t.http().get(`${api}/lead-imports`).auth(tk.marketing, bearer).expect(200);
     expect(list.body.data.length).toBeGreaterThanOrEqual(3);
@@ -275,6 +283,11 @@ describe('Lead import authorization matrix', () => {
       name: 'GET /lead-imports',
       perm: 'lead:import',
       run: async (tk) => (await t.http().get(`${api}/lead-imports`).auth(tk, bearer)).status,
+    },
+    {
+      name: 'GET /lead-imports/owners',
+      perm: 'lead:import',
+      run: async (tk) => (await t.http().get(`${api}/lead-imports/owners`).auth(tk, bearer)).status,
     },
     {
       name: 'GET /lead-imports/:id',

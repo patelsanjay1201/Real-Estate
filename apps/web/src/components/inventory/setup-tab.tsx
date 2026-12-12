@@ -5,7 +5,7 @@ import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { label, TabProps, UNIT_CATEGORIES } from '@/lib/inventory';
-import { parseCsv } from './csv';
+import { parseCsv } from '@/lib/csv';
 
 interface RowError {
   row: number;

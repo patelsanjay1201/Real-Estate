@@ -67,7 +67,16 @@ export default function LeadsPage() {
       <PageHeader
         title="Leads"
         description="Every inquiry, from every source, in one place."
-        actions={can('lead:create') && <Button onClick={() => setShowNew((v) => !v)}>{showNew ? 'Close' : 'New lead'}</Button>}
+        actions={
+          <div className="flex gap-2">
+            {can('lead:import') && (
+              <Link href="/leads/import" className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2">
+                Import
+              </Link>
+            )}
+            {can('lead:create') && <Button onClick={() => setShowNew((v) => !v)}>{showNew ? 'Close' : 'New lead'}</Button>}
+          </div>
+        }
       />
       {showNew && <NewLeadForm onCreated={(l) => router.push(`/leads/${l.id}`)} />}
 
