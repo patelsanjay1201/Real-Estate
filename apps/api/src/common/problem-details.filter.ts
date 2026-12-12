@@ -31,13 +31,20 @@ export class ProblemDetailsFilter implements ExceptionFilter {
   private toProblem(e: unknown): Problem {
     if (e instanceof HttpException) {
       const status = e.getStatus();
-      const body = e.getResponse() as string | { message?: string | string[]; code?: string; error?: string };
+      const body = e.getResponse() as string | { message?: string | string[]; code?: string; error?: string; errors?: unknown[] };
       const obj = typeof body === 'string' ? { message: body } : body;
       const code = obj.code ?? defaultCode(status);
       if (Array.isArray(obj.message)) {
         return { type: BASE + 'validation', title: 'Validation failed', status, code: 'VALIDATION_FAILED', errors: obj.message };
       }
-      return { type: BASE + code.toLowerCase(), title: obj.error ?? HttpStatus[status] ?? 'Error', status, code, detail: obj.message };
+      return {
+        type: BASE + code.toLowerCase(),
+        title: obj.error ?? HttpStatus[status] ?? 'Error',
+        status,
+        code,
+        detail: obj.message,
+        ...(obj.errors ? { errors: obj.errors } : {}),
+      };
     }
     if (e instanceof Prisma.PrismaClientKnownRequestError) {
       if (e.code === 'P2002')

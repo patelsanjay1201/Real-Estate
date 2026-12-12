@@ -71,6 +71,7 @@ model Company {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branches     Branch[]
+  projects     Project[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -305,4 +306,204 @@ model Invitation {
 
   @@index([organizationId, membershipId])
   @@map("invitations")
+}
+
+// ---------------------------------------------------------------------------
+// Milestone 1.2: projects and inventory
+// ---------------------------------------------------------------------------
+
+enum ProjectStatus {
+  PLANNED
+  PRE_LAUNCH
+  LAUNCHED
+  READY_TO_MOVE
+  COMPLETED
+}
+
+enum UnitCategory {
+  APARTMENT
+  VILLA
+  ROW_HOUSE
+  PLOT
+  SHOP
+  OFFICE
+}
+
+/// BOOKED and SOLD are set only by the booking module (Phase 4).
+enum UnitStatus {
+  AVAILABLE
+  HELD
+  BLOCKED
+  BOOKED
+  SOLD
+}
+
+enum HoldStatus {
+  ACTIVE
+  RELEASED
+  EXPIRED
+  CONVERTED
+}
+
+enum PriceListStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+model Project {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  companyId      String        @map("company_id") @db.Uuid
+  name           String
+  reraNumber     String?       @map("rera_number")
+  city           String
+  locality       String?
+  address        String?
+  status         ProjectStatus @default(PLANNED)
+  possessionDate DateTime?     @map("possession_date") @db.Date
+  description    String?
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int           @default(0)
+
+  company    Company     @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
+  towers     Tower[]
+  unitTypes  UnitType[]
+  units      Unit[]
+  priceLists PriceList[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@map("projects")
+}
+
+/// A tower, wing, block or phase inside a project.
+model Tower {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  name           String
+  floors         Int?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int      @default(0)
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict)
+  units   Unit[]
+
+  @@unique([organizationId, projectId, name])
+  @@unique([organizationId, id])
+  @@map("towers")
+}
+
+model UnitType {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  name           String
+  category       UnitCategory
+  bedrooms       Int?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int          @default(0)
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict)
+  units   Unit[]
+
+  @@unique([organizationId, projectId, name])
+  @@unique([organizationId, id])
+  @@map("unit_types")
+}
+
+model Unit {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  organizationId  String     @map("organization_id") @db.Uuid
+  projectId       String     @map("project_id") @db.Uuid
+  towerId         String?    @map("tower_id") @db.Uuid
+  unitTypeId      String     @map("unit_type_id") @db.Uuid
+  unitNumber      String     @map("unit_number")
+  floor           Int?
+  carpetAreaSqft  Decimal    @map("carpet_area_sqft") @db.Decimal(10, 2)
+  builtUpAreaSqft Decimal?   @map("built_up_area_sqft") @db.Decimal(10, 2)
+  facing          String?
+  /// Set only by approving a price list. Null means no approved price yet.
+  listPriceMinor  BigInt?    @map("list_price_minor")
+  status          UnitStatus @default(AVAILABLE)
+  blockedReason   String?    @map("blocked_reason")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int        @default(0)
+
+  project    Project         @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict)
+  tower      Tower?          @relation(fields: [towerId], references: [id], onDelete: Restrict)
+  unitType   UnitType        @relation(fields: [organizationId, unitTypeId], references: [organizationId, id], onDelete: Restrict)
+  holds      UnitHold[]
+  priceItems PriceListItem[]
+
+  @@unique([organizationId, projectId, unitNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, projectId, towerId, floor])
+  @@map("units")
+}
+
+/// A time-limited hold by a salesperson. At most one ACTIVE hold per unit (partial unique index in SQL).
+model UnitHold {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  unitId         String     @map("unit_id") @db.Uuid
+  heldById       String     @map("held_by_id") @db.Uuid
+  note           String?
+  status         HoldStatus @default(ACTIVE)
+  expiresAt      DateTime   @map("expires_at") @db.Timestamptz(3)
+  releasedAt     DateTime?  @map("released_at") @db.Timestamptz(3)
+  releasedById   String?    @map("released_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  unit Unit @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, unitId])
+  @@index([organizationId, status, expiresAt])
+  @@map("unit_holds")
+}
+
+/// Maker-checker price changes: a draft is submitted, then approved by someone else.
+model PriceList {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  organizationId  String          @map("organization_id") @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  name            String
+  status          PriceListStatus @default(DRAFT)
+  createdById     String          @map("created_by_id") @db.Uuid
+  submittedById   String?         @map("submitted_by_id") @db.Uuid
+  submittedAt     DateTime?       @map("submitted_at") @db.Timestamptz(3)
+  decidedById     String?         @map("decided_by_id") @db.Uuid
+  decidedAt       DateTime?       @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?         @map("rejection_reason")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int             @default(0)
+
+  project Project         @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict)
+  items   PriceListItem[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, projectId, status])
+  @@map("price_lists")
+}
+
+model PriceListItem {
+  organizationId String @map("organization_id") @db.Uuid
+  priceListId    String @map("price_list_id") @db.Uuid
+  unitId         String @map("unit_id") @db.Uuid
+  priceMinor     BigInt @map("price_minor")
+
+  priceList PriceList @relation(fields: [organizationId, priceListId], references: [organizationId, id], onDelete: Cascade)
+  unit      Unit      @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([organizationId, priceListId, unitId])
+  @@map("price_list_items")
 }
