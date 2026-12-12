@@ -321,6 +321,16 @@ describe('Tasks and follow-ups', () => {
       expect(act.body.code).toBe('LEAD_CLOSED');
     });
 
+    it('gives lead tasks only to the lead owner or yourself, so nobody sees a customer outside their scope', async () => {
+      const lead = (await newLead(t, tk.execA).expect(201)).body.data.id;
+      const bad = await newTask(t, tk.admin, { leadId: lead, assigneeId: mid.execB }).expect(422);
+      expect(bad.body.code).toBe('ASSIGNEE_NOT_LEAD_OWNER');
+      await newTask(t, tk.admin, { leadId: lead, assigneeId: mid.execA }).expect(201);
+      const mine = (await newTask(t, tk.admin, { leadId: lead }).expect(201)).body.data.id;
+      const move = await t.http().patch(`${api}/tasks/${mine}`).auth(tk.admin, bearer).send({ assigneeId: mid.execB }).expect(422);
+      expect(move.body.code).toBe('ASSIGNEE_NOT_LEAD_OWNER');
+    });
+
     it('refuses tasks on leads outside your scope', async () => {
       const theirs = (await newLead(t, tk.execB).expect(201)).body.data.id;
       expect((await newTask(t, tk.execA, { leadId: theirs }).expect(422)).body.code).toBe('UNKNOWN_LEAD');

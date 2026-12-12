@@ -73,7 +73,10 @@ export class TasksService {
   create(ctx: TenantContext, dto: D.CreateTaskDto) {
     return this.db.tenant(ctx, async (tx) => {
       const assigneeId = await this.checkAssignee(tx, ctx, dto.assigneeId);
-      if (dto.leadId) await this.checkLead(tx, ctx, dto.leadId);
+      if (dto.leadId) {
+        const lead = await this.checkLead(tx, ctx, dto.leadId);
+        assertCanSeeLead(lead.ownerId, assigneeId, ctx.membershipId);
+      }
       const task = await tx.task.create({
         data: {
           organizationId: ctx.organizationId,
@@ -100,6 +103,13 @@ export class TasksService {
       if (before.status !== 'OPEN') throw businessRule('TASK_CLOSED', 'Only an open task can be changed; reopen it first');
       const assigneeId =
         dto.assigneeId && dto.assigneeId !== before.assigneeId ? await this.checkAssignee(tx, ctx, dto.assigneeId) : undefined;
+      if (assigneeId && before.leadId) {
+        const lead = await tx.lead.findFirstOrThrow({
+          where: { id: before.leadId, organizationId: ctx.organizationId },
+          select: { ownerId: true },
+        });
+        assertCanSeeLead(lead.ownerId, assigneeId, ctx.membershipId);
+      }
       await tx.task.update({
         where: { id },
         data: {
@@ -245,6 +255,7 @@ export class TasksService {
     });
     if (!lead) throw businessRule('UNKNOWN_LEAD', 'The lead does not exist or is outside your scope');
     if (lead.stage.category !== 'OPEN') throw businessRule('LEAD_CLOSED', 'The lead is closed; reopen it before adding tasks');
+    return lead;
   }
 
   /** Yourself, or (with task:assign) an active member within your scope who can see tasks. */
@@ -265,5 +276,19 @@ export class TasksService {
       throw businessRule('INVALID_ASSIGNEE', 'Tasks can only be given to active members within your scope');
     }
     return m.id;
+  }
+}
+
+/**
+ * A task on a lead shows the customer's name and phone, so it may go only to someone who can already see
+ * the lead: its owner, or the person creating the task (who passed the lead scope check). To hand lead work
+ * to someone else, reassign the lead; its open tasks follow.
+ */
+function assertCanSeeLead(leadOwnerId: string | null, assigneeId: string, callerId: string) {
+  if (assigneeId !== callerId && assigneeId !== leadOwnerId) {
+    throw businessRule(
+      'ASSIGNEE_NOT_LEAD_OWNER',
+      'A task on a lead can go only to the lead owner or to yourself. Reassign the lead to hand it over.',
+    );
   }
 }
