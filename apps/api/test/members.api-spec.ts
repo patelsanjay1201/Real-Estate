@@ -65,7 +65,18 @@ describe('Members and roles business rules', () => {
         key: 'hr_staff',
         name: 'HR',
         scope: 'ORGANIZATION',
-        permissions: ['member:read', 'member:manage', 'org:read', 'project:read', 'unit:read', 'unit:hold', 'price:read'],
+        permissions: [
+          'member:read',
+          'member:manage',
+          'org:read',
+          'project:read',
+          'unit:read',
+          'unit:hold',
+          'price:read',
+          'lead:read',
+          'lead:create',
+          'lead:update',
+        ],
       })
       .expect(201);
     const hr = await addMember(t, o.token, 'esc', ['hr_staff'], 'hr@esc.test');

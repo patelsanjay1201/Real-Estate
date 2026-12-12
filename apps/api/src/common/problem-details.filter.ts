@@ -10,6 +10,7 @@ interface Problem {
   detail?: string;
   errors?: unknown[];
   requestId?: string;
+  [extra: string]: unknown;
 }
 
 const BASE = 'https://docs.reos.dev/errors/';
@@ -37,13 +38,16 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       if (Array.isArray(obj.message)) {
         return { type: BASE + 'validation', title: 'Validation failed', status, code: 'VALIDATION_FAILED', errors: obj.message };
       }
+      // Extra members a domain error carries (row errors, the id of a conflicting record).
+      const { message: _m, code: _c, error: _e, statusCode: _s, ...extra } = obj as Record<string, unknown>;
+      void [_m, _c, _e, _s];
       return {
+        ...extra,
         type: BASE + code.toLowerCase(),
         title: obj.error ?? HttpStatus[status] ?? 'Error',
         status,
         code,
         detail: obj.message,
-        ...(obj.errors ? { errors: obj.errors } : {}),
       };
     }
     if (e instanceof Prisma.PrismaClientKnownRequestError) {

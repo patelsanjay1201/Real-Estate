@@ -1,0 +1,200 @@
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import type { Contact, LeadActivity } from '@reos/db';
+import { RequirePermissions, Tenant } from '../../common/decorators';
+import { businessRule } from '../../common/errors';
+import type { TenantContext } from '../../common/tenant-context';
+import { toMinorString } from '../inventory/money';
+import * as D from './leads.dto';
+import { LeadRow, LeadsService } from './leads.service';
+import { PipelineService, StageWithNext } from './pipeline.service';
+
+const contact = (c: Contact) => ({
+  id: c.id,
+  fullName: c.fullName,
+  phone: c.phone,
+  email: c.email,
+  altPhone: c.altPhone,
+  city: c.city,
+  consent: {
+    call: c.callOptIn,
+    whatsapp: c.whatsappOptIn,
+    sms: c.smsOptIn,
+    email: c.emailOptIn,
+    dnd: c.dnd,
+    source: c.consentSource,
+    at: c.consentAt,
+  },
+  version: c.version,
+});
+
+const lead = (l: LeadRow) => ({
+  id: l.id,
+  contact: contact(l.contact),
+  source: l.source,
+  sourceDetail: l.sourceDetail,
+  campaign: l.campaign,
+  project: l.project,
+  preferredUnitType: l.preferredUnitType,
+  budgetMinMinor: toMinorString(l.budgetMinMinor),
+  budgetMaxMinor: toMinorString(l.budgetMaxMinor),
+  bedrooms: l.bedrooms,
+  requirements: l.requirements,
+  owner: l.owner ? { id: l.owner.id, fullName: l.owner.user.fullName } : null,
+  stage: l.stage,
+  qualification: l.qualification,
+  score: l.score,
+  scoreOrigin: l.scoreOrigin,
+  lastInteractionAt: l.lastInteractionAt,
+  nextFollowUpAt: l.nextFollowUpAt,
+  stageChangedAt: l.stageChangedAt,
+  lostReason: l.lostReason,
+  closedAt: l.closedAt,
+  createdAt: l.createdAt,
+  version: l.version,
+});
+
+const stage = (s: StageWithNext) => ({
+  key: s.key,
+  name: s.name,
+  position: s.position,
+  category: s.category,
+  systemControlled: s.systemControlled,
+  requiredFields: s.requiredFields,
+  next: s.next,
+  version: s.version,
+});
+
+const activity = (a: LeadActivity & { actorName: string | null }) => ({
+  id: a.id,
+  type: a.type,
+  origin: a.origin,
+  body: a.body,
+  data: a.data,
+  actor: a.actorId ? { id: a.actorId, fullName: a.actorName } : null,
+  createdAt: a.createdAt,
+});
+
+function parseIfMatch(h?: string): number | undefined {
+  if (h === undefined || h === '') return undefined;
+  const v = Number(h.replace(/^W\//, '').replace(/"/g, ''));
+  if (!Number.isInteger(v) || v < 0) throw businessRule('INVALID_IF_MATCH', 'If-Match must be the record version');
+  return v;
+}
+
+@ApiTags('leads')
+@ApiBearerAuth()
+@Controller()
+export class LeadsController {
+  constructor(
+    private readonly leads: LeadsService,
+    private readonly pipeline: PipelineService,
+  ) {}
+
+  @Get('pipeline/stages')
+  @RequirePermissions('lead:read')
+  async stages(@Tenant() ctx: TenantContext) {
+    return { data: (await this.pipeline.list(ctx)).map(stage) };
+  }
+
+  @Patch('pipeline/stages/:key')
+  @ApiHeader({ name: 'If-Match', required: false })
+  @RequirePermissions('pipeline:manage')
+  async updateStage(
+    @Tenant() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() dto: D.UpdateStageDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: stage(await this.pipeline.update(ctx, key, dto, parseIfMatch(ifMatch))) };
+  }
+
+  @Get('leads')
+  @RequirePermissions('lead:read')
+  async list(@Tenant() ctx: TenantContext, @Query() q: D.LeadQuery) {
+    const page = await this.leads.list(ctx, q);
+    return { data: page.data.map(lead), page: page.page };
+  }
+
+  @Get('leads/board')
+  @RequirePermissions('lead:read')
+  async board(@Tenant() ctx: TenantContext, @Query() q: D.BoardQuery) {
+    const cols = await this.leads.board(ctx, q);
+    return { data: cols.map((c) => ({ stage: stage(c.stage), count: c.count, leads: c.leads.map(lead) })) };
+  }
+
+  @Get('leads/assignees')
+  @RequirePermissions('lead:assign')
+  async assignees(@Tenant() ctx: TenantContext) {
+    const rows = await this.leads.assignees(ctx);
+    return { data: rows.map((m) => ({ id: m.id, fullName: m.user.fullName, email: m.user.email })) };
+  }
+
+  @Post('leads')
+  @RequirePermissions('lead:create')
+  async create(@Tenant() ctx: TenantContext, @Body() dto: D.CreateLeadDto) {
+    return { data: lead(await this.leads.create(ctx, dto)) };
+  }
+
+  @Get('leads/:id')
+  @RequirePermissions('lead:read')
+  async get(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
+    const r = await this.leads.get(ctx, id);
+    return {
+      data: {
+        ...lead(r.lead),
+        allowedNext: r.stage.next
+          .map((k) => r.stages.find((s) => s.key === k)!)
+          .filter((s) => s.active && !s.systemControlled)
+          .map((s) => ({ key: s.key, name: s.name, category: s.category, requiredFields: s.requiredFields })),
+        otherInquiries: r.others.map((o) => ({ id: o.id, project: o.project, stage: o.stage, source: o.source, createdAt: o.createdAt })),
+      },
+    };
+  }
+
+  @Get('leads/:id/activities')
+  @RequirePermissions('lead:read')
+  async activities(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Query() q: D.ActivityQuery) {
+    const page = await this.leads.activities(ctx, id, q.cursor, q.limit);
+    return { data: page.data.map(activity), page: page.page };
+  }
+
+  @Patch('leads/:id')
+  @ApiHeader({ name: 'If-Match', required: false, description: 'Record version; the update fails with 412 if it changed' })
+  @RequirePermissions('lead:update')
+  async update(
+    @Tenant() ctx: TenantContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: D.UpdateLeadDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: lead(await this.leads.update(ctx, id, dto, parseIfMatch(ifMatch))) };
+  }
+
+  @Patch('leads/:id/contact')
+  @RequirePermissions('lead:update')
+  async updateContact(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.UpdateContactDto) {
+    return { data: contact(await this.leads.updateContact(ctx, id, dto)) };
+  }
+
+  @Post('leads/:id/stage')
+  @HttpCode(200)
+  @RequirePermissions('lead:update')
+  async move(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.MoveStageDto) {
+    return { data: lead(await this.leads.moveStage(ctx, id, dto)) };
+  }
+
+  @Post('leads/:id/assign')
+  @HttpCode(200)
+  @RequirePermissions('lead:assign')
+  async assign(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.AssignLeadDto) {
+    return { data: lead(await this.leads.assign(ctx, id, dto)) };
+  }
+
+  @Post('leads/:id/activities')
+  @RequirePermissions('lead:update')
+  async log(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.LogActivityDto) {
+    const a = await this.leads.logActivity(ctx, id, dto);
+    return { data: activity({ ...a, actorName: null }) };
+  }
+}

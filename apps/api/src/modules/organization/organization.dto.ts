@@ -44,6 +44,10 @@ export class UpdateTeamDto {
   @ApiPropertyOptional() @IsOptional() @IsUUID() managerId?: string;
 }
 
+export class TeamMemberDto {
+  @ApiProperty() @IsUUID() membershipId!: string;
+}
+
 export class ParentFilter {
   @ApiPropertyOptional() @IsOptional() @IsUUID() parentId?: string;
 }

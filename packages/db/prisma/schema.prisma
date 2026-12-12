@@ -55,7 +55,8 @@ model Organization {
 
   companies   Company[]
   memberships Membership[]
-  roles       Role[]
+  roles          Role[]
+  pipelineStages PipelineStage[]
 
   @@map("organizations")
 }
@@ -171,6 +172,7 @@ model Membership {
   roles        MembershipRole[]
   teams        TeamMember[]
   managedTeams Team[]           @relation("TeamManager")
+  ownedLeads   Lead[]           @relation("LeadOwner")
   invitations  Invitation[]
 
   @@unique([organizationId, userId])
@@ -373,6 +375,7 @@ model Project {
   unitTypes  UnitType[]
   units      Unit[]
   priceLists PriceList[]
+  leads      Lead[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -412,6 +415,7 @@ model UnitType {
 
   project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict)
   units   Unit[]
+  leads   Lead[]
 
   @@unique([organizationId, projectId, name])
   @@unique([organizationId, id])
@@ -506,4 +510,190 @@ model PriceListItem {
 
   @@id([organizationId, priceListId, unitId])
   @@map("price_list_items")
+}
+
+// ─── Milestone 1.3: contacts, leads and the sales pipeline ───────────────────
+
+enum LeadSource {
+  WEBSITE
+  LANDING_PAGE
+  GOOGLE_ADS
+  META_ADS
+  FACEBOOK
+  INSTAGRAM
+  PORTAL_99ACRES
+  PORTAL_MAGICBRICKS
+  PORTAL_HOUSING
+  PORTAL_NOBROKER
+  WHATSAPP
+  VOICE_AGENT
+  INCOMING_CALL
+  EMAIL
+  WALK_IN
+  REFERRAL
+  CHANNEL_PARTNER
+  MANUAL
+  CSV_IMPORT
+}
+
+enum StageCategory {
+  OPEN
+  WON
+  LOST
+}
+
+enum Qualification {
+  UNQUALIFIED
+  QUALIFIED
+  DISQUALIFIED
+}
+
+enum ActivityType {
+  CREATED
+  NOTE
+  CALL_LOGGED
+  STAGE_CHANGED
+  ASSIGNED
+  UPDATED
+  REPEAT_INQUIRY
+}
+
+enum DataOrigin {
+  HUMAN
+  SYSTEM
+  AI_SUGGESTED
+}
+
+/// A person the organization deals with. One per phone number per organization,
+/// so repeat inquiries attach to the same profile instead of creating duplicates.
+model Contact {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  fullName       String    @map("full_name")
+  /// E.164, e.g. +919812345678. The duplicate-detection key.
+  phone          String
+  email          String?
+  altPhone       String?   @map("alt_phone")
+  city           String?
+  callOptIn      Boolean   @default(true) @map("call_opt_in")
+  whatsappOptIn  Boolean   @default(false) @map("whatsapp_opt_in")
+  smsOptIn       Boolean   @default(false) @map("sms_opt_in")
+  emailOptIn     Boolean   @default(false) @map("email_opt_in")
+  /// Do-not-disturb: no marketing contact on any channel, whatever the opt-ins say.
+  dnd            Boolean   @default(false)
+  consentSource  String?   @map("consent_source")
+  consentAt      DateTime? @map("consent_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int       @default(0)
+
+  leads Lead[]
+
+  @@unique([organizationId, phone])
+  @@unique([organizationId, id])
+  @@index([organizationId, email])
+  @@map("contacts")
+}
+
+/// One configurable pipeline per organization. Seeded with the default stages.
+model PipelineStage {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organizationId   String        @map("organization_id") @db.Uuid
+  key              String
+  name             String
+  position         Int
+  category         StageCategory
+  /// Entered and left only by other modules (booking, agreements, payments), never by hand.
+  systemControlled Boolean       @default(false) @map("system_controlled")
+  /// Lead fields that must be filled before a lead may enter this stage.
+  requiredFields   String[]      @default([]) @map("required_fields")
+  active           Boolean       @default(true)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version          Int           @default(0)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  leads        Lead[]
+  outgoing     PipelineTransition[] @relation("TransitionFrom")
+  incoming PipelineTransition[] @relation("TransitionTo")
+
+  @@unique([organizationId, key])
+  @@unique([organizationId, id])
+  @@map("pipeline_stages")
+}
+
+/// Allowed manual moves between stages.
+model PipelineTransition {
+  organizationId String @map("organization_id") @db.Uuid
+  fromStageId    String @map("from_stage_id") @db.Uuid
+  toStageId      String @map("to_stage_id") @db.Uuid
+
+  from PipelineStage @relation("TransitionFrom", fields: [organizationId, fromStageId], references: [organizationId, id], onDelete: Cascade)
+  to   PipelineStage @relation("TransitionTo", fields: [organizationId, toStageId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([organizationId, fromStageId, toStageId])
+  @@map("pipeline_transitions")
+}
+
+model Lead {
+  id                  String        @id @default(uuid(7)) @db.Uuid
+  organizationId      String        @map("organization_id") @db.Uuid
+  contactId           String        @map("contact_id") @db.Uuid
+  /// Original source and campaign; never changed after creation, so attribution survives.
+  source              LeadSource
+  sourceDetail        String?       @map("source_detail")
+  campaign            String?
+  projectId           String?       @map("project_id") @db.Uuid
+  preferredUnitTypeId String?       @map("preferred_unit_type_id") @db.Uuid
+  budgetMinMinor      BigInt?       @map("budget_min_minor")
+  budgetMaxMinor      BigInt?       @map("budget_max_minor")
+  bedrooms            Int?
+  requirements        String?
+  ownerId             String?       @map("owner_id") @db.Uuid
+  stageId             String        @map("stage_id") @db.Uuid
+  qualification       Qualification @default(UNQUALIFIED)
+  score               Int?
+  scoreOrigin         DataOrigin?   @map("score_origin")
+  lastInteractionAt   DateTime?     @map("last_interaction_at") @db.Timestamptz(3)
+  nextFollowUpAt      DateTime?     @map("next_follow_up_at") @db.Timestamptz(3)
+  stageChangedAt      DateTime      @default(now()) @map("stage_changed_at") @db.Timestamptz(3)
+  lostReason          String?       @map("lost_reason")
+  closedAt            DateTime?     @map("closed_at") @db.Timestamptz(3)
+  createdById         String?       @map("created_by_id") @db.Uuid
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version             Int           @default(0)
+
+  contact           Contact         @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict)
+  stage             PipelineStage   @relation(fields: [organizationId, stageId], references: [organizationId, id], onDelete: Restrict)
+  project           Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  preferredUnitType UnitType?       @relation(fields: [preferredUnitTypeId], references: [id], onDelete: SetNull)
+  owner             Membership?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  activities        LeadActivity[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, stageId])
+  @@index([organizationId, ownerId, stageId])
+  @@index([organizationId, contactId])
+  @@index([organizationId, projectId])
+  @@index([organizationId, nextFollowUpAt])
+  @@map("leads")
+}
+
+/// The customer timeline. Append-only: the app role may insert and read, never change.
+model LeadActivity {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  leadId         String       @map("lead_id") @db.Uuid
+  type           ActivityType
+  origin         DataOrigin   @default(HUMAN)
+  body           String?
+  data           Json?
+  actorId        String?      @map("actor_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, leadId, createdAt])
+  @@map("lead_activities")
 }

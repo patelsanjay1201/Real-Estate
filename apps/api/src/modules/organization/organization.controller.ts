@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Branch, Company, Department, Organization, Team } from '@reos/db';
 import { RequirePermissions, Tenant } from '../../common/decorators';
@@ -91,5 +91,30 @@ export class OrganizationController {
   @RequirePermissions('org:update')
   async updateTeam(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.UpdateTeamDto) {
     return { data: team(await this.svc.updateTeam(ctx, id, dto)) };
+  }
+
+  @Get('teams/:id/members')
+  @RequirePermissions('org:read')
+  async teamMembers(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
+    const rows = await this.svc.listTeamMembers(ctx, id);
+    return {
+      data: rows.map((r) => ({ membershipId: r.membershipId, fullName: r.membership.user.fullName, email: r.membership.user.email })),
+    };
+  }
+  @Post('teams/:id/members')
+  @HttpCode(204)
+  @RequirePermissions('org:update')
+  async addTeamMember(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.TeamMemberDto) {
+    await this.svc.addTeamMember(ctx, id, dto.membershipId);
+  }
+  @Delete('teams/:id/members/:membershipId')
+  @HttpCode(204)
+  @RequirePermissions('org:update')
+  async removeTeamMember(
+    @Tenant() ctx: TenantContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+  ) {
+    await this.svc.removeTeamMember(ctx, id, membershipId);
   }
 }

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { PERMISSIONS, SYSTEM_ROLES } from '@reos/db';
+import { DEFAULT_PIPELINE, PERMISSIONS, SYSTEM_ROLES } from '@reos/db';
 import { conflict } from '../../common/errors';
-import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PasswordService } from '../auth/password.service';
 
@@ -31,6 +31,47 @@ export class ProvisioningService implements OnApplicationBootstrap {
   /** On every start: the permission catalog and every organization's system roles match the code. */
   async onApplicationBootstrap() {
     await this.syncSystemRoles();
+    await this.seedMissingPipelines();
+  }
+
+  /** Gives every organization without a pipeline the default one. Never changes a configured pipeline. */
+  async seedMissingPipelines() {
+    await this.db.platform(async (tx) => {
+      const orgs = await tx.organization.findMany({ where: { pipelineStages: { none: {} } }, select: { id: true } });
+      for (const org of orgs) {
+        await this.seedPipeline(tx, org.id);
+        this.logger.log(`Seeded default pipeline in ${org.id}`);
+      }
+    });
+  }
+
+  private async seedPipeline(tx: Tx, organizationId: string) {
+    const ids = new Map<string, string>();
+    for (const [position, def] of DEFAULT_PIPELINE.entries()) {
+      const stage = await tx.pipelineStage.create({
+        data: {
+          organizationId,
+          key: def.key,
+          name: def.name,
+          position,
+          category: def.category,
+          systemControlled: def.systemControlled ?? false,
+          requiredFields: def.requiredFields ?? [],
+        },
+      });
+      ids.set(def.key, stage.id);
+    }
+    await tx.pipelineTransition.createMany({
+      data: DEFAULT_PIPELINE.flatMap((def) =>
+        (def.next ?? []).map((to) => ({ organizationId, fromStageId: ids.get(def.key)!, toStageId: ids.get(to)! })),
+      ),
+    });
+    await this.audit.record(
+      tx,
+      { organizationId },
+      { action: 'pipeline.seeded', entityType: 'organization', entityId: organizationId, after: { stages: DEFAULT_PIPELINE.length } },
+      'SYSTEM',
+    );
   }
 
   /**
@@ -121,6 +162,7 @@ export class ProvisioningService implements OnApplicationBootstrap {
           roles: { create: [{ roleId: roles.get('org_owner')! }] },
         },
       });
+      await this.seedPipeline(tx, org.id);
       await this.audit.record(
         tx,
         { organizationId: org.id },

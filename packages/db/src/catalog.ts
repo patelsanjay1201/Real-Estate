@@ -19,6 +19,11 @@ export const PERMISSIONS = {
   'price:read': 'View approved prices and price lists',
   'price:manage': 'Draft and submit price lists',
   'price:approve': 'Approve or reject price lists submitted by someone else',
+  'lead:read': 'View leads and contacts within the data scope of your roles',
+  'lead:create': 'Enter new leads',
+  'lead:update': 'Update leads, log notes and calls, and move leads between pipeline stages',
+  'lead:assign': 'Assign leads to members within your data scope',
+  'pipeline:manage': 'Rename pipeline stages and change required fields and allowed moves',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -32,6 +37,7 @@ export interface SystemRoleDef {
 }
 
 const VIEW_INVENTORY: PermissionKey[] = ['project:read', 'unit:read'];
+const WORK_LEADS: PermissionKey[] = ['lead:read', 'lead:create', 'lead:update'];
 
 /** Seeded per organization; kept in sync on every API start. Matrix: design package, section 4. */
 export const SYSTEM_ROLES: SystemRoleDef[] = [
@@ -43,18 +49,61 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     permissions: [
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
+      ...WORK_LEADS, 'lead:assign', 'pipeline:manage',
     ],
   },
   {
     key: 'sales_head',
     name: 'Sales Head',
     scope: 'COMPANY',
-    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve'],
+    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, 'lead:assign'],
   },
-  { key: 'sales_manager', name: 'Sales Manager', scope: 'TEAM', permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read'] },
-  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read'] },
-  { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read'] },
-  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY] },
-  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read'] },
+  {
+    key: 'sales_manager',
+    name: 'Sales Manager',
+    scope: 'TEAM',
+    permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, 'lead:assign'],
+  },
+  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS] },
+  { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS] },
+  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read'] },
+  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read'] },
   { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read'] },
+];
+
+/** Lead fields a stage can require before a lead may enter it. */
+export const STAGE_REQUIRED_FIELDS = ['projectId', 'preferredUnitTypeId', 'budgetMaxMinor', 'nextFollowUpAt', 'email', 'lostReason'] as const;
+export type StageRequiredField = (typeof STAGE_REQUIRED_FIELDS)[number];
+
+export interface StageDef {
+  key: string;
+  name: string;
+  category: 'OPEN' | 'WON' | 'LOST';
+  systemControlled?: boolean;
+  requiredFields?: StageRequiredField[];
+  next?: string[];
+}
+
+/**
+ * Default pipeline, seeded for each organization that has none. Stages from
+ * "Booking initiated" on are entered only by the booking, agreement and payment
+ * modules (Phase 4), so no one can mark a lead booked without a booking.
+ */
+export const DEFAULT_PIPELINE: StageDef[] = [
+  { key: 'new_inquiry', name: 'New inquiry', category: 'OPEN', next: ['contact_pending', 'contacted', 'closed_lost'] },
+  { key: 'contact_pending', name: 'Contact pending', category: 'OPEN', next: ['contacted', 'closed_lost'] },
+  { key: 'contacted', name: 'Contacted', category: 'OPEN', next: ['qualified', 'contact_pending', 'closed_lost'] },
+  { key: 'qualified', name: 'Qualified', category: 'OPEN', requiredFields: ['projectId', 'budgetMaxMinor'], next: ['property_shortlisted', 'site_visit_scheduled', 'closed_lost'] },
+  { key: 'property_shortlisted', name: 'Property shortlisted', category: 'OPEN', next: ['site_visit_scheduled', 'qualified', 'closed_lost'] },
+  { key: 'site_visit_scheduled', name: 'Site visit scheduled', category: 'OPEN', requiredFields: ['projectId', 'nextFollowUpAt'], next: ['site_visit_completed', 'property_shortlisted', 'closed_lost'] },
+  { key: 'site_visit_completed', name: 'Site visit completed', category: 'OPEN', next: ['negotiation', 'site_visit_scheduled', 'closed_lost'] },
+  { key: 'negotiation', name: 'Negotiation', category: 'OPEN', next: ['site_visit_scheduled', 'closed_lost'] },
+  { key: 'booking_initiated', name: 'Booking initiated', category: 'OPEN', systemControlled: true },
+  { key: 'booked', name: 'Booked', category: 'OPEN', systemControlled: true },
+  { key: 'agreement_pending', name: 'Agreement pending', category: 'OPEN', systemControlled: true },
+  { key: 'agreement_completed', name: 'Agreement completed', category: 'OPEN', systemControlled: true },
+  { key: 'payment_pending', name: 'Payment pending', category: 'OPEN', systemControlled: true },
+  { key: 'closed_won', name: 'Closed won', category: 'WON', systemControlled: true },
+  { key: 'closed_lost', name: 'Closed lost', category: 'LOST', requiredFields: ['lostReason'], next: ['contact_pending'] },
+  { key: 'cancelled', name: 'Cancelled', category: 'LOST', systemControlled: true },
 ];
