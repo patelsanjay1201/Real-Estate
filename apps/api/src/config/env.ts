@@ -79,6 +79,27 @@ export class Env {
   @IsInt()
   INTAKE_RATE_PER_MINUTE = 60;
 
+  /**
+   * none | imap. Where lead-alert emails are collected from: one mailbox for the whole platform.
+   * Each email source has its own address, INBOUND_EMAIL_ADDRESS with +<source key> before the @.
+   */
+  @IsIn(['none', 'imap'])
+  INBOUND_EMAIL_PROVIDER = 'none';
+
+  /** The mailbox's address, e.g. leads@example.com (Gmail and most providers deliver leads+anything@ to it). */
+  @ValidateIf((e: Env) => e.INBOUND_EMAIL_PROVIDER !== 'none')
+  @Matches(/^[^\s@+]+@[^\s@]+\.[^\s@]+$/, { message: 'INBOUND_EMAIL_ADDRESS must be a plain address without +' })
+  INBOUND_EMAIL_ADDRESS?: string;
+
+  /** e.g. imaps://leads%40example.com:app-password@imap.gmail.com:993 */
+  @ValidateIf((e: Env) => e.INBOUND_EMAIL_PROVIDER === 'imap')
+  @Matches(/^imaps?:\/\//, { message: 'IMAP_URL must start with imap:// or imaps://' })
+  IMAP_URL?: string;
+
+  /** Folder to read alerts from. */
+  @IsString()
+  IMAP_MAILBOX = 'INBOX';
+
   /** false stops background jobs (the SLA sweep) in this process. Tests run with false. */
   @IsIn(['true', 'false'])
   JOBS_ENABLED = 'true';

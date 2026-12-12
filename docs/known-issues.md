@@ -39,3 +39,8 @@
 | The SLA sweep runs inside the API process | Fine for one or a few API instances | Split into a worker process when load needs it (same code, JOBS_ENABLED switch) |
 | A merge cannot be undone in the app | A wrong merge needs a manual fix | The merged lead is kept intact, so an unmerge can be added if needed |
 | Leads for two different projects cannot be merged | The same person with two interests keeps two leads, and two contacts if the numbers differ | Add a contact-only merge if that turns out to be common |
+| Portal alert templates are not published | The labels were chosen from common layouts, not real alerts from each portal; a portal can change its template at any time | Alerts that cannot be read are logged as rejected with their text. Check the first real alerts from each portal and add label names if needed |
+| An alert's From address can be forged | Allowed senders are a filter, not proof | The forwarding address itself is secret (160-bit key); rotate it if it leaks. DKIM checking can be added |
+| One mailbox serves every organization | The platform operator holds its password; an outage stops alerts for all organizations until it is fixed | Status and last error are shown on the Lead sources page. Per-organization mailboxes or an inbound webhook (for example Cloudflare Email Routing) can be added as adapters |
+| An email source's address is shown only once | Losing it means issuing a new key and updating the forwarding filter | Same rule as all lead source keys (ADR 0007) |
+| Alerts with a phone number but no labelled name are rejected | Such leads must be entered by hand from the log | Safe default: no made-up names. Revisit after seeing real alerts |

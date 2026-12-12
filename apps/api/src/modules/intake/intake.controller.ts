@@ -7,6 +7,7 @@ import { Public, RequirePermissions, Tenant } from '../../common/decorators';
 import { businessRule } from '../../common/errors';
 import type { TenantContext } from '../../common/tenant-context';
 import { CaptureService, RECEIVED } from './capture.service';
+import { EmailInboxService } from './email/email-inbox.service';
 import * as D from './intake.dto';
 import { IntakeSourcesService, SourceRow } from './intake-sources.service';
 
@@ -19,6 +20,7 @@ const source = (s: SourceRow) => ({
   campaign: s.campaign,
   owner: s.owner ? { id: s.owner.id, fullName: s.owner.user.fullName, active: s.owner.status === 'ACTIVE' } : null,
   allowedOrigins: s.allowedOrigins,
+  allowedSenders: s.allowedSenders,
   redirectUrl: s.redirectUrl,
   active: s.active,
   keyPrefix: s.keyPrefix,
@@ -41,8 +43,17 @@ const intake = (i: LeadIntake) => {
     leadId: i.leadId,
     externalRef: i.externalRef,
     phoneLast4: phone ? phone.slice(-4) : null,
-    fields: Object.keys(p).filter((k) => k !== 'website'),
+    fields: Object.keys(p).filter((k) => k !== 'website' && !k.startsWith('email_')),
     consent: p.consent === true,
+    // Email alerts: who sent it and the subject; the text only when it was rejected, so a person can see why.
+    email:
+      typeof p.email_subject === 'string'
+        ? {
+            from: typeof p.email_from === 'string' ? p.email_from : null,
+            subject: p.email_subject,
+            text: i.status === 'REJECTED' && typeof p.email_text === 'string' ? p.email_text : null,
+          }
+        : null,
     attribution: Object.fromEntries(
       ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'page_url']
         .filter((k) => typeof p[k] === 'string')
@@ -67,7 +78,13 @@ export class IntakeSourcesController {
   constructor(
     private readonly sources: IntakeSourcesService,
     private readonly capture: CaptureService,
+    private readonly inbox: EmailInboxService,
   ) {}
+
+  /** The address an email source's alerts go to. Only in the responses that carry the key. */
+  private withAddress(r: { source: SourceRow; key: string }) {
+    return { data: source(r.source), key: r.key, emailAddress: r.source.kind === 'EMAIL' ? this.inbox.addressFor(r.key) : null };
+  }
 
   @Get()
   @RequirePermissions('intake:read')
@@ -77,6 +94,13 @@ export class IntakeSourcesController {
       data: rows.map((r) => ({ ...source(r.row), last30Days: r.last30Days })),
       spamProtection: { captcha: this.capture.captcha.enabled ? this.capture.captcha.provider : null, honeypot: true, rateLimited: true },
     };
+  }
+
+  /** Whether lead-alert emails are being collected, and how the last mailbox check went. */
+  @Get('email-inbox')
+  @RequirePermissions('intake:read')
+  async emailInbox() {
+    return { data: await this.inbox.status() };
   }
 
   @Get('owners')
@@ -95,8 +119,7 @@ export class IntakeSourcesController {
   @Post()
   @RequirePermissions('intake:manage')
   async create(@Tenant() ctx: TenantContext, @Body() dto: D.CreateIntakeSourceDto) {
-    const r = await this.sources.create(ctx, dto);
-    return { data: source(r.source), key: r.key };
+    return this.withAddress(await this.sources.create(ctx, dto));
   }
 
   @Patch(':id')
@@ -116,8 +139,7 @@ export class IntakeSourcesController {
   @HttpCode(200)
   @RequirePermissions('intake:manage')
   async rotate(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
-    const r = await this.sources.rotateKey(ctx, id);
-    return { data: source(r.source), key: r.key };
+    return this.withAddress(await this.sources.rotateKey(ctx, id));
   }
 
   @Get(':id/intakes')

@@ -7,7 +7,7 @@ import { SourceForm } from '@/components/intake/source-form';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { IntakeSource, KINDS, SpamProtection } from '@/lib/intake';
+import { InboxStatus, IntakeSource, KINDS, SpamProtection } from '@/lib/intake';
 import { ago, SOURCES } from '@/lib/leads';
 
 export default function LeadSourcesPage() {
@@ -16,14 +16,25 @@ export default function LeadSourcesPage() {
   const [protection, setProtection] = useState<SpamProtection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
-  const [created, setCreated] = useState<{ source: IntakeSource; key: string } | null>(null);
+  const [created, setCreated] = useState<{
+    source: IntakeSource;
+    key: string;
+    emailAddress: string | null;
+  } | null>(null);
+  const [inbox, setInbox] = useState<InboxStatus | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ data: IntakeSource[]; spamProtection: SpamProtection }>('/intake-sources');
+      const r = await api<{
+        data: IntakeSource[];
+        spamProtection: SpamProtection;
+      }>('/intake-sources');
       setRows(r.data);
       setProtection(r.spamProtection);
       setError(null);
+      if (r.data.some((s) => s.kind === 'EMAIL')) {
+        setInbox((await api<{ data: InboxStatus }>('/intake-sources/email-inbox')).data);
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load lead sources');
     }
@@ -38,7 +49,7 @@ export default function LeadSourcesPage() {
     <>
       <PageHeader
         title="Lead sources"
-        description="Website forms, landing pages and partner systems that send leads in automatically. Each has its own key."
+        description="Website forms, landing pages, partner systems and portal lead-alert emails that send leads in automatically. Each has its own key."
         actions={
           can('intake:manage') && (
             <Button
@@ -55,9 +66,14 @@ export default function LeadSourcesPage() {
       {showNew && (
         <div className="mb-6">
           <SourceForm
-            onSaved={async (s, key) => {
+            onSaved={async (s, key, emailAddress) => {
               setShowNew(false);
-              if (key) setCreated({ source: s, key });
+              if (key)
+                setCreated({
+                  source: s,
+                  key,
+                  emailAddress: emailAddress ?? null,
+                });
               await load();
             }}
             onCancel={() => setShowNew(false)}
@@ -66,7 +82,7 @@ export default function LeadSourcesPage() {
       )}
       {created && (
         <div className="mb-6 space-y-2">
-          <ConnectPanel source={created.source} revealedKey={created.key} />
+          <ConnectPanel source={created.source} revealedKey={created.key} emailAddress={created.emailAddress} />
           <p className="text-sm">
             <Link className="underline" href={`/lead-sources/${created.source.id}`}>
               Open {created.source.name}
@@ -78,9 +94,16 @@ export default function LeadSourcesPage() {
         <div className="mb-4">
           <Alert tone="info">
             Spam protection: a hidden honeypot field and rate limits
-            {protection.captcha ? `, plus the ${protection.captcha === 'turnstile' ? 'Cloudflare Turnstile' : protection.captcha} human check` : '. No CAPTCHA is configured (set CAPTCHA_PROVIDER=turnstile to add the free Cloudflare check)'}
+            {protection.captcha
+              ? `, plus the ${protection.captcha === 'turnstile' ? 'Cloudflare Turnstile' : protection.captcha} human check`
+              : '. No CAPTCHA is configured (set CAPTCHA_PROVIDER=turnstile to add the free Cloudflare check)'}
             .
           </Alert>
+        </div>
+      )}
+      {inbox && (
+        <div className="mb-4">
+          <InboxNotice inbox={inbox} />
         </div>
       )}
       {error && <Alert>{error}</Alert>}
@@ -89,7 +112,9 @@ export default function LeadSourcesPage() {
           <Spinner />
         </div>
       ) : rows && rows.length === 0 ? (
-        <EmptyState title="No lead sources yet">Add one for each website form, landing page or partner that should send you leads.</EmptyState>
+        <EmptyState title="No lead sources yet">
+          Add one for each website form, landing page or partner that should send you leads.
+        </EmptyState>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
           {rows?.map((s) => (
@@ -110,13 +135,16 @@ export default function LeadSourcesPage() {
                 <dl className="mt-3 grid grid-cols-4 gap-2 text-center text-xs">
                   {(['CREATED', 'REPEAT', 'REJECTED', 'SPAM'] as const).map((k) => (
                     <div key={k} className="rounded bg-slate-50 p-2">
-                      <dt className="text-slate-500">{k === 'CREATED' ? 'New' : k === 'REPEAT' ? 'Repeat' : k === 'REJECTED' ? 'Rejected' : 'Spam'}</dt>
+                      <dt className="text-slate-500">
+                        {k === 'CREATED' ? 'New' : k === 'REPEAT' ? 'Repeat' : k === 'REJECTED' ? 'Rejected' : 'Spam'}
+                      </dt>
                       <dd className="text-base font-semibold text-slate-800">{s.last30Days?.[k] ?? 0}</dd>
                     </div>
                   ))}
                 </dl>
                 <p className="mt-2 text-xs text-slate-500">
-                  Last 30 days · leads go to {s.owner ? s.owner.fullName + (s.owner.active ? '' : ' (inactive: leads arrive unassigned)') : 'nobody (unassigned)'} ·{' '}
+                  Last 30 days · leads go to{' '}
+                  {s.owner ? s.owner.fullName + (s.owner.active ? '' : ' (inactive: leads arrive unassigned)') : 'nobody (unassigned)'} ·{' '}
                   {s.lastUsedAt ? `last lead ${ago(s.lastUsedAt)} ago` : 'no leads yet'}
                 </p>
               </Card>
@@ -125,5 +153,26 @@ export default function LeadSourcesPage() {
         </ul>
       )}
     </>
+  );
+}
+
+/** Whether lead-alert emails are being collected. Never says connected unless the last check worked. */
+function InboxNotice({ inbox }: { inbox: InboxStatus }) {
+  if (inbox.provider === 'none') {
+    return (
+      <Alert>
+        Lead-alert emails: not connected. No mailbox is set up on the server (INBOUND_EMAIL_PROVIDER is none), so forwarded alerts are not
+        being read.
+      </Alert>
+    );
+  }
+  if (inbox.lastError) return <Alert>Lead-alert emails: the mailbox could not be checked. Last error: {inbox.lastError}</Alert>;
+  if (!inbox.lastCheckAt)
+    return <Alert tone="info">Lead-alert emails: the mailbox {inbox.address} has not been checked yet. It is checked every minute.</Alert>;
+  return (
+    <Alert tone="success">
+      Lead-alert emails: connected to {inbox.address}. Last checked {ago(inbox.lastCheckAt)} ago
+      {inbox.lastResult ? `, ${inbox.lastResult.fetched} new email${inbox.lastResult.fetched === 1 ? '' : 's'}` : ''}.
+    </Alert>
   );
 }

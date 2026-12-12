@@ -3,12 +3,13 @@ export type IntakeStatus = 'CREATED' | 'REPEAT' | 'REJECTED' | 'SPAM';
 export interface IntakeSource {
   id: string;
   name: string;
-  kind: 'WEB_FORM' | 'API';
+  kind: 'WEB_FORM' | 'API' | 'EMAIL';
   channel: string;
   project: { id: string; name: string } | null;
   campaign: string | null;
   owner: { id: string; fullName: string; active: boolean } | null;
   allowedOrigins: string[];
+  allowedSenders: string[];
   redirectUrl: string | null;
   active: boolean;
   keyPrefix: string;
@@ -34,6 +35,8 @@ export interface Intake {
   fields: string[];
   consent: boolean;
   attribution: Record<string, string>;
+  /** Lead-alert emails: sender and subject; the text only for rejected ones. */
+  email: { from: string | null; subject: string; text: string | null } | null;
   origin: string | null;
   createdAt: string;
 }
@@ -55,7 +58,21 @@ export const INTAKE_CHANNELS = [
   'CHANNEL_PARTNER',
 ];
 
-export const KINDS = { WEB_FORM: 'Website form', API: 'Server to server' } as const;
+export const KINDS = {
+  WEB_FORM: 'Website form',
+  API: 'Server to server',
+  EMAIL: 'Lead-alert emails',
+} as const;
+
+/** Whether the platform mailbox for lead-alert emails is set up, and how its last check went. */
+export interface InboxStatus {
+  provider: string;
+  connected: boolean;
+  address: string | null;
+  lastCheckAt: string | null;
+  lastError: string | null;
+  lastResult: { fetched: number; done: number; retry: number } | null;
+}
 
 export const STATUS_TEXT: Record<IntakeStatus, string> = {
   CREATED: 'New lead',
@@ -63,7 +80,8 @@ export const STATUS_TEXT: Record<IntakeStatus, string> = {
   REJECTED: 'Rejected',
   SPAM: 'Spam',
 };
-export const statusTone = (s: IntakeStatus) => (s === 'CREATED' ? 'green' : s === 'REPEAT' ? 'neutral' : s === 'REJECTED' ? 'amber' : 'red');
+export const statusTone = (s: IntakeStatus) =>
+  s === 'CREATED' ? 'green' : s === 'REPEAT' ? 'neutral' : s === 'REJECTED' ? 'amber' : 'red';
 
 /** The public capture address, as visitors' browsers and partner servers reach it. */
 export const captureUrl = () => `${window.location.origin}/api/v1/ingest/leads`;

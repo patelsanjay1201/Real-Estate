@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { IntakeStatus, Prisma } from '@reos/db';
+import { IntakeKind, IntakeStatus, Prisma } from '@reos/db';
 import { createHash, randomBytes } from 'node:crypto';
 import { businessRule, conflict, notFound, staleVersion } from '../../common/errors';
 import { toPage } from '../../common/pagination';
@@ -14,9 +14,13 @@ export const SOURCE_INCLUDE = {
 } satisfies Prisma.IntakeSourceInclude;
 export type SourceRow = Prisma.IntakeSourceGetPayload<{ include: typeof SOURCE_INCLUDE }>;
 
-/** Keys look like rk_ followed by 32 random URL-safe characters (192 bits). */
-export function newKey() {
-  const key = `rk_${randomBytes(24).toString('base64url')}`;
+/**
+ * Keys look like rk_ followed by 32 random URL-safe characters (192 bits). An email source's key
+ * goes into an email address, where letter case is not reliably kept, so it is 40 lowercase hex
+ * characters instead (160 bits).
+ */
+export function newKey(kind: IntakeKind = 'API') {
+  const key = kind === 'EMAIL' ? `rk_${randomBytes(20).toString('hex')}` : `rk_${randomBytes(24).toString('base64url')}`;
   return { key, hash: hashKey(key), prefix: key.slice(0, 11) };
 }
 export const hashKey = (key: string) => createHash('sha256').update(key, 'utf8').digest('hex');
@@ -53,7 +57,7 @@ export class IntakeSourcesService {
     return this.db.tenant(ctx, async (tx) => {
       await this.checkProject(tx, ctx, dto.projectId);
       if (dto.ownerId) await this.checkOwner(tx, ctx, dto.ownerId);
-      const { key, hash, prefix } = newKey();
+      const { key, hash, prefix } = newKey(dto.kind);
       const source = await tx.intakeSource
         .create({
           data: {
@@ -65,6 +69,7 @@ export class IntakeSourcesService {
             campaign: dto.campaign || null,
             ownerId: dto.ownerId,
             allowedOrigins: normaliseOrigins(dto.allowedOrigins),
+            allowedSenders: normaliseSenders(dto.allowedSenders),
             redirectUrl: dto.redirectUrl,
             keyHash: hash,
             keyPrefix: prefix,
@@ -99,6 +104,7 @@ export class IntakeSourcesService {
             campaign: dto.campaign === undefined ? undefined : dto.campaign || null,
             ownerId: dto.ownerId,
             allowedOrigins: dto.allowedOrigins === undefined ? undefined : normaliseOrigins(dto.allowedOrigins),
+            allowedSenders: dto.allowedSenders === undefined ? undefined : normaliseSenders(dto.allowedSenders),
             redirectUrl: dto.redirectUrl,
             active: dto.active,
             version: { increment: 1 },
@@ -122,7 +128,7 @@ export class IntakeSourcesService {
   rotateKey(ctx: TenantContext, id: string) {
     return this.db.tenant(ctx, async (tx) => {
       const before = await this.lock(tx, ctx, id);
-      const { key, hash, prefix } = newKey();
+      const { key, hash, prefix } = newKey(before.kind);
       const source = await tx.intakeSource.update({
         where: { id },
         data: { keyHash: hash, keyPrefix: prefix, version: { increment: 1 } },
@@ -209,6 +215,11 @@ function tally(rows: { status: IntakeStatus; _count: { _all: number } }[]) {
 /** Lowercase, without a trailing slash, no duplicates. Browsers send origins in this form. */
 function normaliseOrigins(list?: string[]) {
   return [...new Set((list ?? []).map((o) => o.trim().toLowerCase().replace(/\/+$/, '')))];
+}
+
+/** Lowercase full addresses or @domain entries, no duplicates. */
+function normaliseSenders(list?: string[]) {
+  return [...new Set((list ?? []).map((o) => o.trim().toLowerCase()))];
 }
 
 function uniqueName(e: unknown): never {

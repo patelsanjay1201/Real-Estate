@@ -413,6 +413,11 @@ describe('Lead sources authorization matrix', () => {
       run: async (tk) => (await t.http().get(`${api}/intake-sources/${sourceId}/intakes`).auth(tk, bearer)).status,
     },
     {
+      name: 'GET /intake-sources/email-inbox',
+      perm: 'intake:read',
+      run: async (tk) => (await t.http().get(`${api}/intake-sources/email-inbox`).auth(tk, bearer)).status,
+    },
+    {
       name: 'GET /intake-sources/owners',
       perm: 'intake:manage',
       run: async (tk) => (await t.http().get(`${api}/intake-sources/owners`).auth(tk, bearer)).status,

@@ -799,6 +799,8 @@ enum IntakeKind {
   WEB_FORM
   /// Another server (a partner, a portal push, your own website backend) posting leads.
   API
+  /// Lead-alert emails (from a property portal or any sender), forwarded to the address that carries this source's key.
+  EMAIL
 }
 
 enum IntakeStatus {
@@ -826,6 +828,8 @@ model IntakeSource {
   ownerId        String?    @map("owner_id") @db.Uuid
   /// Browser origins allowed to post to a web form source, e.g. https://www.example.com. Empty allows any.
   allowedOrigins String[]   @default([]) @map("allowed_origins")
+  /// Email sources: senders allowed to deliver alerts, as full addresses or @domain. Empty allows any.
+  allowedSenders String[]   @default([]) @map("allowed_senders")
   /// Where a plain HTML form sends the visitor after submitting.
   redirectUrl    String?    @map("redirect_url")
   active         Boolean    @default(true)
