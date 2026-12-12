@@ -19,6 +19,7 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [key, setKey] = useState<string | undefined>();
+  const [emailAddress, setEmailAddress] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const manage = can('intake:manage');
 
@@ -97,9 +98,16 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
                 busy={busy}
                 onClick={() =>
                   void act(async () => {
-                    const r = await api<{ data: IntakeSource; key: string }>(`/intake-sources/${id}/rotate-key`, { method: 'POST' });
+                    const r = await api<{
+                      data: IntakeSource;
+                      key: string;
+                      emailAddress: string | null;
+                    }>(`/intake-sources/${id}/rotate-key`, {
+                      method: 'POST',
+                    });
                     setSource(r.data);
                     setKey(r.key);
+                    setEmailAddress(r.emailAddress);
                   })
                 }
               >
@@ -116,7 +124,11 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
       )}
       {key && (
         <div className="mb-4">
-          <Alert tone="info">The previous key has stopped working. Update your website or partner with the new one.</Alert>
+          <Alert tone="info">
+            {source.kind === 'EMAIL'
+              ? 'The previous forwarding address has stopped working. Update your email forwarding with the new one.'
+              : 'The previous key has stopped working. Update your website or partner with the new one.'}
+          </Alert>
         </div>
       )}
       {editing && (
@@ -132,9 +144,26 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
         </div>
       )}
       <div className="grid gap-6 lg:grid-cols-[1fr_26rem]">
-        <Submissions sourceId={id} />
+        <Submissions sourceId={id} email={source.kind === 'EMAIL'} />
         <div className="space-y-6">
-          <ConnectPanel source={source} revealedKey={key} />
+          <ConnectPanel source={source} revealedKey={key} emailAddress={emailAddress} />
+          {source.kind === 'EMAIL' && (
+            <Card>
+              <h2 className="mb-2 font-semibold text-slate-900">Allowed senders</h2>
+              {source.allowedSenders.length ? (
+                <ul className="text-sm">
+                  {source.allowedSenders.map((o) => (
+                    <li key={o}>{o}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-slate-600">
+                  Alerts from any sender are read. Add the portal&apos;s address or @domain to refuse others.
+                </p>
+              )}
+              <p className="mt-2 text-xs text-slate-400">Created {time.date(source.createdAt)}</p>
+            </Card>
+          )}
           {source.kind === 'WEB_FORM' && (
             <Card>
               <h2 className="mb-2 font-semibold text-slate-900">Allowed websites</h2>
@@ -157,7 +186,7 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
   );
 }
 
-function Submissions({ sourceId }: { sourceId: string }) {
+function Submissions({ sourceId, email }: { sourceId: string; email: boolean }) {
   const time = useOrgTime();
   const [status, setStatus] = useState('');
   const [rows, setRows] = useState<Intake[] | null>(null);
@@ -208,12 +237,18 @@ function Submissions({ sourceId }: { sourceId: string }) {
           </Select>
         </div>
       </div>
-      <p className="mb-3 text-xs text-slate-500">Names and full numbers are on the lead itself, where your data scope decides who sees them.</p>
+      <p className="mb-3 text-xs text-slate-500">
+        Names and full numbers are on the lead itself, where your data scope decides who sees them.
+      </p>
       {error && <Alert>{error}</Alert>}
       {!rows && !error ? (
         <Spinner />
       ) : rows && rows.length === 0 ? (
-        <EmptyState title="Nothing received yet">Submissions appear here as soon as the form or partner sends one.</EmptyState>
+        <EmptyState title="Nothing received yet">
+          {email
+            ? 'Alerts appear here within a minute of arriving in the mailbox.'
+            : 'Submissions appear here as soon as the form or partner sends one.'}
+        </EmptyState>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -222,7 +257,7 @@ function Submissions({ sourceId }: { sourceId: string }) {
                 <th className="py-2 pr-3 font-medium">Received</th>
                 <th className="py-2 pr-3 font-medium">Result</th>
                 <th className="py-2 pr-3 font-medium">Phone</th>
-                <th className="py-2 pr-3 font-medium">Campaign</th>
+                <th className="py-2 pr-3 font-medium">{email ? 'Email' : 'Campaign'}</th>
                 <th className="py-2 font-medium">Details</th>
               </tr>
             </thead>
@@ -234,7 +269,16 @@ function Submissions({ sourceId }: { sourceId: string }) {
                     <Badge tone={statusTone(r.status)}>{STATUS_TEXT[r.status]}</Badge>
                   </td>
                   <td className="py-2 pr-3">{r.phoneLast4 ? `…${r.phoneLast4}` : '—'}</td>
-                  <td className="py-2 pr-3">{r.attribution.utm_campaign ?? '—'}</td>
+                  <td className="py-2 pr-3">
+                    {r.email ? (
+                      <>
+                        <span className="block">{r.email.subject || '(no subject)'}</span>
+                        <span className="block text-xs text-slate-400">from {r.email.from ?? 'unknown sender'}</span>
+                      </>
+                    ) : (
+                      (r.attribution.utm_campaign ?? '—')
+                    )}
+                  </td>
                   <td className="py-2 text-slate-600">
                     {r.leadId && (
                       <Link className="underline" href={`/leads/${r.leadId}`}>
@@ -242,6 +286,14 @@ function Submissions({ sourceId }: { sourceId: string }) {
                       </Link>
                     )}
                     {r.reason && <span>{r.reason}</span>}
+                    {r.email?.text && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-slate-700">Show the email</summary>
+                        <pre className="mt-1 max-h-60 overflow-auto rounded bg-slate-50 p-2 text-xs break-all whitespace-pre-wrap" tabIndex={0}>
+                          {r.email.text}
+                        </pre>
+                      </details>
+                    )}
                     {r.attribution.utm_source && <span className="block text-xs text-slate-400">from {r.attribution.utm_source}</span>}
                   </td>
                 </tr>

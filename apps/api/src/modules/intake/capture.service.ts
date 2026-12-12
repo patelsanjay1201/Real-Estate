@@ -1,6 +1,6 @@
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { IntakeStatus, Prisma } from '@reos/db';
+import { IntakeStatus, LeadSource, MemberStatus, Prisma } from '@reos/db';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type Redis from 'ioredis';
@@ -27,6 +27,39 @@ export interface CaptureOutcome {
   reference: string;
   /** Where a plain HTML form should send the visitor next, if the source has a thank-you page. */
   redirectUrl: string | null;
+}
+
+export interface AdmitSource {
+  id: string;
+  organizationId: string;
+  name: string;
+  channel: LeadSource;
+  projectId: string | null;
+  owner: { id: string; status: MemberStatus } | null;
+}
+
+export interface AdmitInput {
+  name: string;
+  /** Already in E.164. */
+  phone: string;
+  email?: string;
+  city?: string;
+  message?: string;
+  /** The person agreed to WhatsApp, SMS and email. Calling back is always allowed: they asked to be contacted. */
+  whatsappEmailSmsConsent: boolean;
+  consentSource: string;
+  campaign: string | null;
+  attribution: Record<string, string | null>;
+  externalRef: string | null;
+  payload: Prisma.InputJsonObject;
+  meta: CaptureMeta;
+}
+
+export interface AdmitOutcome {
+  intakeId: string;
+  leadId: string | null;
+  /** SEEN: this source already logged the same externalRef; nothing was changed. */
+  status: 'CREATED' | 'REPEAT' | 'SEEN';
 }
 
 /** What the API sends back to a public sender. It never says whether the person was already known. */
@@ -65,7 +98,6 @@ export class CaptureService {
     const { organization_id: organizationId, source_id: sourceId } = found[0];
     await this.rateLimit(sourceId);
 
-    const actor: EntryActor = { organizationId, membershipId: null, ip: meta.ip, requestId: meta.requestId };
     const ctx = { organizationId, userId: '' };
 
     const source = await this.db.tenant(ctx, (tx) =>
@@ -75,6 +107,12 @@ export class CaptureService {
       }),
     );
     if (!source.active) throw forbidden('This lead source is switched off');
+    if (source.kind === 'EMAIL') {
+      throw new HttpException(
+        { code: 'WRONG_SOURCE_KIND', message: 'This key belongs to an email alert source; forward alert emails to its address instead' },
+        HttpStatus.FORBIDDEN,
+      );
+    }
     const origin = meta.origin?.toLowerCase();
     if (source.kind === 'WEB_FORM' && origin && source.allowedOrigins.length && !source.allowedOrigins.includes(origin)) {
       throw new HttpException(
@@ -112,43 +150,68 @@ export class CaptureService {
       throw businessRule('VALIDATION_FAILED', 'The phone number is not valid', { errors: ['phone: not a valid phone number'] });
     }
 
-    const ownerId = source.owner?.status === 'ACTIVE' ? source.owner.id : null;
     const attribution: Record<string, string | null> = { intakeSource: source.name, pageUrl: dto.page_url ?? null };
     for (const k of UTM) if (dto[k]) attribution[k] = dto[k]!;
+    const consent = !!dto.consent;
+    const r = await this.admit(source, {
+      name: dto.name,
+      phone,
+      email: dto.email,
+      city: dto.city,
+      message: dto.message,
+      whatsappEmailSmsConsent: consent,
+      consentSource: consent ? `Consent box on "${source.name}"` : `Submitted "${source.name}"`,
+      campaign: dto.utm_campaign ?? source.campaign,
+      attribution,
+      externalRef: dto.external_id ?? null,
+      payload,
+      meta,
+    });
+    return { reference: r.intakeId, redirectUrl: source.redirectUrl };
+  }
 
+  /**
+   * Makes or joins the lead for a submission that passed its channel's checks, and logs it, in one
+   * transaction. Shared by website forms, partner systems and email alerts. A submission whose
+   * externalRef the source has already logged is not entered again (status SEEN).
+   */
+  async admit(source: AdmitSource, a: AdmitInput): Promise<AdmitOutcome> {
+    const { organizationId, id: sourceId } = source;
+    const ctx = { organizationId, userId: '' };
+    const actor: EntryActor = { organizationId, membershipId: null, ip: a.meta.ip, requestId: a.meta.requestId };
+    const ownerId = source.owner?.status === 'ACTIVE' ? source.owner.id : null;
     // Two copies of one submission can race; the unique keys decide, and the loser re-reads.
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.db.tenant(ctx, async (tx) => {
-          if (dto.external_id) {
+        return await this.db.tenant(ctx, async (tx): Promise<AdmitOutcome> => {
+          if (a.externalRef) {
             const seen = await tx.leadIntake.findFirst({
-              where: { organizationId, sourceId, externalRef: dto.external_id },
-              select: { id: true },
+              where: { organizationId, sourceId, externalRef: a.externalRef },
+              select: { id: true, leadId: true },
             });
-            if (seen) return { reference: seen.id, redirectUrl: source.redirectUrl };
+            if (seen) return { intakeId: seen.id, leadId: seen.leadId, status: 'SEEN' };
           }
-          const consent = !!dto.consent;
           const entry = await enterLead(tx, this.audit, actor, {
             contact: {
-              fullName: dto.name,
-              phone,
-              email: dto.email,
-              city: dto.city,
+              fullName: a.name,
+              phone: a.phone,
+              email: a.email,
+              city: a.city,
               // They asked to be contacted, so calling them back is expected.
               callOptIn: true,
-              whatsappOptIn: consent,
-              smsOptIn: consent,
-              emailOptIn: consent,
-              consentSource: consent ? `Consent box on "${source.name}"` : `Submitted "${source.name}"`,
+              whatsappOptIn: a.whatsappEmailSmsConsent,
+              smsOptIn: a.whatsappEmailSmsConsent,
+              emailOptIn: a.whatsappEmailSmsConsent,
+              consentSource: a.consentSource,
             },
             source: source.channel,
             sourceDetail: source.name,
-            campaign: dto.utm_campaign ?? source.campaign,
+            campaign: a.campaign,
             projectId: source.projectId,
-            requirements: dto.message ?? null,
+            requirements: a.message ?? null,
             ownerId,
             origin: 'SYSTEM',
-            attribution,
+            attribution: a.attribution,
           });
           const leadId = entry.kind === 'created' ? entry.lead.id : entry.leadId;
           // The source's owner, or whoever the assignment rules picked.
@@ -162,28 +225,61 @@ export class CaptureService {
               { organizationId, membershipId: null },
               leadId,
               due,
-              `Call ${dto.name} (new ${source.name} lead)`,
+              `Call ${a.name} (new ${source.name} lead)`,
               firstCallTo,
             );
           }
+          const status = entry.kind === 'created' ? 'CREATED' : 'REPEAT';
           const intake = await this.writeIntake(tx, {
             organizationId,
             sourceId,
-            status: entry.kind === 'created' ? 'CREATED' : 'REPEAT',
+            status,
             reason: null,
             leadId,
-            externalRef: dto.external_id ?? null,
-            payload,
-            meta,
+            externalRef: a.externalRef,
+            payload: a.payload,
+            meta: a.meta,
           });
           await tx.intakeSource.update({ where: { id: sourceId }, data: { lastUsedAt: new Date() } });
-          return { reference: intake.id, redirectUrl: source.redirectUrl };
+          return { intakeId: intake.id, leadId, status };
         });
       } catch (e) {
         if (attempt < 2 && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue;
         throw e;
       }
     }
+  }
+
+  /** Logs a submission that did not become a lead. A repeat of an already-logged externalRef is not logged twice. */
+  async logRejected(
+    source: AdmitSource,
+    status: 'REJECTED' | 'SPAM',
+    reason: string,
+    externalRef: string | null,
+    payload: Prisma.InputJsonObject,
+    meta: CaptureMeta,
+  ): Promise<{ intakeId: string; seen: boolean }> {
+    const ctx = { organizationId: source.organizationId, userId: '' };
+    return this.db.tenant(ctx, async (tx) => {
+      if (externalRef) {
+        const seen = await tx.leadIntake.findFirst({
+          where: { organizationId: source.organizationId, sourceId: source.id, externalRef },
+          select: { id: true },
+        });
+        if (seen) return { intakeId: seen.id, seen: true };
+      }
+      const r = await this.writeIntake(tx, {
+        organizationId: source.organizationId,
+        sourceId: source.id,
+        status,
+        reason,
+        leadId: null,
+        externalRef,
+        payload,
+        meta,
+      });
+      return { intakeId: r.id, seen: false };
+    });
   }
 
   private writeIntake(

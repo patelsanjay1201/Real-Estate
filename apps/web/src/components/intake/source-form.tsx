@@ -14,7 +14,7 @@ export function SourceForm({
   onCancel,
 }: {
   source?: IntakeSource;
-  onSaved: (s: IntakeSource, key?: string) => void | Promise<void>;
+  onSaved: (s: IntakeSource, key?: string, emailAddress?: string | null) => void | Promise<void>;
   onCancel?: () => void;
 }) {
   const projects = useProjects();
@@ -44,6 +44,9 @@ export function SourceForm({
         .split(/[\s,]+/)
         .filter(Boolean),
       redirectUrl: text('redirectUrl') || (source ? null : undefined),
+      allowedSenders: text('allowedSenders')
+        .split(/[\s,]+/)
+        .filter(Boolean),
     };
     setBusy(true);
     setError(null);
@@ -56,8 +59,12 @@ export function SourceForm({
         });
         await onSaved(r.data);
       } else {
-        const r = await api<{ data: IntakeSource; key: string }>('/intake-sources', { method: 'POST', json: { ...body, kind } });
-        await onSaved(r.data, r.key);
+        const r = await api<{
+          data: IntakeSource;
+          key: string;
+          emailAddress: string | null;
+        }>('/intake-sources', { method: 'POST', json: { ...body, kind } });
+        await onSaved(r.data, r.key, r.emailAddress);
       }
     } catch (err) {
       setError(
@@ -93,10 +100,22 @@ export function SourceForm({
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" htmlFor={`${p}-name`}>
-            <Input id={`${p}-name`} name="name" required maxLength={120} defaultValue={source?.name} placeholder="Riverside Heights landing page" />
+            <Input
+              id={`${p}-name`}
+              name="name"
+              required
+              maxLength={120}
+              defaultValue={source?.name}
+              placeholder="Riverside Heights landing page"
+            />
           </Field>
           <Field label="Tag leads as" htmlFor={`${p}-channel`}>
-            <Select id={`${p}-channel`} name="channel" defaultValue={source?.channel ?? (kind === 'WEB_FORM' ? 'WEBSITE' : 'CHANNEL_PARTNER')}>
+            <Select
+              key={kind}
+              id={`${p}-channel`}
+              name="channel"
+              defaultValue={source?.channel ?? (kind === 'WEB_FORM' ? 'WEBSITE' : kind === 'EMAIL' ? 'PORTAL_99ACRES' : 'CHANNEL_PARTNER')}
+            >
               {INTAKE_CHANNELS.map((c) => (
                 <option key={c} value={c}>
                   {SOURCES[c] ?? c}
@@ -117,7 +136,11 @@ export function SourceForm({
           <Field label="Campaign (optional)" htmlFor={`${p}-campaign`} hint="Used when the visit has no utm_campaign tag.">
             <Input id={`${p}-campaign`} name="campaign" maxLength={120} defaultValue={source?.campaign ?? ''} />
           </Field>
-          <Field label="Give new leads to" htmlFor={`${p}-owner`} hint="They also get a first-call task. Leave unassigned to let your lead assignment rules decide.">
+          <Field
+            label="Give new leads to"
+            htmlFor={`${p}-owner`}
+            hint="They also get a first-call task. Leave unassigned to let your lead assignment rules decide."
+          >
             <Select id={`${p}-owner`} name="ownerId" defaultValue={source?.owner?.id ?? ''}>
               <option value="">Unassigned</option>
               {owners.map((o) => (
@@ -128,8 +151,19 @@ export function SourceForm({
             </Select>
           </Field>
           {(source?.kind ?? kind) === 'WEB_FORM' && (
-            <Field label="Thank-you page (optional)" htmlFor={`${p}-redirect`} hint="Where a plain HTML form sends the visitor after submitting.">
-              <Input id={`${p}-redirect`} name="redirectUrl" type="url" maxLength={500} defaultValue={source?.redirectUrl ?? ''} placeholder="https://www.example.com/thank-you" />
+            <Field
+              label="Thank-you page (optional)"
+              htmlFor={`${p}-redirect`}
+              hint="Where a plain HTML form sends the visitor after submitting."
+            >
+              <Input
+                id={`${p}-redirect`}
+                name="redirectUrl"
+                type="url"
+                maxLength={500}
+                defaultValue={source?.redirectUrl ?? ''}
+                placeholder="https://www.example.com/thank-you"
+              />
             </Field>
           )}
         </div>
@@ -144,6 +178,21 @@ export function SourceForm({
               name="allowedOrigins"
               rows={2}
               defaultValue={source?.allowedOrigins.join('\n')}
+              className="block w-full rounded-md border border-slate-300 p-2 text-sm"
+            />
+          </Field>
+        )}
+        {(source?.kind ?? kind) === 'EMAIL' && (
+          <Field
+            label="Senders allowed to deliver alerts (recommended)"
+            htmlFor={`${p}-senders`}
+            hint="One per line: a full address, or @ and the portal's domain, like @99acres.com. Check the sender on a real alert first. Leave empty to accept any sender."
+          >
+            <textarea
+              id={`${p}-senders`}
+              name="allowedSenders"
+              rows={2}
+              defaultValue={source?.allowedSenders.join('\n')}
               className="block w-full rounded-md border border-slate-300 p-2 text-sm"
             />
           </Field>

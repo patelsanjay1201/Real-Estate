@@ -18,6 +18,8 @@ import {
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination';
 
+const trimEach = ({ value }: { value: unknown }): unknown =>
+  Array.isArray(value) ? (value as unknown[]).map((v) => (typeof v === 'string' ? v.trim() : v)) : value;
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : value;
 const emptyToUndefined = ({ value }: { value: unknown }) => {
@@ -44,6 +46,8 @@ export const INTAKE_CHANNELS: LeadSource[] = [
 
 /** Scheme, host and optional port: https://www.example.com or http://localhost:8080. No path. */
 const ORIGIN = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?\/?$/i;
+/** A full email address, or @ and a domain. */
+const SENDER = /^(?:[a-z0-9._%+-]+)?@[a-z0-9.-]+\.[a-z]{2,}$/i;
 /** An absolute http(s) URL. */
 const URL_RE = /^https?:\/\/[^\s]+$/i;
 
@@ -60,6 +64,17 @@ export class CreateIntakeSourceDto {
   @ArrayMaxSize(20)
   @Matches(ORIGIN, { each: true, message: 'Each allowed origin must look like https://www.example.com (no path)' })
   allowedOrigins?: string[];
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['@99acres.com', 'alerts@example.com'],
+    description: 'Email sources: who may send alerts; empty allows any sender',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @Transform(trimEach)
+  @Matches(SENDER, { each: true, message: 'Each allowed sender must be an email address or @domain, like @99acres.com' })
+  allowedSenders?: string[];
   @ApiPropertyOptional({ example: 'https://www.example.com/thank-you' })
   @IsOptional()
   @Matches(URL_RE, { message: 'redirectUrl must be a full http(s) address' })
@@ -85,6 +100,17 @@ export class UpdateIntakeSourceDto {
   @ArrayMaxSize(20)
   @Matches(ORIGIN, { each: true, message: 'Each allowed origin must look like https://www.example.com (no path)' })
   allowedOrigins?: string[];
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['@99acres.com', 'alerts@example.com'],
+    description: 'Email sources: who may send alerts; empty allows any sender',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @Transform(trimEach)
+  @Matches(SENDER, { each: true, message: 'Each allowed sender must be an email address or @domain, like @99acres.com' })
+  allowedSenders?: string[];
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @ValidateIf((_, v) => v !== null)

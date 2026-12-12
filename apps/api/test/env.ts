@@ -6,3 +6,4 @@ process.env.REDIS_URL ??= 'redis://localhost:6379/15';
 process.env.JWT_ACCESS_SECRET ??= 'test-secret-test-secret-test-secret-0123456789';
 process.env.LOGIN_MAX_FAILURES ??= '5';
 process.env.JOBS_ENABLED ??= 'false';
+process.env.INBOUND_EMAIL_ADDRESS ??= 'leads@inbound.test';

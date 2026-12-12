@@ -32,7 +32,7 @@ export const PERMISSIONS = {
   'task:assign': 'Give tasks to other members within your data scope',
   'assignment:read': 'View the rules that share out new leads',
   'assignment:manage': 'Create and change the rules that share out new leads',
-  'intake:read': 'View lead sources (website forms, partner feeds) and the submissions they received',
+  'intake:read': 'View lead sources (website forms, partner feeds, lead-alert emails) and the submissions they received',
   'intake:manage': 'Create lead sources, issue and rotate their keys, and choose where their leads go',
 } as const;
 
