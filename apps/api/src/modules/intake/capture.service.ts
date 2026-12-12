@@ -107,9 +107,15 @@ export class CaptureService {
       }),
     );
     if (!source.active) throw forbidden('This lead source is switched off');
-    if (source.kind === 'EMAIL') {
+    if (source.kind === 'EMAIL' || source.kind === 'GOOGLE_LEAD_FORM') {
       throw new HttpException(
-        { code: 'WRONG_SOURCE_KIND', message: 'This key belongs to an email alert source; forward alert emails to its address instead' },
+        {
+          code: 'WRONG_SOURCE_KIND',
+          message:
+            source.kind === 'EMAIL'
+              ? 'This key belongs to an email alert source; forward alert emails to its address instead'
+              : 'This key belongs to a Google Ads lead form; Google sends its leads to /ingest/google-lead-forms',
+        },
         HttpStatus.FORBIDDEN,
       );
     }
@@ -250,10 +256,10 @@ export class CaptureService {
     }
   }
 
-  /** Logs a submission that did not become a lead. A repeat of an already-logged externalRef is not logged twice. */
+  /** Logs a submission that did not become a lead (rejected, spam, or an ad platform's test). A repeat of an already-logged externalRef is not logged twice. */
   async logRejected(
     source: AdmitSource,
-    status: 'REJECTED' | 'SPAM',
+    status: 'REJECTED' | 'SPAM' | 'TEST',
     reason: string,
     externalRef: string | null,
     payload: Prisma.InputJsonObject,
@@ -312,7 +318,7 @@ export class CaptureService {
   }
 
   /** A fixed window per source and minute, shared by every API instance through Redis. */
-  private async rateLimit(sourceId: string) {
+  async rateLimit(sourceId: string) {
     const limit = this.config.get<number>('INTAKE_RATE_PER_MINUTE', 60);
     const k = `intake:rate:${sourceId}:${Math.floor(Date.now() / 60_000)}`;
     const n = await this.redis.incr(k);

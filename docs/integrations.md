@@ -13,6 +13,7 @@ Rule: every external capability is a port (an interface in the API) with adapter
 | Lead sources: website forms and partner systems | per source, in the app | `POST /api/v1/ingest/leads` with a per-source key (built, Milestone 2.1) | Free: your own website or landing page posts to it | |
 | Bot check on website forms | `CAPTCHA_PROVIDER` | `none`, `turnstile` | `none` (honeypot and rate limits); Cloudflare Turnstile is free | |
 | Lead sources: portal lead-alert emails | `INBOUND_EMAIL_PROVIDER` (`none`, `imap`), `INBOUND_EMAIL_ADDRESS`, `IMAP_URL`, `IMAP_MAILBOX` | `none` (shows "not connected"), `imap` (built, Milestone 2.6) | A free Gmail or Zoho mailbox with an app password; each email source gets the address with +key, and portal alerts are forwarded to it | A portal API where your plan includes it; an inbound email webhook |
-| Lead sources: CSV, ads | per connection | CSV import built (free, no account needed); ad webhooks planned later in Phase 2 | CSV import (also the way in for portal exports), Meta and Google lead webhooks | |
+| Lead sources: Google Ads lead forms | per source, in the app | Webhook `POST /api/v1/ingest/google-lead-forms` with the source key as the form's webhook key (built, Milestone 2.7a) | Free on any Google Ads account; needs a public https address | Google Ads API for campaign names |
+| Lead sources: CSV, Meta lead ads | per connection | CSV import built (free, no account needed); Meta lead ads webhook next | CSV import (also the way in for portal exports), Meta lead ads webhook | |
 
 Costs and free allowances change. Check the providers' pricing pages before enabling a paid adapter. The design package lists the sources used in December 2026.

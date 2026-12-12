@@ -44,3 +44,6 @@
 | One mailbox serves every organization | The platform operator holds its password; an outage stops alerts for all organizations until it is fixed | Status and last error are shown on the Lead sources page. Per-organization mailboxes or an inbound webhook (for example Cloudflare Email Routing) can be added as adapters |
 | An email source's address is shown only once | Losing it means issuing a new key and updating the forwarding filter | Same rule as all lead source keys (ADR 0007) |
 | Alerts with a phone number but no labelled name are rejected | Such leads must be entered by hand from the log | Safe default: no made-up names. Revisit after seeing real alerts |
+| Google Ads campaign names are not shown | Leads from a Google lead form carry the campaign, ad group and form ids, not their names | Names need the Google Ads API (developer token); add with marketing analytics |
+| Lead forms without a phone question are refused | An email-only Google lead is logged as rejected | Leads currently need a phone number; ask for the phone on the form |
+| The Google webhook has not been tested against a live Google Ads account | Tested against Google's documented format only | Use "Send test data" in Google Ads once the app has a public https address |

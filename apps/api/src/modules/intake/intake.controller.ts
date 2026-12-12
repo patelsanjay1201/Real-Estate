@@ -8,6 +8,7 @@ import { businessRule } from '../../common/errors';
 import type { TenantContext } from '../../common/tenant-context';
 import { CaptureService, RECEIVED } from './capture.service';
 import { EmailInboxService } from './email/email-inbox.service';
+import { GoogleLeadFormService, type GoogleWebhookLead } from './google/google-lead-form.service';
 import * as D from './intake.dto';
 import { IntakeSourcesService, SourceRow } from './intake-sources.service';
 
@@ -43,9 +44,18 @@ const intake = (i: LeadIntake) => {
     leadId: i.leadId,
     externalRef: i.externalRef,
     phoneLast4: phone ? phone.slice(-4) : null,
-    fields: Object.keys(p).filter((k) => k !== 'website' && !k.startsWith('email_')),
+    fields: Object.keys(p).filter((k) => k !== 'website' && !k.startsWith('email_') && !k.startsWith('google_') && k !== 'gclid'),
     consent: p.consent === true,
     // Email alerts: who sent it and the subject; the text only when it was rejected, so a person can see why.
+    // Ad platforms: the ids they sent, and the answers to the form's own questions.
+    ad:
+      typeof p.google_form_id === 'string' || typeof p.google_campaign_id === 'string'
+        ? {
+            platform: 'google',
+            formId: typeof p.google_form_id === 'string' ? p.google_form_id : null,
+            campaignId: typeof p.google_campaign_id === 'string' ? p.google_campaign_id : null,
+          }
+        : null,
     email:
       typeof p.email_subject === 'string'
         ? {
@@ -157,7 +167,26 @@ export class IntakeSourcesController {
 @ApiTags('lead capture')
 @Controller('ingest')
 export class CaptureController {
-  constructor(private readonly capture: CaptureService) {}
+  constructor(
+    private readonly capture: CaptureService,
+    private readonly google: GoogleLeadFormService,
+  ) {}
+
+  /**
+   * Google Ads lead form webhook. Set this address as the form's webhook URL and the source's key as
+   * its webhook key. Google expects 200 with {} on success; a 4xx is not retried, a 5xx is.
+   */
+  @Public()
+  @Post('google-lead-forms')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  async googleLeadForm(@Body() body: GoogleWebhookLead, @Req() req: Request) {
+    await this.google.receive(body && typeof body === 'object' ? body : {}, {
+      ip: req.ip,
+      requestId: typeof req.id === 'string' ? req.id : undefined,
+    });
+    return {};
+  }
 
   @Public()
   @Post('leads')

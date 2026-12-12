@@ -207,7 +207,7 @@ export class IntakeSourcesService {
 }
 
 function tally(rows: { status: IntakeStatus; _count: { _all: number } }[]) {
-  const t = { CREATED: 0, REPEAT: 0, REJECTED: 0, SPAM: 0 };
+  const t = { CREATED: 0, REPEAT: 0, REJECTED: 0, SPAM: 0, TEST: 0 };
   for (const r of rows) t[r.status] = r._count._all;
   return t;
 }

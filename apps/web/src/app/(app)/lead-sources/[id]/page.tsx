@@ -275,6 +275,8 @@ function Submissions({ sourceId, email }: { sourceId: string; email: boolean }) 
                         <span className="block">{r.email.subject || '(no subject)'}</span>
                         <span className="block text-xs text-slate-400">from {r.email.from ?? 'unknown sender'}</span>
                       </>
+                    ) : r.ad ? (
+                      <span className="text-xs text-slate-500">Google campaign {r.ad.campaignId ?? '—'}</span>
                     ) : (
                       (r.attribution.utm_campaign ?? '—')
                     )}
@@ -289,7 +291,10 @@ function Submissions({ sourceId, email }: { sourceId: string; email: boolean }) 
                     {r.email?.text && (
                       <details className="mt-1">
                         <summary className="cursor-pointer text-xs text-slate-700">Show the email</summary>
-                        <pre className="mt-1 max-h-60 overflow-auto rounded bg-slate-50 p-2 text-xs break-all whitespace-pre-wrap" tabIndex={0}>
+                        <pre
+                          className="mt-1 max-h-60 overflow-auto rounded bg-slate-50 p-2 text-xs break-all whitespace-pre-wrap"
+                          tabIndex={0}
+                        >
                           {r.email.text}
                         </pre>
                       </details>
