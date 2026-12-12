@@ -206,6 +206,22 @@ export class LeadImportService {
     });
   }
 
+  owners(ctx: TenantContext) {
+    return this.db.tenant(ctx, async (tx) =>
+      (
+        await tx.membership.findMany({
+          where: {
+            organizationId: ctx.organizationId,
+            status: 'ACTIVE',
+            roles: { some: { role: { permissions: { some: { permissionKey: 'lead:update' } } } } },
+          },
+          select: { id: true, user: { select: { fullName: true, email: true } } },
+          orderBy: { user: { fullName: 'asc' } },
+        })
+      ).map((m) => ({ id: m.id, fullName: m.user.fullName, email: m.user.email })),
+    );
+  }
+
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
   /** Projects by name and members by email, loaded once per file; checks the defaults. */

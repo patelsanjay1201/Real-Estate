@@ -1,9 +1,9 @@
 /**
  * Minimal CSV parser for pasted spreadsheet data: handles quoted fields, escaped
  * quotes, commas or tabs as separators, and CRLF line endings. The first line is
- * the header; header names are matched case-insensitively without spaces.
+ * the header; header names are lowercased without spaces, unless keepHeaders is set.
  */
-export function parseCsv(text: string): Record<string, string>[] {
+export function parseCsv(text: string, opts: { keepHeaders?: boolean } = {}): Record<string, string>[] {
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim() !== '');
   if (lines.length < 2) return [];
   const sep = lines[0].includes('\t') ? '\t' : ',';
@@ -28,7 +28,7 @@ export function parseCsv(text: string): Record<string, string>[] {
     out.push(cur.trim());
     return out;
   };
-  const header = split(lines[0]).map((h) => h.toLowerCase().replace(/[\s_]/g, ''));
+  const header = split(lines[0]).map((h) => (opts.keepHeaders ? h : h.toLowerCase().replace(/[\s_]/g, '')));
   return lines.slice(1).map((l) => {
     const cells = split(l);
     return Object.fromEntries(header.map((h, i) => [h, cells[i] ?? '']));

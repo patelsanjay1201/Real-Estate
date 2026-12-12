@@ -28,6 +28,13 @@ export class LeadImportController {
     return this.imports.list(ctx, q);
   }
 
+  /** Members imported leads can go to: active, and able to work leads. */
+  @Get('lead-imports/owners')
+  @RequirePermissions('lead:import')
+  async owners(@Tenant() ctx: TenantContext) {
+    return { data: await this.imports.owners(ctx) };
+  }
+
   @Get('lead-imports/:id')
   @RequirePermissions('lead:import')
   async get(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {

@@ -27,3 +27,7 @@
 | First-call task 30 minutes after a captured lead arrives | A default, not your rule | Confirm or change; becomes part of response SLA rules later in Phase 2 |
 | The intake log keeps submissions indefinitely | Personal data in rejected and spam submissions is kept with no expiry | Add a retention period (for example 90 days for rejected and spam) with the data-retention work |
 | Error replies to plain HTML forms are JSON | A visitor who submits a bad phone number without the script sees raw JSON | The script version shows a friendly message; an error page option can be added |
+| CSV import runs in the request and is capped at 2,000 rows | A bigger file must be split; a 2,000-row import takes a few seconds | Move to a BullMQ job with progress when the queue arrives with the portal and ad webhooks |
+| CSV reader does not support line breaks inside a quoted cell | A row whose remarks contain a line break is split and its pieces are rejected, which the check shows before anything is saved | Switch to a full CSV parser if real exports need it |
+| Imported leads get no first-call task | Old leads land without a follow-up | Safe default (a big backlog would flood task lists); assignment rules and SLAs later in Phase 2 can add them |
+| An import cannot be undone in one step | Wrongly imported leads must be closed one by one | Each lead carries its import id, so a bulk "close leads from this import" action can be added |

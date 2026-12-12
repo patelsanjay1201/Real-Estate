@@ -6,7 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { label, PriceList, TabProps } from '@/lib/inventory';
 import { formatMoney, toMinor } from '@/lib/money';
-import { parseCsv } from './csv';
+import { parseCsv } from '@/lib/csv';
 
 const tone = { DRAFT: 'neutral', PENDING_APPROVAL: 'amber', APPROVED: 'green', REJECTED: 'red' } as const;
 
