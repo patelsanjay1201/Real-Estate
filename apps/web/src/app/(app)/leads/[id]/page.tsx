@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
+import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -90,6 +91,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           </Card>
         </div>
         <div className="space-y-6">
+          {can('task:read') && <LeadTasks lead={lead} open={open} onChanged={reload} />}
           <Details lead={lead} editable={canUpdate && open} onDone={reload} />
           {can('lead:assign') && <Assign lead={lead} onDone={reload} />}
           <ContactCard lead={lead} editable={canUpdate} onDone={reload} />
@@ -135,6 +137,8 @@ function describe(a: Activity): string {
       return `Asked again via ${SOURCES[String(d.source)] ?? d.source}${d.campaign ? ` (${d.campaign})` : ''}`;
     case 'UPDATED':
       return 'Details updated';
+    case 'TASK_COMPLETED':
+      return `Task done: ${d.title}`;
     default:
       return a.type;
   }

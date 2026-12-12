@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth';
+import { useTaskSummary } from './tasks/use-task-summary';
 import { Spinner } from './ui';
 
 const NAV = [
   { href: '/', label: 'Overview', permission: null },
+  { href: '/tasks', label: 'Tasks', permission: 'task:read' },
   { href: '/leads', label: 'Leads', permission: 'lead:read' },
   { href: '/pipeline', label: 'Pipeline', permission: 'lead:read' },
   { href: '/projects', label: 'Projects', permission: 'project:read' },
@@ -22,6 +24,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
+  const summary = useTaskSummary(status === 'authenticated' && !!me?.permissions.includes('task:read'));
 
   useEffect(() => {
     if (status === 'anonymous') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -57,9 +60,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={n.href}
                 onClick={() => setNavOpen(false)}
                 aria-current={active ? 'page' : undefined}
-                className={`block rounded-md px-3 py-2 text-sm ${active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
+                className={`flex items-center justify-between rounded-md px-3 py-2 text-sm ${active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
               >
                 {n.label}
+                {n.href === '/tasks' && summary && summary.overdue > 0 && (
+                  <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-medium text-white">
+                    {summary.overdue}
+                    <span className="sr-only"> overdue</span>
+                  </span>
+                )}
               </Link>
             );
           })}
