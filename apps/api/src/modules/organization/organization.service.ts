@@ -29,6 +29,9 @@ export class OrganizationService {
     if (dto.timezone && !isValidTimezone(dto.timezone)) throw businessRule('INVALID_TIMEZONE', `Unknown timezone ${dto.timezone}`);
     return this.db.tenant(ctx, async (tx) => {
       const before = await tx.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
+      const start = dto.workdayStartMinute ?? before.workdayStartMinute;
+      const end = dto.workdayEndMinute ?? before.workdayEndMinute;
+      if (start >= end) throw businessRule('INVALID_WORKDAY', 'The working day must end after it starts');
       const after = await tx.organization.update({ where: { id: ctx.organizationId }, data: dto });
       await this.audit.record(tx, ctx, {
         action: 'organization.updated',

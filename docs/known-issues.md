@@ -15,7 +15,6 @@
 | Inventory grid loads all units of a project in the browser | Fine to a few thousand units; slow beyond that | Load per tower and add server-side counts when a project exceeds ~5,000 units |
 | Price lists set one list price per unit | No price components yet (PLC, floor rise, parking, GST, stamp duty) | Add a cost-sheet model with the booking module (Phase 4); needs your rules per project |
 | Branch and company scope need a branch on the member | A Sales Head, Marketing Manager, Finance or CRM user with no branch set sees only their own leads | Set each member's branch on the Members page. Safe default chosen on purpose: show less, never more |
-| No response SLA timers yet | Assignment rules share out new leads, but nobody is reminded or escalated when an owner does not respond in time | Next milestone: response SLA, reminders and escalation with BullMQ |
 | Task reminders are in-app only | Overdue tasks show in the sidebar badge, the overview and the Tasks page, but nobody gets an email or WhatsApp nudge, and managers are not alerted | Phase 2: scheduled reminder and escalation jobs (BullMQ) through the notification port |
 | A task on a lead goes only to the lead's owner or to the person creating it | A manager cannot hand one lead task to a colleague without reassigning the lead | Safe default so nobody sees a customer outside their data scope. Revisit if you want shared lead work (for example a site-visit helper) |
 | Tasks have no recurrence or bulk actions | Repeating to-dos must be added one by one | Add with the workflow engine |
@@ -24,7 +23,7 @@
 | Lead score is entered by hand | No predictive score yet | AI-suggested score (stored as AI_SUGGESTED) in Phase 3 |
 | Lead capture runs synchronously | Fine for forms; a burst of thousands of leads at once would queue on the database | Accept-store-queue with BullMQ comes with the portal and ad webhooks (later in Phase 2) |
 | A website form's key is visible in the page | Anyone can post leads to that one source | By design (publishable key, ADR 0007); limited by allowed websites, honeypot, rate limits and the optional Turnstile check; rotate the key to stop abuse |
-| First-call task 30 minutes after a captured lead arrives | A default, not your rule | Confirm or change; becomes part of response SLA rules later in Phase 2 |
+| Response SLA defaults (30 minutes, 09:00 to 20:00 every day, escalate every 30 minutes, no automatic hand-over) | Defaults, not your rules | Change them on the Lead assignment page |
 | The intake log keeps submissions indefinitely | Personal data in rejected and spam submissions is kept with no expiry | Add a retention period (for example 90 days for rejected and spam) with the data-retention work |
 | Error replies to plain HTML forms are JSON | A visitor who submits a bad phone number without the script sees raw JSON | The script version shows a friendly message; an error page option can be added |
 | CSV import runs in the request and is capped at 2,000 rows | A bigger file must be split; a 2,000-row import takes a few seconds | Move to a BullMQ job with progress when the queue arrives with the portal and ad webhooks |
@@ -34,3 +33,7 @@
 | Assignment rules cannot route by language | The design lists language-based routing | Add when leads record a preferred language |
 | A sales head with no branch can only put themselves in a rule's pool | Same safe scope default as manual assignment | Set the sales head's branch on the Members page, or let an admin build the rule |
 | Assignment rules apply only to leads that arrive without an owner | A lead source with its own owner, or manual entry, never uses the rules | By design (ADR 0008); clear a source's owner to let the rules decide |
+| Working hours are the same every day | No weekly off days, half days or public holidays | Add a holiday calendar and per-weekday hours |
+| SLA alerts go by email only | With the default `log` email adapter nobody receives them; the lead page and list still show "First call overdue" | Set EMAIL_PROVIDER=smtp (free Brevo or Gmail SMTP); WhatsApp and in-app notifications come with the notification module |
+| An SLA email can be lost if the server stops between saving a step and sending | That reminder is not resent | Deliberate: never double-send (ADR 0009); move to the outbox with retries when the notification module lands |
+| The SLA sweep runs inside the API process | Fine for one or a few API instances | Split into a worker process when load needs it (same code, JOBS_ENABLED switch) |

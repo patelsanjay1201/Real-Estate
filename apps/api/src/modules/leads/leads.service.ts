@@ -10,6 +10,7 @@ import * as D from './leads.dto';
 import { PipelineService, StageWithNext } from './pipeline.service';
 import { toE164 } from './phone';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
+import { markResponded, restartSlaOnReassign } from '../sla/sla-clock';
 import { enterLead } from './lead-entry';
 import { cancelLeadTasks, moveLeadTasks, setLeadFollowUp } from '../tasks/follow-ups';
 
@@ -344,6 +345,7 @@ export class LeadsService {
         },
         include: LEAD_INCLUDE,
       });
+      await markResponded(tx, ctx.organizationId, id);
       await tx.leadActivity.create({
         data: {
           organizationId: ctx.organizationId,
@@ -397,6 +399,7 @@ export class LeadsService {
         before: { ownerId: lead.ownerId },
         after: { ownerId },
       });
+      await restartSlaOnReassign(tx, ctx.organizationId, lead);
       const moved = await moveLeadTasks(tx, ctx, id, lead.ownerId, ownerId);
       if (moved) {
         await this.audit.record(tx, ctx, {
@@ -430,6 +433,8 @@ export class LeadsService {
               : undefined,
         },
       });
+      // Any logged call, even one nobody answered, is a first response for the SLA.
+      if (dto.type === 'CALL_LOGGED') await markResponded(tx, ctx.organizationId, id);
       const interacted = dto.type === 'CALL_LOGGED' && CONNECTED_OUTCOMES.has(dto.outcome!);
       if (interacted || dto.nextFollowUpAt) {
         await tx.lead.update({
@@ -456,6 +461,7 @@ export class LeadsService {
     const status = q.status ?? 'open';
     if (status !== 'all') and.push({ stage: { category: status === 'open' ? 'OPEN' : status === 'won' ? 'WON' : 'LOST' } });
     if (q.followUpDue) and.push({ nextFollowUpAt: { lte: new Date() } });
+    if (q.responseOverdue) and.push({ respondedAt: null, responseDueAt: { lte: new Date() }, stage: { category: 'OPEN' } });
     if (q.q) {
       const digits = q.q.replace(/\D/g, '');
       and.push({

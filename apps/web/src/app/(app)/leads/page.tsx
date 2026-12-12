@@ -25,6 +25,7 @@ export default function LeadsPage() {
   const [source, setSource] = useState('');
   const [mine, setMine] = useState(false);
   const [due, setDue] = useState(false);
+  const [overdue, setOverdue] = useState(false);
   const [showNew, setShowNew] = useState(false);
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export default function LeadsPage() {
         if (source) params.set('source', source);
         if (mine) params.set('owner', 'me');
         if (due) params.set('followUpDue', 'true');
+        if (overdue) params.set('responseOverdue', 'true');
         if (after) params.set('cursor', after);
         const page = await api<Page<Lead>>(`/leads?${params}`);
         setRows((prev) => (after ? [...prev, ...page.data] : page.data));
@@ -54,7 +56,7 @@ export default function LeadsPage() {
         setLoading(false);
       }
     },
-    [q, status, stage, source, mine, due],
+    [q, status, stage, source, mine, due, overdue],
   );
 
   useEffect(() => {
@@ -114,6 +116,9 @@ export default function LeadsPage() {
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={due} onChange={(e) => setDue(e.target.checked)} className="h-4 w-4 rounded border-slate-300" /> Follow-up due
         </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={overdue} onChange={(e) => setOverdue(e.target.checked)} className="h-4 w-4 rounded border-slate-300" /> First call overdue
+        </label>
       </div>
 
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
@@ -142,6 +147,9 @@ export default function LeadsPage() {
                     <td className="px-4 py-3">
                       <Link href={`/leads/${l.id}`} className="font-medium text-slate-900 hover:underline">{l.contact.fullName}</Link>
                       <div className="text-slate-500">{l.contact.phone}</div>
+                      {l.responseSla?.overdue && l.stage.category === 'OPEN' && (
+                        <div className="mt-1"><Badge tone="red">First call overdue</Badge></div>
+                      )}
                     </td>
                     <td className="px-4 py-3"><Badge tone={stageTone(l.stage.category)}>{l.stage.name}</Badge></td>
                     <td className="px-4 py-3">{l.project?.name ?? <span className="text-slate-400">—</span>}</td>

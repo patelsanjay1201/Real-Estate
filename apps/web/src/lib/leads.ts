@@ -40,6 +40,7 @@ export interface Lead {
   scoreOrigin: string | null;
   lastInteractionAt: string | null;
   nextFollowUpAt: string | null;
+  responseSla: { dueAt: string; respondedAt: string | null; level: number; overdue: boolean } | null;
   stageChangedAt: string;
   lostReason: string | null;
   closedAt: string | null;
@@ -54,7 +55,7 @@ export interface LeadDetail extends Lead {
 
 export interface Activity {
   id: string;
-  type: 'CREATED' | 'NOTE' | 'CALL_LOGGED' | 'STAGE_CHANGED' | 'ASSIGNED' | 'UPDATED' | 'REPEAT_INQUIRY' | 'TASK_COMPLETED';
+  type: 'CREATED' | 'NOTE' | 'CALL_LOGGED' | 'STAGE_CHANGED' | 'ASSIGNED' | 'UPDATED' | 'REPEAT_INQUIRY' | 'TASK_COMPLETED' | 'SLA_ESCALATED';
   origin: string;
   body: string | null;
   data: Record<string, unknown> | null;

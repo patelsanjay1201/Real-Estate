@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useProjects } from '@/components/leads/use-projects';
+import { SlaSettings } from '@/components/sla/sla-settings';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { AssignmentMethod, AssignmentRule, METHODS, PoolCandidate } from '@/lib/assignment';
@@ -63,10 +64,13 @@ export default function AssignmentRulesPage() {
     <>
       <PageHeader
         title="Lead assignment"
-        description="Who gets a lead that arrives without an owner: from a lead source with no owner of its own, or a CSV import row with no owner."
+        description="How fast new leads must be called, and who gets a lead that arrives without an owner."
         actions={manage && !editing && <Button onClick={() => setEditing('new')}>New rule</Button>}
       />
 
+      <SlaSettings />
+
+      <h2 className="mb-2 font-medium text-slate-900">Assignment rules</h2>
       <div className="mb-4">
         <Alert tone="info">
           Rules are tried from top to bottom. The first rule that matches the lead and has someone available wins. People who are deactivated or can no

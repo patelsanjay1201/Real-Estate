@@ -30,6 +30,8 @@ export async function assignByRules(
   tx: Tx,
   organizationId: string,
   lead: { source: LeadSource; projectId: string | null },
+  /** Members who must not get it, such as the owner who missed the response deadline. */
+  exclude: string[] = [],
 ): Promise<RuleAssignment | null> {
   const rules = await tx.assignmentRule.findMany({
     where: { organizationId, active: true },
@@ -49,7 +51,9 @@ export async function assignByRules(
 
     const pool = rule.members.map((m) => m.membershipId);
     const eligible = new Set(
-      (await tx.membership.findMany({ where: eligibleMemberWhere(organizationId, pool), select: { id: true } })).map((m) => m.id),
+      (await tx.membership.findMany({ where: eligibleMemberWhere(organizationId, pool), select: { id: true } }))
+        .map((m) => m.id)
+        .filter((id) => !exclude.includes(id)),
     );
     if (!eligible.size) continue;
 

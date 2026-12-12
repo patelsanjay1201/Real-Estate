@@ -44,14 +44,23 @@ enum ActorType {
 }
 
 model Organization {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  name      String
-  slug      String    @unique
-  timezone  String    @default("Asia/Kolkata")
-  currency  String    @default("INR") @db.Char(3)
-  status    OrgStatus @default(ACTIVE)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  name               String
+  slug               String    @unique
+  timezone           String    @default("Asia/Kolkata")
+  currency           String    @default("INR") @db.Char(3)
+  status             OrgStatus @default(ACTIVE)
+  /// Minutes a new lead's owner has to make first contact; 0 switches response SLAs off.
+  slaResponseMinutes Int       @default(30) @map("sla_response_minutes")
+  /// Minutes between escalation steps once the deadline has passed.
+  slaEscalateMinutes Int       @default(30) @map("sla_escalate_minutes")
+  /// Whether the last escalation step hands the lead to someone else through the assignment rules.
+  slaAutoReassign    Boolean   @default(false) @map("sla_auto_reassign")
+  /// Working hours in the organization's timezone, as minutes after midnight. SLA clocks only run inside them.
+  workdayStartMinute Int       @default(540) @map("workday_start_minute")
+  workdayEndMinute   Int       @default(1200) @map("workday_end_minute")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   companies      Company[]
   memberships    Membership[]
@@ -562,6 +571,7 @@ enum ActivityType {
   UPDATED
   REPEAT_INQUIRY
   TASK_COMPLETED
+  SLA_ESCALATED
 }
 
 enum DataOrigin {
@@ -665,6 +675,14 @@ model Lead {
   stageChangedAt      DateTime      @default(now()) @map("stage_changed_at") @db.Timestamptz(3)
   lostReason          String?       @map("lost_reason")
   closedAt            DateTime?     @map("closed_at") @db.Timestamptz(3)
+  /// First-response deadline (response SLA). Null when no SLA applies.
+  responseDueAt       DateTime?     @map("response_due_at") @db.Timestamptz(3)
+  /// When the owner first called or moved the lead on after the SLA started.
+  respondedAt         DateTime?     @map("responded_at") @db.Timestamptz(3)
+  /// 0 not escalated, 1 owner reminded, 2 managers alerted, 3 handed on (or final alert).
+  slaLevel            Int           @default(0) @map("sla_level")
+  /// When the SLA sweep should next look at this lead. Null when nothing is pending.
+  slaNextAt           DateTime?     @map("sla_next_at") @db.Timestamptz(3)
   createdById         String?       @map("created_by_id") @db.Uuid
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -685,6 +703,7 @@ model Lead {
   @@index([organizationId, contactId])
   @@index([organizationId, projectId])
   @@index([organizationId, nextFollowUpAt])
+  @@index([slaNextAt])
   @@map("leads")
 }
 

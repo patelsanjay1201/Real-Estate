@@ -115,6 +115,11 @@ export class LeadQuery extends PageQuery {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   followUpDue?: boolean;
+  @ApiPropertyOptional({ description: 'Only open leads whose first-response deadline has passed with no call yet' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  responseOverdue?: boolean;
   @ApiPropertyOptional({ description: 'Name, phone or email contains' }) @IsOptional() @IsString() @MaxLength(100) q?: string;
 }
 

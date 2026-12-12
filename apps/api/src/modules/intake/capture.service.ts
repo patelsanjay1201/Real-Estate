@@ -9,6 +9,7 @@ import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { REDIS } from '../../infrastructure/redis/redis.module';
 import { AuditService } from '../audit/audit.service';
 import { enterLead, type EntryActor } from '../leads/lead-entry';
+import { startResponseSla } from '../sla/sla-clock';
 import { toE164 } from '../leads/phone';
 import { setLeadFollowUp } from '../tasks/follow-ups';
 import { CaptchaFactory, CaptchaVerifier } from './captcha';
@@ -152,8 +153,10 @@ export class CaptureService {
           const leadId = entry.kind === 'created' ? entry.lead.id : entry.leadId;
           // The source's owner, or whoever the assignment rules picked.
           const firstCallTo = entry.kind === 'created' ? entry.lead.ownerId : null;
+          // A captured lead starts the response SLA; its first-call task is due at the same deadline.
+          const responseDue = entry.kind === 'created' ? await startResponseSla(tx, organizationId, leadId) : null;
           if (firstCallTo) {
-            const due = new Date(Date.now() + this.config.get<number>('INTAKE_FIRST_CALL_MINUTES', 30) * 60_000);
+            const due = responseDue ?? new Date(Date.now() + 30 * 60_000);
             await setLeadFollowUp(
               tx,
               { organizationId, membershipId: null },

@@ -6,7 +6,21 @@ import type { TenantContext } from '../../common/tenant-context';
 import * as D from './organization.dto';
 import { OrganizationService } from './organization.service';
 
-const org = (o: Organization) => ({ id: o.id, name: o.name, slug: o.slug, timezone: o.timezone, currency: o.currency, status: o.status });
+const org = (o: Organization) => ({
+  id: o.id,
+  name: o.name,
+  slug: o.slug,
+  timezone: o.timezone,
+  currency: o.currency,
+  status: o.status,
+  responseSla: {
+    responseMinutes: o.slaResponseMinutes,
+    escalateMinutes: o.slaEscalateMinutes,
+    autoReassign: o.slaAutoReassign,
+    workdayStartMinute: o.workdayStartMinute,
+    workdayEndMinute: o.workdayEndMinute,
+  },
+});
 const company = (c: Company) => ({ id: c.id, name: c.name, reraNumber: c.reraNumber, version: c.version });
 const branch = (b: Branch) => ({ id: b.id, companyId: b.companyId, name: b.name, city: b.city, version: b.version });
 const department = (d: Department) => ({ id: d.id, branchId: d.branchId, name: d.name, version: d.version });
