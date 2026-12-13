@@ -61,3 +61,6 @@
 | Call records need fixed data collection ids in the agent | An agent set up without them gives a summary and transcript only | Setup steps are in docs/integrations.md |
 | An escalation on an unowned lead creates no task | The "Asked for a person" flag shows on the call only | Give voice agent sources an owner, or use assignment rules |
 | Call audio is not stored | Only the transcript is kept | Store it once file storage (Phase 4) exists |
+| AI qualification has not been tried with a real local model | Tested against a stand-in that follows Ollama's documented API; a small model may often give answers that are set aside as invalid | Run `ollama pull llama3.2` (or a larger model) and try "Suggest" on real leads; switch models if many are invalid |
+| The invented-price check looks for amounts written with ₹, Rs, INR, lakh or crore | An amount written another way (for example "120000" alone) is not caught | Accepting only applies qualification and score, never text, so a missed amount cannot reach the lead's verified fields |
+| AI suggestions run only when a person asks | New leads are not scored automatically | Deliberate (ADR 0016); add automatic runs with follow-up workflows if wanted |

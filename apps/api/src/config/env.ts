@@ -121,6 +121,24 @@ export class Env {
   @IsIn(['none', 'elevenlabs'])
   VOICE_PROVIDER = 'none';
 
+  /**
+   * none | ollama. The language model for AI suggestions (lead qualification). ollama runs locally and
+   * is free; lead details never leave your server with it.
+   */
+  @IsIn(['none', 'ollama'])
+  LLM_PROVIDER = 'none';
+
+  @IsString()
+  OLLAMA_URL = 'http://localhost:11434';
+
+  /** A model pulled into Ollama, e.g. llama3.2 or qwen2.5:7b. */
+  @IsString()
+  OLLAMA_MODEL = 'llama3.2';
+
+  @Type(() => Number)
+  @IsInt()
+  LLM_TIMEOUT_SECONDS = 60;
+
   /** The Meta app's App Secret: checks the X-Hub-Signature-256 of every webhook call. */
   @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph' || e.WHATSAPP_PROVIDER === 'cloud')
   @IsString()

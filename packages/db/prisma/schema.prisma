@@ -187,7 +187,9 @@ model Membership {
   invitations     Invitation[]
   assignmentPools AssignmentRuleMember[]
 
-  messagesSent Message[] @relation("MessageSender")
+  messagesSent           Message[]      @relation("MessageSender")
+  aiSuggestionsRequested AiSuggestion[] @relation("AiSuggestionRequester")
+  aiSuggestionsDecided   AiSuggestion[] @relation("AiSuggestionDecider")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -717,8 +719,9 @@ model Lead {
   mergedInto        Lead?          @relation("LeadMerge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   mergedFrom        Lead[]         @relation("LeadMerge")
 
-  messages Message[]
-  calls    Call[]
+  messages      Message[]
+  calls         Call[]
+  aiSuggestions AiSuggestion[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -1167,4 +1170,47 @@ model Call {
   @@index([organizationId, contactId, startedAt])
   @@index([organizationId, leadId, startedAt])
   @@map("calls")
+}
+
+// ─── Milestone 3.3: AI suggestions (lead qualification) ──────────────────────
+
+enum AiSuggestionKind {
+  QUALIFICATION
+}
+
+enum AiSuggestionStatus {
+  /// Waiting for a person to accept or reject it.
+  PENDING
+  ACCEPTED
+  REJECTED
+  /// A newer suggestion for the same lead replaced it.
+  SUPERSEDED
+  /// The model's answer failed validation; kept for review, never applicable.
+  INVALID
+}
+
+/// Something an AI model proposed. It changes nothing until a person accepts it (ADR 0016).
+model AiSuggestion {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  leadId         String             @map("lead_id") @db.Uuid
+  kind           AiSuggestionKind
+  status         AiSuggestionStatus
+  /// The validated suggestion (or, for INVALID, what the model returned, cut short).
+  output         Json
+  error          String?
+  provider       String
+  model          String
+  requestedById  String             @map("requested_by_id") @db.Uuid
+  decidedById    String?            @map("decided_by_id") @db.Uuid
+  decidedAt      DateTime?          @map("decided_at") @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead        Lead        @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy Membership  @relation("AiSuggestionRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy   Membership? @relation("AiSuggestionDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, leadId, createdAt])
+  @@map("ai_suggestions")
 }
