@@ -109,7 +109,7 @@ export default function BookingsPage() {
       ) : (
         <ul className="space-y-3">
           {rows.map((b) => (
-            <BookingItem key={b.id} booking={b} showLead onChanged={() => load()} />
+            <BookingItem key={b.id} booking={b} showLead withPayments={!waiting} onChanged={() => load()} />
           ))}
         </ul>
       )}

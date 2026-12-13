@@ -200,6 +200,12 @@ model Membership {
   onboardingStepsDone    OnboardingStep[]
   documentsUploaded      Document[]       @relation("DocumentUploader")
   documentsReviewed      Document[]       @relation("DocumentReviewer")
+  plansSubmitted         PaymentPlan[]    @relation("PlanSubmitter")
+  plansDecided           PaymentPlan[]    @relation("PlanDecider")
+  paymentsRecorded       Payment[]        @relation("PaymentRecorder")
+  paymentsDecided        Payment[]        @relation("PaymentDecider")
+  refundsRequested       Refund[]         @relation("RefundRequester")
+  refundsDecided         Refund[]         @relation("RefundDecider")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -618,6 +624,11 @@ enum ActivityType {
   DOCUMENT_UPLOADED
   DOCUMENT_VERIFIED
   DOCUMENT_REJECTED
+  PAYMENT_PLAN_APPROVED
+  PAYMENT_RECEIVED
+  PAYMENT_BOUNCED
+  REFUND_APPROVED
+  REFUND_PAID
 }
 
 enum DataOrigin {
@@ -1368,6 +1379,9 @@ model Booking {
   decidedBy   Membership?          @relation("BookingDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   onboarding  OnboardingChecklist?
   documents   Document[]
+  paymentPlan PaymentPlan?
+  payments    Payment[]
+  refunds     Refund[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
@@ -1516,4 +1530,139 @@ model Document {
   @@index([organizationId, onboardingStepId])
   @@index([organizationId, status])
   @@map("documents")
+}
+
+enum PaymentPlanStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+}
+
+enum PaymentStatus {
+  RECORDED
+  CONFIRMED
+  REJECTED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CHEQUE
+  UPI
+  CARD
+  CASH
+  LOAN_DISBURSAL
+  OTHER
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PAID
+}
+
+/// The schedule of amounts a customer pays for a confirmed booking. Approved by a second person, then locked.
+model PaymentPlan {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  organizationId  String            @map("organization_id") @db.Uuid
+  bookingId       String            @map("booking_id") @db.Uuid
+  status          PaymentPlanStatus @default(DRAFT)
+  submittedById   String?           @map("submitted_by_id") @db.Uuid
+  submittedAt     DateTime?         @map("submitted_at") @db.Timestamptz(3)
+  decidedById     String?           @map("decided_by_id") @db.Uuid
+  decidedAt       DateTime?         @map("decided_at") @db.Timestamptz(3)
+  /// The reason the last submission was sent back, kept until the next submission.
+  rejectionReason String?           @map("rejection_reason")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int               @default(0)
+
+  booking      Booking       @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  submittedBy  Membership?   @relation("PlanSubmitter", fields: [organizationId, submittedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy    Membership?   @relation("PlanDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  installments Installment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, bookingId])
+  @@map("payment_plans")
+}
+
+model Installment {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  planId         String   @map("plan_id") @db.Uuid
+  position       Int
+  name           String
+  dueDate        DateTime @map("due_date") @db.Date
+  amountMinor    BigInt   @map("amount_minor")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  plan PaymentPlan @relation(fields: [organizationId, planId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, planId, position])
+  @@index([organizationId, dueDate])
+  @@map("installments")
+}
+
+/// Money received from the customer. Counts only once someone other than the recorder confirms it.
+model Payment {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  bookingId       String        @map("booking_id") @db.Uuid
+  amountMinor     BigInt        @map("amount_minor")
+  currency        String        @db.Char(3)
+  receivedOn      DateTime      @map("received_on") @db.Date
+  method          PaymentMethod
+  reference       String?
+  note            String?
+  status          PaymentStatus @default(RECORDED)
+  /// Per organization, given when the payment is confirmed; shown as RCPT-<number>.
+  receiptNumber   Int?          @map("receipt_number")
+  recordedById    String        @map("recorded_by_id") @db.Uuid
+  decidedById     String?       @map("decided_by_id") @db.Uuid
+  decidedAt       DateTime?     @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?       @map("rejection_reason")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int           @default(0)
+
+  booking    Booking     @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  recordedBy Membership  @relation("PaymentRecorder", fields: [organizationId, recordedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy  Membership? @relation("PaymentDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, receiptNumber])
+  @@index([organizationId, bookingId])
+  @@index([organizationId, status, createdAt])
+  @@map("payments")
+}
+
+/// Money returned after a booking is cancelled. Approved by a second person, then marked paid out.
+model Refund {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  bookingId       String       @map("booking_id") @db.Uuid
+  amountMinor     BigInt       @map("amount_minor")
+  currency        String       @db.Char(3)
+  reason          String
+  status          RefundStatus @default(REQUESTED)
+  requestedById   String       @map("requested_by_id") @db.Uuid
+  decidedById     String?      @map("decided_by_id") @db.Uuid
+  decidedAt       DateTime?    @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?      @map("rejection_reason")
+  paidReference   String?      @map("paid_reference")
+  paidAt          DateTime?    @map("paid_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int          @default(0)
+
+  booking     Booking     @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy Membership  @relation("RefundRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy   Membership? @relation("RefundDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, bookingId])
+  @@index([organizationId, status])
+  @@map("refunds")
 }

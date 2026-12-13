@@ -87,7 +87,12 @@ export interface Activity {
     | 'ONBOARDING_COMPLETED'
     | 'DOCUMENT_UPLOADED'
     | 'DOCUMENT_VERIFIED'
-    | 'DOCUMENT_REJECTED';
+    | 'DOCUMENT_REJECTED'
+    | 'PAYMENT_PLAN_APPROVED'
+    | 'PAYMENT_RECEIVED'
+    | 'PAYMENT_BOUNCED'
+    | 'REFUND_APPROVED'
+    | 'REFUND_PAID';
   leadId: string;
   origin: string;
   body: string | null;

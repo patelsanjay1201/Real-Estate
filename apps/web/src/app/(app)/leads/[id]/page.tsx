@@ -274,6 +274,16 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Document verified: ${d.fileName}`;
     case 'DOCUMENT_REJECTED':
       return `Document rejected: ${d.fileName}`;
+    case 'PAYMENT_PLAN_APPROVED':
+      return `Payment plan approved for booking ${d.number}`;
+    case 'PAYMENT_RECEIVED':
+      return `Payment of ${formatMoney(String(d.amountMinor), String(d.currency))} confirmed for booking ${d.number} (${d.receipt})`;
+    case 'PAYMENT_BOUNCED':
+      return `Payment of ${formatMoney(String(d.amountMinor), String(d.currency))} for booking ${d.number} rejected`;
+    case 'REFUND_APPROVED':
+      return `Refund of ${formatMoney(String(d.amountMinor), String(d.currency))} approved for booking ${d.number}`;
+    case 'REFUND_PAID':
+      return `Refund of ${formatMoney(String(d.amountMinor), String(d.currency))} paid for booking ${d.number}`;
     default:
       return a.type;
   }
