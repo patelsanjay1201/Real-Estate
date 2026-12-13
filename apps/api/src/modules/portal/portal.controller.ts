@@ -10,7 +10,10 @@ import { PortalService } from './portal.service';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const money = (v: bigint) => v.toString();
-const meta = (req: Request & { id?: string | number }) => ({ ip: req.ip, requestId: req.id ? String(req.id) : undefined });
+const meta = (req: Request & { id?: unknown }) => ({
+  ip: req.ip,
+  requestId: typeof req.id === 'string' || typeof req.id === 'number' ? String(req.id) : undefined,
+});
 
 type Bookings = Awaited<ReturnType<PortalService['bookings']>>;
 const booking = (b: Bookings[number]) => ({
