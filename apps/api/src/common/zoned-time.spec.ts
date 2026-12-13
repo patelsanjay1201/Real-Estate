@@ -1,4 +1,4 @@
-import { dayBounds } from './zoned-time';
+import { dateBounds, dayBounds } from './zoned-time';
 
 describe('dayBounds', () => {
   it('uses the organization timezone, not UTC', () => {
@@ -17,5 +17,21 @@ describe('dayBounds', () => {
     const { start, end } = dayBounds('UTC', new Date('2026-12-12T23:59:59Z'));
     expect(start.toISOString()).toBe('2026-12-12T00:00:00.000Z');
     expect(end.toISOString()).toBe('2026-12-13T00:00:00.000Z');
+  });
+});
+
+describe('dateBounds', () => {
+  it('gives the local day of a date as UTC instants, in zones ahead of and behind UTC', () => {
+    expect(dateBounds('Asia/Kolkata', '2026-12-13')).toEqual({
+      start: new Date('2026-12-12T18:30:00Z'),
+      end: new Date('2026-12-13T18:30:00Z'),
+    });
+    expect(dateBounds('Pacific/Kiritimati', '2026-12-13')).toEqual({
+      start: new Date('2026-12-12T10:00:00Z'),
+      end: new Date('2026-12-13T10:00:00Z'),
+    });
+    expect(
+      dateBounds('America/Los_Angeles', '2026-03-08').end.getTime() - dateBounds('America/Los_Angeles', '2026-03-08').start.getTime(),
+    ).toBe(23 * 3_600_000);
   });
 });
