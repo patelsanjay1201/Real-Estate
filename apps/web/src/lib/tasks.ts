@@ -16,6 +16,8 @@ export interface Task {
   completedAt: string | null;
   completedById: string | null;
   outcome: string | null;
+  /** Set when the task belongs to a site visit: it changes through the visit, on the lead's page. */
+  siteVisitId: string | null;
   createdAt: string;
   version: number;
 }

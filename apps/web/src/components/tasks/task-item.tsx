@@ -63,7 +63,11 @@ export function TaskItem({
                 {task.lead.name}
               </Link>{' '}
               <span className="text-slate-500">
-                · <a href={`tel:${task.lead.phone}`} className="hover:underline">{task.lead.phone}</a> · {task.lead.stage}
+                ·{' '}
+                <a href={`tel:${task.lead.phone}`} className="hover:underline">
+                  {task.lead.phone}
+                </a>{' '}
+                · {task.lead.stage}
               </span>
             </p>
           )}
@@ -79,7 +83,12 @@ export function TaskItem({
           {overdue && <Badge tone="red">Overdue</Badge>}
           {task.status === 'DONE' && <Badge tone="green">Done</Badge>}
           {task.status === 'CANCELLED' && <Badge>Cancelled</Badge>}
-          {canUpdate && open && mode === 'idle' && (
+          {task.siteVisitId && task.lead && (
+            <Link href={`/leads/${task.lead.id}#site-visits`} className="text-sm font-medium text-slate-700 underline">
+              {open ? 'Record the visit' : 'See the visit'}
+            </Link>
+          )}
+          {canUpdate && open && mode === 'idle' && !task.siteVisitId && (
             <>
               <Button variant="secondary" onClick={() => setMode('done')} aria-label={`Mark "${task.title}" done`}>
                 Done
@@ -89,7 +98,7 @@ export function TaskItem({
               </Button>
             </>
           )}
-          {canUpdate && !open && (
+          {canUpdate && !open && !task.siteVisitId && (
             <Button variant="secondary" busy={busy} onClick={() => void run('reopen')} aria-label={`Reopen "${task.title}"`}>
               Reopen
             </Button>
