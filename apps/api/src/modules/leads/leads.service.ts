@@ -100,13 +100,17 @@ export class LeadsService {
     });
   }
 
-  activities(ctx: TenantContext, id: string, cursor?: string, limit = 50) {
+  activities(ctx: TenantContext, id: string, cursor?: string, limit = 50, kind?: 'conversation' | 'changes') {
     return this.db.tenant(ctx, async (tx) => {
       await this.visible(tx, ctx, id);
       // A lead's timeline includes the history of leads merged into it.
       const merged = await tx.lead.findMany({ where: { organizationId: ctx.organizationId, mergedIntoId: id }, select: { id: true } });
       const rows = await tx.leadActivity.findMany({
-        where: { organizationId: ctx.organizationId, leadId: { in: [id, ...merged.map((m) => m.id)] } },
+        where: {
+          organizationId: ctx.organizationId,
+          leadId: { in: [id, ...merged.map((m) => m.id)] },
+          ...(kind ? { type: kind === 'conversation' ? { in: [...D.CONVERSATION_TYPES] } : { notIn: [...D.CONVERSATION_TYPES] } } : {}),
+        },
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         orderBy: { id: 'desc' },

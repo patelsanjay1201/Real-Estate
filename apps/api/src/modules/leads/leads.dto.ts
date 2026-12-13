@@ -187,4 +187,15 @@ export class UpdateStageDto {
   next?: string[];
 }
 
-export class ActivityQuery extends PageQuery {}
+/** Timeline entries that are contact with the customer: notes, calls (by people or the voice agent) and messages. */
+export const CONVERSATION_TYPES = ['NOTE', 'CALL_LOGGED', 'AI_CALL', 'MESSAGE_RECEIVED', 'MESSAGE_SENT'] as const;
+
+export class ActivityQuery extends PageQuery {
+  @ApiPropertyOptional({
+    enum: ['conversation', 'changes'],
+    description: 'conversation: notes, calls and messages only; changes: everything else (stage, owner, details...)',
+  })
+  @IsOptional()
+  @IsIn(['conversation', 'changes'])
+  kind?: 'conversation' | 'changes';
+}
