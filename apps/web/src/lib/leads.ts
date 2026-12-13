@@ -84,7 +84,10 @@ export interface Activity {
     | 'BOOKING_CANCELLED'
     | 'ONBOARDING_STARTED'
     | 'ONBOARDING_STEP_DONE'
-    | 'ONBOARDING_COMPLETED';
+    | 'ONBOARDING_COMPLETED'
+    | 'DOCUMENT_UPLOADED'
+    | 'DOCUMENT_VERIFIED'
+    | 'DOCUMENT_REJECTED';
   leadId: string;
   origin: string;
   body: string | null;

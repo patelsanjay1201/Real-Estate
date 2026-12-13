@@ -67,7 +67,7 @@ API tests truncate `reos_test` and flush Redis DB 15. Never point them at real d
 
 ### Third-party services: free first, switchable, never faked
 - Every external capability (email, LLM, storage, WhatsApp, telephony, voice, ad platforms, property portals) is a port with adapters selected by a `*_PROVIDER` environment variable. See `docs/integrations.md` and ADR 0005.
-- The default adapter must be free or self-hosted (for example Mailpit or SMTP, Ollama, MinIO, a console adapter). The owner does not want paid API keys during the build.
+- The default adapter must be free or self-hosted (for example Mailpit or SMTP, Ollama, a local folder, a console adapter). The owner does not want paid API keys during the build.
 - Credentials come only from environment variables or a secret store. Never hardcode or log them.
 - An unconfigured or placeholder adapter must say so ("Not connected", `delivered: false`). Never present mock or sandbox data as live data.
 - Property portals: only official APIs, authorized feeds, lead-alert emails or exports. No scraping.

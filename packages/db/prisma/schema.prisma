@@ -198,6 +198,8 @@ model Membership {
   bookingsRequested      Booking[]        @relation("BookingRequester")
   bookingsDecided        Booking[]        @relation("BookingDecider")
   onboardingStepsDone    OnboardingStep[]
+  documentsUploaded      Document[]       @relation("DocumentUploader")
+  documentsReviewed      Document[]       @relation("DocumentReviewer")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -613,6 +615,9 @@ enum ActivityType {
   ONBOARDING_STARTED
   ONBOARDING_STEP_DONE
   ONBOARDING_COMPLETED
+  DOCUMENT_UPLOADED
+  DOCUMENT_VERIFIED
+  DOCUMENT_REJECTED
 }
 
 enum DataOrigin {
@@ -755,6 +760,7 @@ model Lead {
   siteVisits    SiteVisit[]
   bookings      Booking[]
   onboardings   OnboardingChecklist[]
+  documents     Document[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -1361,6 +1367,7 @@ model Booking {
   requestedBy Membership           @relation("BookingRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   decidedBy   Membership?          @relation("BookingDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   onboarding  OnboardingChecklist?
+  documents   Document[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
@@ -1443,9 +1450,70 @@ model OnboardingStep {
 
   checklist OnboardingChecklist @relation(fields: [organizationId, checklistId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   doneBy    Membership?         @relation(fields: [organizationId, doneById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  documents Document[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, checklistId, position])
   @@index([organizationId, status, dueAt])
   @@map("onboarding_steps")
+}
+
+enum DocumentCategory {
+  ID_PROOF
+  ADDRESS_PROOF
+  PAN
+  PHOTO
+  BOOKING_FORM
+  AGREEMENT
+  PAYMENT_PROOF
+  LOAN
+  OTHER
+}
+
+enum DocumentStatus {
+  UPLOADED
+  VERIFIED
+  REJECTED
+  ARCHIVED
+}
+
+/// A customer's file. The bytes live in object storage (STORAGE_PROVIDER); this row is the only way to reach them.
+model Document {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  leadId           String           @map("lead_id") @db.Uuid
+  bookingId        String?          @map("booking_id") @db.Uuid
+  onboardingStepId String?          @map("onboarding_step_id") @db.Uuid
+  category         DocumentCategory
+  fileName         String           @map("file_name")
+  contentType      String           @map("content_type")
+  sizeBytes        Int              @map("size_bytes")
+  sha256           String           @db.Char(64)
+  /// Where the bytes are: the adapter that stored them and its key. Never shown to users.
+  storageProvider  String           @map("storage_provider")
+  storageKey       String           @map("storage_key")
+  note             String?
+  status           DocumentStatus   @default(UPLOADED)
+  uploadedById     String           @map("uploaded_by_id") @db.Uuid
+  reviewedById     String?          @map("reviewed_by_id") @db.Uuid
+  reviewedAt       DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  rejectionReason  String?          @map("rejection_reason")
+  archivedAt       DateTime?        @map("archived_at") @db.Timestamptz(3)
+  archiveReason    String?          @map("archive_reason")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version          Int              @default(0)
+
+  lead           Lead            @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  booking        Booking?        @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  onboardingStep OnboardingStep? @relation(fields: [organizationId, onboardingStepId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy     Membership      @relation("DocumentUploader", fields: [organizationId, uploadedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reviewedBy     Membership?     @relation("DocumentReviewer", fields: [organizationId, reviewedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, storageKey])
+  @@index([organizationId, leadId, createdAt])
+  @@index([organizationId, onboardingStepId])
+  @@index([organizationId, status])
+  @@map("documents")
 }

@@ -10,6 +10,7 @@ import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { LeadVisits } from '@/components/visits/lead-visits';
 import { LeadBookings } from '@/components/bookings/lead-bookings';
+import { LeadDocuments } from '@/components/documents/lead-documents';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -116,6 +117,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           {canUpdate && <LogActivity leadId={lead.id} onDone={reload} />}
           {can('visit:read') && <LeadVisits lead={lead} open={open} onChanged={reload} />}
           {can('booking:read') && <LeadBookings lead={lead} open={open} onChanged={reload} />}
+          {can('document:read') && <LeadDocuments lead={lead} onChanged={reload} />}
           <WhatsAppConversation leadId={lead.id} onSent={reload} />
           <AgentCalls leadId={lead.id} />
           <Card>
@@ -266,6 +268,12 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Onboarding step done: ${d.step}`;
     case 'ONBOARDING_COMPLETED':
       return 'Onboarding completed: every required step is done';
+    case 'DOCUMENT_UPLOADED':
+      return `Document uploaded: ${d.fileName}${d.step ? ` for "${d.step}"` : ''}`;
+    case 'DOCUMENT_VERIFIED':
+      return `Document verified: ${d.fileName}`;
+    case 'DOCUMENT_REJECTED':
+      return `Document rejected: ${d.fileName}`;
     default:
       return a.type;
   }

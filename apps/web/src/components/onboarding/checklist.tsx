@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Field, Input, Spinner } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { UploadForm } from '@/components/documents/lead-documents';
+import { api, ApiError, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { DOC_STATUS, StorageStatus } from '@/lib/documents';
 import { Onboarding, ONBOARDING_STATUS, onboardingTone, OnboardingStep } from '@/lib/onboarding';
 import { useOrgTime } from '@/lib/time';
 
@@ -35,6 +37,16 @@ export function BookingOnboarding({ bookingId }: { bookingId: string }) {
 }
 
 export function OnboardingChecklist({ checklist: c, onChanged }: { checklist: Onboarding; onChanged: (c: Onboarding) => void }) {
+  const { can } = useAuth();
+  const uploads = can('document:upload') && c.status !== 'CANCELLED';
+  const [storage, setStorage] = useState<StorageStatus | null>(null);
+  useEffect(() => {
+    if (!uploads) return;
+    api<{ data: StorageStatus }>('/documents/storage')
+      .then((r) => setStorage(r.data))
+      .catch(() => setStorage(null));
+  }, [uploads]);
+  const reload = async () => onChanged((await api<{ data: Onboarding }>(`/onboarding/${c.id}`)).data);
   return (
     <section aria-label={`Onboarding for ${c.booking.number}`} className="mt-3 rounded-md bg-slate-50 p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -47,16 +59,35 @@ export function OnboardingChecklist({ checklist: c, onChanged }: { checklist: On
       </div>
       <ol className="space-y-2">
         {c.steps.map((s) => (
-          <StepRow key={s.id} checklist={c} step={s} onChanged={onChanged} />
+          <StepRow
+            key={s.id}
+            checklist={c}
+            step={s}
+            onChanged={onChanged}
+            storage={uploads && storage?.connected ? storage : null}
+            reload={reload}
+          />
         ))}
       </ol>
     </section>
   );
 }
 
-type Mode = 'idle' | 'done' | 'skip' | 'reopen';
+type Mode = 'idle' | 'done' | 'skip' | 'reopen' | 'attach';
 
-function StepRow({ checklist, step: s, onChanged }: { checklist: Onboarding; step: OnboardingStep; onChanged: (c: Onboarding) => void }) {
+function StepRow({
+  checklist,
+  step: s,
+  onChanged,
+  storage,
+  reload,
+}: {
+  checklist: Onboarding;
+  step: OnboardingStep;
+  onChanged: (c: Onboarding) => void;
+  storage: StorageStatus | null;
+  reload: () => Promise<void>;
+}) {
   const { can } = useAuth();
   const time = useOrgTime();
   const [mode, setMode] = useState<Mode>('idle');
@@ -107,9 +138,31 @@ function StepRow({ checklist, step: s, onChanged }: { checklist: Onboarding; ste
               : `${s.status === 'DONE' ? 'Done' : 'Skipped'} by ${s.doneBy?.fullName ?? 'someone'} on ${time.dateTime(s.doneAt!)}`}
             {s.note && ` · ${s.note}`}
           </div>
+          {s.documents.length > 0 && (
+            <ul className="mt-1 flex flex-wrap gap-2">
+              {s.documents.map((d) => (
+                <li key={d.id}>
+                  <button
+                    type="button"
+                    className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-200"
+                    onClick={() =>
+                      void downloadFile(`/documents/${d.id}/content`, d.fileName).catch((e) => setError(message(e, 'Could not download')))
+                    }
+                  >
+                    📎 {d.fileName} · {DOC_STATUS[d.status]}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         {manage && mode === 'idle' && (
           <div className="flex gap-1">
+            {storage && (
+              <Button variant="secondary" onClick={() => setMode('attach')}>
+                Attach file
+              </Button>
+            )}
             {s.status === 'PENDING' ? (
               <>
                 <Button variant="secondary" onClick={() => setMode('done')}>
@@ -130,7 +183,23 @@ function StepRow({ checklist, step: s, onChanged }: { checklist: Onboarding; ste
         )}
       </div>
       {error && <Alert>{error}</Alert>}
-      {mode !== 'idle' && (
+      {mode === 'attach' && storage && (
+        <div className="mt-2">
+          <UploadForm
+            leadId={checklist.lead.id}
+            maxMegabytes={storage.maxMegabytes}
+            stepId={s.id}
+            onDone={async () => {
+              setMode('idle');
+              await reload();
+            }}
+          />
+          <Button variant="secondary" onClick={() => setMode('idle')}>
+            Back
+          </Button>
+        </div>
+      )}
+      {mode !== 'idle' && mode !== 'attach' && (
         <form onSubmit={submit} className="mt-2 flex flex-wrap items-end gap-2">
           <div className="min-w-64 flex-1">
             <Field

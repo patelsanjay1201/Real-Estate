@@ -68,6 +68,26 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+/** A file from the API (authorized like any call), saved through the browser's download. */
+export async function downloadFile(path: string, fallbackName: string, retry = true): Promise<void> {
+  const headers = new Headers();
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  const res = await fetch(`/api/v1${path}`, { headers, credentials: 'include' });
+  if (res.status === 401 && retry && (await refreshSession())) return downloadFile(path, fallbackName, false);
+  if (!res.ok) {
+    const problem = (await res.json().catch(() => ({ status: res.status, code: 'NETWORK', title: res.statusText }))) as Problem;
+    throw new ApiError(problem);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fallbackName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export interface Page<T> {
   data: T[];
   page: { nextCursor: string | null; hasMore: boolean };

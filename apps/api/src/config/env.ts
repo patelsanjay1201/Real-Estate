@@ -139,6 +139,50 @@ export class Env {
   @IsInt()
   LLM_TIMEOUT_SECONDS = 60;
 
+  /**
+   * none | local | s3. Where customer documents are stored. local is a folder on the API server (free);
+   * s3 is any S3-compatible store: a self-hosted server, AWS S3 or Cloudflare R2.
+   */
+  @IsIn(['none', 'local', 's3'])
+  STORAGE_PROVIDER = 'none';
+
+  /** The folder for STORAGE_PROVIDER=local. Keep it outside the web root and back it up. */
+  @IsOptional()
+  @IsString()
+  STORAGE_LOCAL_DIR?: string;
+
+  @ValidateIf((e: Env) => e.STORAGE_PROVIDER === 's3')
+  @IsString()
+  @MinLength(3)
+  S3_BUCKET?: string;
+
+  /** For a self-hosted server or R2, e.g. http://localhost:9000; leave empty for AWS S3. */
+  @IsOptional()
+  @IsString()
+  S3_ENDPOINT?: string;
+
+  @IsString()
+  S3_REGION = 'us-east-1';
+
+  @ValidateIf((e: Env) => e.STORAGE_PROVIDER === 's3')
+  @IsString()
+  @MinLength(3)
+  S3_ACCESS_KEY_ID?: string;
+
+  @ValidateIf((e: Env) => e.STORAGE_PROVIDER === 's3')
+  @IsString()
+  @MinLength(8)
+  S3_SECRET_ACCESS_KEY?: string;
+
+  /** true for most self-hosted servers (bucket in the path); false for AWS S3 virtual-hosted buckets. */
+  @IsIn(['true', 'false'])
+  S3_FORCE_PATH_STYLE = 'true';
+
+  /** Largest document upload, in megabytes. */
+  @Type(() => Number)
+  @IsInt()
+  DOCUMENT_MAX_MB = 15;
+
   /** The Meta app's App Secret: checks the X-Hub-Signature-256 of every webhook call. */
   @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph' || e.WHATSAPP_PROVIDER === 'cloud')
   @IsString()

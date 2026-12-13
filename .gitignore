@@ -12,3 +12,6 @@ tsconfig.tsbuildinfo
 
 # Local Redis snapshots
 dump.rdb
+
+# Local document storage (STORAGE_PROVIDER=local)
+data/
