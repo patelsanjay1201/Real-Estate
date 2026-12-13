@@ -141,7 +141,7 @@ export class Env {
 
   /**
    * none | local | s3. Where customer documents are stored. local is a folder on the API server (free);
-   * s3 is any S3-compatible store: MinIO (self-hosted, free), AWS S3 or Cloudflare R2.
+   * s3 is any S3-compatible store: a self-hosted server, AWS S3 or Cloudflare R2.
    */
   @IsIn(['none', 'local', 's3'])
   STORAGE_PROVIDER = 'none';
@@ -156,7 +156,7 @@ export class Env {
   @MinLength(3)
   S3_BUCKET?: string;
 
-  /** For MinIO or R2, e.g. http://localhost:9000; leave empty for AWS S3. */
+  /** For a self-hosted server or R2, e.g. http://localhost:9000; leave empty for AWS S3. */
   @IsOptional()
   @IsString()
   S3_ENDPOINT?: string;
@@ -174,7 +174,7 @@ export class Env {
   @MinLength(8)
   S3_SECRET_ACCESS_KEY?: string;
 
-  /** true for MinIO (bucket in the path); false for AWS S3 virtual-hosted buckets. */
+  /** true for most self-hosted servers (bucket in the path); false for AWS S3 virtual-hosted buckets. */
   @IsIn(['true', 'false'])
   S3_FORCE_PATH_STYLE = 'true';
 

@@ -8,7 +8,7 @@ import { StorageError, StorageFactory } from '../src/infrastructure/storage/stor
 
 /**
  * The storage adapters against real stores: a temporary folder, and an S3-compatible server
- * (MinIO in CI; set S3_TEST_ENDPOINT, S3_TEST_ACCESS_KEY_ID and S3_TEST_SECRET_ACCESS_KEY locally).
+ * (moto in CI; set S3_TEST_ENDPOINT, S3_TEST_ACCESS_KEY_ID and S3_TEST_SECRET_ACCESS_KEY locally).
  */
 const config = (values: Record<string, string | undefined>) => ({ get: (k: string) => values[k] }) as unknown as ConfigService;
 const read = async (s: Readable) => {
@@ -41,8 +41,8 @@ describe('Storage adapters', () => {
 
   it('s3: writes and reads back exact bytes in a private bucket, and reports a missing bucket as not connected', async () => {
     const endpoint = process.env.S3_TEST_ENDPOINT ?? 'http://127.0.0.1:9000';
-    const accessKeyId = process.env.S3_TEST_ACCESS_KEY_ID ?? 'reos';
-    const secretAccessKey = process.env.S3_TEST_SECRET_ACCESS_KEY ?? 'reos-minio-secret';
+    const accessKeyId = process.env.S3_TEST_ACCESS_KEY_ID ?? 'test-key';
+    const secretAccessKey = process.env.S3_TEST_SECRET_ACCESS_KEY ?? 'test-secret';
     const bucket = `reos-test-${Date.now()}`;
     await new S3Client({ region: 'us-east-1', endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } }).send(
       new CreateBucketCommand({ Bucket: bucket }),
