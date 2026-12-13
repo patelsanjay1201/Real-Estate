@@ -93,7 +93,7 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
               >
                 {source.active ? 'Switch off' : 'Switch on'}
               </Button>
-              {source.kind !== 'META_LEAD_ADS' && source.kind !== 'WHATSAPP' && (
+              {!['META_LEAD_ADS', 'WHATSAPP', 'VOICE_AGENT'].includes(source.kind) && (
                 <Button
                   variant="danger"
                   busy={busy}

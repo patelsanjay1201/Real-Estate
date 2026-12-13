@@ -15,6 +15,7 @@ const DEFAULT_CHANNEL: Record<IntakeSource['kind'], string> = {
   GOOGLE_LEAD_FORM: 'GOOGLE_ADS',
   META_LEAD_ADS: 'FACEBOOK',
   WHATSAPP: 'WHATSAPP',
+  VOICE_AGENT: 'VOICE_AGENT',
 };
 
 /** Creates a lead source, or edits one when `source` is given. */
@@ -35,6 +36,7 @@ export function SourceForm({
   const p = source ? 'es' : 'ns';
   const meta = (source?.kind ?? kind) === 'META_LEAD_ADS';
   const whatsapp = (source?.kind ?? kind) === 'WHATSAPP';
+  const voice = (source?.kind ?? kind) === 'VOICE_AGENT';
 
   useEffect(() => {
     api<{ data: { id: string; fullName: string }[] }>('/intake-sources/owners')
@@ -75,6 +77,13 @@ export function SourceForm({
             whatsappDisplayPhone: text('whatsappDisplayPhone') || undefined,
             // Write-only, like the Page token.
             whatsappToken: text('whatsappToken') || undefined,
+          }
+        : {}),
+      ...(voice
+        ? {
+            voiceAgentId: text('voiceAgentId'),
+            // Write-only, like the tokens.
+            voiceWebhookSecret: text('voiceWebhookSecret') || undefined,
           }
         : {}),
     };
@@ -266,6 +275,30 @@ export function SourceForm({
               hint="A system user token with whatsapp_business_messaging. Stored encrypted; it is never shown again. Needed to reply."
             >
               <Input id={`${p}-wa-token`} name="whatsappToken" type="password" autoComplete="off" minLength={20} maxLength={1000} />
+            </Field>
+          </div>
+        )}
+        {voice && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="ElevenLabs agent id"
+              htmlFor={`${p}-agent`}
+              hint="In ElevenLabs Agents, open the agent: the id is under its name."
+            >
+              <Input
+                id={`${p}-agent`}
+                name="voiceAgentId"
+                required
+                pattern="[A-Za-z0-9_\-]{1,100}"
+                defaultValue={source?.voiceAgentId ?? ''}
+              />
+            </Field>
+            <Field
+              label={source?.hasPageToken ? 'Webhook secret (leave empty to keep the saved one)' : 'Webhook secret'}
+              htmlFor={`${p}-wsec`}
+              hint="Shown when you create the post-call webhook in ElevenLabs. Stored encrypted; calls cannot be accepted without it."
+            >
+              <Input id={`${p}-wsec`} name="voiceWebhookSecret" type="password" autoComplete="off" minLength={16} maxLength={500} />
             </Field>
           </div>
         )}

@@ -56,3 +56,8 @@
 | WhatsApp media is not downloaded | Images, documents and voice notes show as "[image] caption" | Download and store them once file storage (Phase 4) exists |
 | A failed WhatsApp reply is not retried | The person sees "Not delivered" with WhatsApp's reason and can send again | Deliberate: never send twice |
 | A WhatsApp reply counts as the first response for the SLA | A one-line reply stops the first-call clock | Safe default chosen; change if the first call must be a phone call |
+| The voice agent has not been tested against ElevenLabs itself | Tested with a local signer that follows ElevenLabs' SDK; field names may differ in practice | Point a real agent's post-call webhook at the app once it has a public https address |
+| Outbound AI calls cannot be started from the app | The agent can call out only if started in ElevenLabs | Needs a paid phone number in ElevenLabs and consent checks; add when wanted |
+| Call records need fixed data collection ids in the agent | An agent set up without them gives a summary and transcript only | Setup steps are in docs/integrations.md |
+| An escalation on an unowned lead creates no task | The "Asked for a person" flag shows on the call only | Give voice agent sources an owner, or use assignment rules |
+| Call audio is not stored | Only the transcript is kept | Store it once file storage (Phase 4) exists |

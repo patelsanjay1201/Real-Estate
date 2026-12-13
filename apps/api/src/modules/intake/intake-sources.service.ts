@@ -65,10 +65,12 @@ export class IntakeSourcesService {
       if (dto.kind === 'META_LEAD_ADS' && !dto.metaPageId) throw businessRule('META_PAGE_REQUIRED', 'Enter the Facebook Page id');
       if (dto.kind === 'WHATSAPP' && !dto.whatsappPhoneNumberId)
         throw businessRule('WHATSAPP_NUMBER_REQUIRED', 'Enter the WhatsApp phone number id');
+      if (dto.kind === 'VOICE_AGENT' && !dto.voiceAgentId) throw businessRule('VOICE_AGENT_REQUIRED', 'Enter the ElevenLabs agent id');
       const { key, hash, prefix } = newKey(dto.kind);
       const id = uuidv7();
       const meta = dto.kind === 'META_LEAD_ADS';
       const wa = dto.kind === 'WHATSAPP';
+      const voice = dto.kind === 'VOICE_AGENT';
       const nameTaken = await this.nameTaken(tx, ctx, dto.name);
       const source = await tx.intakeSource
         .create({
@@ -89,6 +91,8 @@ export class IntakeSourcesService {
             whatsappPhoneNumberId: wa ? dto.whatsappPhoneNumberId : null,
             whatsappDisplayPhone: wa ? dto.whatsappDisplayPhone || null : null,
             ...(wa && dto.whatsappToken ? this.sealToken(ctx.organizationId, id, dto.whatsappToken) : {}),
+            voiceAgentId: voice ? dto.voiceAgentId : null,
+            ...(voice && dto.voiceWebhookSecret ? this.sealToken(ctx.organizationId, id, dto.voiceWebhookSecret) : {}),
             redirectUrl: dto.redirectUrl,
             keyHash: hash,
             keyPrefix: prefix,
@@ -96,7 +100,7 @@ export class IntakeSourcesService {
           },
           include: SOURCE_INCLUDE,
         })
-        .catch(uniqueViolation(nameTaken, wa));
+        .catch(uniqueViolation(nameTaken, wa ? 'NUMBER' : voice ? 'AGENT' : null));
       await this.audit.record(tx, ctx, {
         action: 'intake_source.created',
         entityType: 'intake_source',
@@ -121,6 +125,9 @@ export class IntakeSourcesService {
       if (!wa && (dto.whatsappPhoneNumberId !== undefined || dto.whatsappDisplayPhone !== undefined || dto.whatsappToken !== undefined)) {
         throw businessRule('NOT_A_WHATSAPP_SOURCE', 'Phone number id, display number and token apply only to WhatsApp sources');
       }
+      if (before.kind !== 'VOICE_AGENT' && (dto.voiceAgentId !== undefined || dto.voiceWebhookSecret !== undefined)) {
+        throw businessRule('NOT_A_VOICE_SOURCE', 'Agent id and webhook secret apply only to voice agent sources');
+      }
       const nameTaken = dto.name !== undefined && dto.name !== before.name && (await this.nameTaken(tx, ctx, dto.name));
       const after = await tx.intakeSource
         .update({
@@ -139,13 +146,17 @@ export class IntakeSourcesService {
             whatsappPhoneNumberId: dto.whatsappPhoneNumberId,
             whatsappDisplayPhone: dto.whatsappDisplayPhone === undefined ? undefined : dto.whatsappDisplayPhone || null,
             ...(dto.whatsappToken ? this.sealToken(ctx.organizationId, id, dto.whatsappToken) : {}),
+            voiceAgentId: dto.voiceAgentId,
+            ...(dto.voiceWebhookSecret ? this.sealToken(ctx.organizationId, id, dto.voiceWebhookSecret) : {}),
             redirectUrl: dto.redirectUrl,
             active: dto.active,
             version: { increment: 1 },
           },
           include: SOURCE_INCLUDE,
         })
-        .catch(uniqueViolation(nameTaken, dto.whatsappPhoneNumberId !== undefined));
+        .catch(
+          uniqueViolation(nameTaken, dto.whatsappPhoneNumberId !== undefined ? 'NUMBER' : dto.voiceAgentId !== undefined ? 'AGENT' : null),
+        );
       const changed = Object.keys(withoutSecret(dto)).filter((k) => (dto as Record<string, unknown>)[k] !== undefined);
       await this.audit.record(tx, ctx, {
         action: dto.active === false ? 'intake_source.disabled' : dto.active === true ? 'intake_source.enabled' : 'intake_source.updated',
@@ -317,10 +328,13 @@ function normaliseOrigins(list?: string[]) {
 }
 
 /** The DTO without tokens, for audit records. */
-function withoutSecret<T extends { metaPageToken?: string; whatsappToken?: string }>(dto: T): Record<string, unknown> {
-  const { metaPageToken, whatsappToken, ...rest } = dto;
+function withoutSecret<T extends { metaPageToken?: string; whatsappToken?: string; voiceWebhookSecret?: string }>(
+  dto: T,
+): Record<string, unknown> {
+  const { metaPageToken, whatsappToken, voiceWebhookSecret, ...rest } = dto;
   return {
     ...rest,
+    ...(voiceWebhookSecret === undefined ? {} : { voiceWebhookSecret: '(replaced)' }),
     ...(metaPageToken === undefined ? {} : { metaPageToken: '(replaced)' }),
     ...(whatsappToken === undefined ? {} : { whatsappToken: '(replaced)' }),
   };
@@ -335,11 +349,13 @@ function normaliseSenders(list?: string[]) {
  * A unique key was taken. The database does not say which one when the other row belongs to another
  * organization, so the name is checked first (within the organization) and anything else is the number.
  */
-function uniqueViolation(nameTaken: boolean, touchesNumber: boolean) {
+function uniqueViolation(nameTaken: boolean, other: 'NUMBER' | 'AGENT' | null) {
   return (e: unknown): never => {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-      if (!nameTaken && touchesNumber)
+      if (!nameTaken && other === 'NUMBER')
         throw conflict('NUMBER_TAKEN', 'This WhatsApp number is already connected, in this or another organization');
+      if (!nameTaken && other === 'AGENT')
+        throw conflict('AGENT_TAKEN', 'This voice agent is already connected, in this or another organization');
       throw conflict('NAME_TAKEN', 'Another lead source already has this name');
     }
     throw e;

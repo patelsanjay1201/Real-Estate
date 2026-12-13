@@ -9,7 +9,7 @@ Rule: every external capability is a port (an interface in the API) with adapter
 | File storage | `STORAGE_PROVIDER` | planned (Phase 4) | MinIO (S3-compatible) | AWS S3, Cloudflare R2 |
 | WhatsApp | `WHATSAPP_PROVIDER` (`none`, `cloud`), with `META_APP_SECRET`, `META_VERIFY_TOKEN`; number id and token per source, in the app | `none` (shows "not connected"), `cloud` (built, Milestone 3.1: receive messages, reply within 24 hours) | Cloud API with a free Meta app: receiving and service replies are free up to the monthly allowance; templates (starting a conversation) are paid and not built yet | A BSP |
 | Telephony | `TELEPHONY_PROVIDER` | planned (Phase 3) | `manual` call logging | Exotel, Twilio |
-| Voice agent | `VOICE_PROVIDER` | planned (Phase 3) | disabled | ElevenLabs Agents or another provider |
+| Voice agent | `VOICE_PROVIDER` (`none`, `elevenlabs`); agent id and webhook secret per source, in the app | `none` (shows "not connected"), `elevenlabs` (built, Milestone 3.2: post-call webhooks become call records) | Off by default. ElevenLabs' free tier has a few agent minutes; the phone number (Exotel, Twilio or SIP) is set up in ElevenLabs | Starting outbound AI calls from the app |
 | Lead sources: website forms and partner systems | per source, in the app | `POST /api/v1/ingest/leads` with a per-source key (built, Milestone 2.1) | Free: your own website or landing page posts to it | |
 | Bot check on website forms | `CAPTCHA_PROVIDER` | `none`, `turnstile` | `none` (honeypot and rate limits); Cloudflare Turnstile is free | |
 | Lead sources: portal lead-alert emails | `INBOUND_EMAIL_PROVIDER` (`none`, `imap`), `INBOUND_EMAIL_ADDRESS`, `IMAP_URL`, `IMAP_MAILBOX` | `none` (shows "not connected"), `imap` (built, Milestone 2.6) | A free Gmail or Zoho mailbox with an app password; each email source gets the address with +key, and portal alerts are forwarded to it | A portal API where your plan includes it; an inbound email webhook |
@@ -18,3 +18,16 @@ Rule: every external capability is a port (an interface in the API) with adapter
 | Lead sources: CSV | none | CSV import built (free, no account needed) | CSV import (also the way in for portal exports) | |
 
 Costs and free allowances change. Check the providers' pricing pages before enabling a paid adapter. The design package lists the sources used in December 2026.
+
+## Setting up the voice agent (ElevenLabs Agents)
+
+1. Create the agent in ElevenLabs and attach your phone number (Exotel, Twilio or SIP trunk) there.
+2. In the agent's Analysis settings, add these data collection items. They fill the call record; any that are missing stay empty:
+   - `customer_name` (string)
+   - `requirements` (string)
+   - `intent` (string)
+   - `follow_up` (string)
+   - `next_action` (string)
+   - `wants_human` (boolean)
+3. Create a post-call transcription webhook pointing to `https://<your app>/api/v1/ingest/voice/elevenlabs`. Optionally enable call initiation failure webhooks too.
+4. Create an "AI voice agent" lead source with the agent id and the webhook secret. Set `VOICE_PROVIDER=elevenlabs` on the server.

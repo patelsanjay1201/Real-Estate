@@ -41,6 +41,8 @@ export const INTAKE_CHANNELS: LeadSource[] = [
   'PORTAL_NOBROKER',
   'EMAIL',
   'WHATSAPP',
+  'VOICE_AGENT',
+  'INCOMING_CALL',
   'REFERRAL',
   'CHANNEL_PARTNER',
 ];
@@ -112,6 +114,19 @@ export class CreateIntakeSourceDto {
   @Length(20, 1000)
   @Matches(/^\S+$/, { message: 'The WhatsApp token cannot contain spaces' })
   whatsappToken?: string;
+  @ApiPropertyOptional({ example: 'agent_7101k5abcd', description: 'Voice agent: the ElevenLabs agent id' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^[A-Za-z0-9_-]{1,100}$/, { message: 'voiceAgentId must be the agent id from ElevenLabs' })
+  voiceAgentId?: string;
+  @ApiPropertyOptional({
+    description: "Voice agent: the ElevenLabs workspace's webhook secret. Write-only: stored encrypted, never returned",
+  })
+  @IsOptional()
+  @IsString()
+  @Length(16, 500)
+  @Matches(/^\S+$/, { message: 'The webhook secret cannot contain spaces' })
+  voiceWebhookSecret?: string;
   @ApiPropertyOptional({ example: 'https://www.example.com/thank-you' })
   @IsOptional()
   @Matches(URL_RE, { message: 'redirectUrl must be a full http(s) address' })
@@ -190,6 +205,19 @@ export class UpdateIntakeSourceDto {
   @Length(20, 1000)
   @Matches(/^\S+$/, { message: 'The WhatsApp token cannot contain spaces' })
   whatsappToken?: string;
+  @ApiPropertyOptional({ example: 'agent_7101k5abcd', description: 'Voice agent: the ElevenLabs agent id' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^[A-Za-z0-9_-]{1,100}$/, { message: 'voiceAgentId must be the agent id from ElevenLabs' })
+  voiceAgentId?: string;
+  @ApiPropertyOptional({
+    description: "Voice agent: the ElevenLabs workspace's webhook secret. Write-only: stored encrypted, never returned",
+  })
+  @IsOptional()
+  @IsString()
+  @Length(16, 500)
+  @Matches(/^\S+$/, { message: 'The webhook secret cannot contain spaces' })
+  voiceWebhookSecret?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
 
