@@ -190,7 +190,7 @@ export class LeadsController {
   @Get('leads/:id/activities')
   @RequirePermissions('lead:read')
   async activities(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Query() q: D.ActivityQuery) {
-    const page = await this.leads.activities(ctx, id, q.cursor, q.limit);
+    const page = await this.leads.activities(ctx, id, q.cursor, q.limit, q.kind);
     return { data: page.data.map(activity), page: page.page };
   }
 

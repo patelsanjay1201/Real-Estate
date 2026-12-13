@@ -31,17 +31,21 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [kind, setKind] = useState<'' | 'conversation' | 'changes'>('');
 
   const reload = useCallback(async () => {
     try {
-      const [l, a] = await Promise.all([api<{ data: LeadDetail }>(`/leads/${id}`), api<{ data: Activity[] }>(`/leads/${id}/activities?limit=100`)]);
+      const [l, a] = await Promise.all([
+        api<{ data: LeadDetail }>(`/leads/${id}`),
+        api<{ data: Activity[] }>(`/leads/${id}/activities?limit=100${kind ? `&kind=${kind}` : ''}`),
+      ]);
       setLead(l.data);
       setActivities(a.data);
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load the lead');
     }
-  }, [id]);
+  }, [id, kind]);
 
   useEffect(() => {
     // Fetch on mount and when the id changes; state is set only after the request resolves.
@@ -90,7 +94,24 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           <WhatsAppConversation leadId={lead.id} onSent={reload} />
           <AgentCalls leadId={lead.id} />
           <Card>
-            <h2 className="mb-3 font-semibold text-slate-900">Timeline</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-slate-900">Timeline</h2>
+              <div role="radiogroup" aria-label="Show in the timeline" className="flex gap-1">
+                {([['', 'Everything'], ['conversation', 'Calls, messages and notes'], ['changes', 'Changes']] as const).map(([k, text]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={kind === k}
+                    onClick={() => setKind(k)}
+                    className={`rounded-full px-3 py-1 text-xs ${kind === k ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {activities.length === 0 && <p className="text-sm text-slate-500">Nothing here yet.</p>}
             <ol className="space-y-4">
               {activities.filter((a) => !(a.type === 'MERGED' && a.leadId !== lead.id)).map((a) => (
                 <li key={a.id} className="border-l-2 border-slate-200 pl-3">
