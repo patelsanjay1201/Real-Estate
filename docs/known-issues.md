@@ -73,11 +73,14 @@
 | The voice agent cannot book site visits yet | The design's `book_site_visit` agent tool is not built | Add with the agent tools in Phase 5, through the same visit service |
 | Bookings have no approval limits | Any member with `booking:approve` can approve any discount | Add discount limits per role (the design's approval limits) once the owner sets the numbers |
 | Finance is not notified of bookings | Finance has to check the Bookings page | Add with notifications in Phase 5, or the booking workflow events |
-| A booking records no booking amount or payment | Token money is only a note | Payments and schedules come in Milestone 4.5 |
 | An approver with company or branch scope but no branch sees only their own leads | They cannot approve bookings on other people's leads | Set the member's branch; this is the existing data-scope rule |
 | Onboarding steps send no reminders | Overdue steps show only on the Onboarding page and the lead | Add step reminders with the notification centre or workflow builder (Phase 5) |
-| Onboarding steps cannot hold documents yet | A "KYC collected" step is a tick, not the files | Attach documents to steps in Milestone 4.4 |
 | Bookings approved before Milestone 4.3 have no checklist | Only affects local demo data | None needed in production; start one by hand if ever required |
 | Uploaded files are not virus-scanned | Only the file type is checked (PDF and images); a malicious PDF could reach staff | Add a ClamAV adapter (free, self-hosted) before production |
 | No document retention policy | Files are kept forever, even archived ones | Decide retention with the owner (legal requirements differ by state) |
 | Files are not moved when STORAGE_PROVIDER changes | Files saved in one store cannot be downloaded after switching to another | Copy files across with a one-off script when switching; the record says where each file is |
+| Taxes and charges are not tracked | Payment plans cover the agreed price only; GST, stamp duty, registration and maintenance deposits are outside the app | Decide with the owner which charges to add and how they are approved |
+| A confirmed payment cannot be reversed | A wrongly confirmed payment stays counted | Add a reversal with maker-checker approval if the finance team needs it |
+| No PDF receipts or demand letters | The receipt number is shown in the app only | Add PDF receipts and demand letters (and sending them) with the customer portal or notifications |
+| Finance members without a branch see only their own bookings | Finance has company scope, which needs a branch | Set the member's branch; this is the existing data-scope rule |
+| Payment reminders are not sent | Overdue installments show only on the Payments page and the booking | Add reminders with notifications or the workflow builder (Phase 5) |

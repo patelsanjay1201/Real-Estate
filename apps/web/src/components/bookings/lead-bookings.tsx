@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { BookingOnboarding } from '@/components/onboarding/checklist';
+import { BookingPayments } from '@/components/payments/booking-payments';
 import { useCallback, useEffect, useState } from 'react';
 import { useProjects } from '@/components/leads/use-projects';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
@@ -203,11 +204,13 @@ export function BookingItem({
   onChanged,
   showLead,
   withOnboarding,
+  withPayments,
 }: {
   booking: Booking;
   onChanged: () => Promise<void>;
   showLead?: boolean;
   withOnboarding?: boolean;
+  withPayments?: boolean;
 }) {
   const { can, me } = useAuth();
   const time = useOrgTime();
@@ -279,6 +282,9 @@ export function BookingItem({
       )}
       {withOnboarding && can('onboarding:read') && (b.status === 'CONFIRMED' || b.status === 'CANCELLED') && (
         <BookingOnboarding key={b.version} bookingId={b.id} />
+      )}
+      {(withOnboarding || withPayments) && can('payment:read') && (b.status === 'CONFIRMED' || b.status === 'CANCELLED') && (
+        <BookingPayments key={`pay-${b.version}`} bookingId={b.id} />
       )}
       {error && (
         <div className="mt-2">
