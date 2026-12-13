@@ -88,3 +88,6 @@
 | Customers cannot upload documents or raise requests in the portal | The portal is read-only | Add customer uploads (reviewed by staff) and support tickets in later milestones |
 | Onboarding step names are written for staff | Customers see names like "Collect KYC documents" | Reword the steps under Onboarding, or add customer-facing names later |
 | Portal access is per contact | A customer whose contact was merged keeps the access of the contact it was given to | Give access again on the surviving lead if needed |
+| Analytics runs live queries | Large organizations may see a slow Analytics page | Add summary tables or a read replica when data grows |
+| No ad spend in analytics | No cost per lead or return on ad spend | Add once the Google and Meta Ads connectors read spend |
+| Reports cannot be saved, scheduled or exported | Managers copy numbers by hand | Add saved and emailed reports with the notification centre |

@@ -26,3 +26,10 @@ export function dayBounds(timeZone: string, now = new Date()): { start: Date; en
   const endMs = nextMidnightAsUtc - offsetMs(nextMidnightAsUtc - offsetMs(nextMidnightAsUtc, timeZone), timeZone);
   return { start: new Date(startMs), end: new Date(endMs) };
 }
+
+/** Start and end (exclusive) of a calendar date (YYYY-MM-DD) in the given timezone, as UTC instants. */
+export function dateBounds(timeZone: string, ymd: string): { start: Date; end: Date } {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const noonAsUtc = Date.UTC(y, m - 1, d, 12);
+  return dayBounds(timeZone, new Date(noonAsUtc - offsetMs(noonAsUtc, timeZone)));
+}

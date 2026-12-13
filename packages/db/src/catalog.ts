@@ -50,6 +50,7 @@ export const PERMISSIONS = {
   'payment:record': 'Draft payment plans, record payments received and request refunds',
   'payment:approve': 'Approve payment plans, confirm or reject payments and decide refunds recorded by someone else',
   'portal:manage': 'Give a customer access to the customer portal, or take it away',
+  'analytics:read': 'See sales and marketing reports for the leads in their data scope',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -80,24 +81,24 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     permissions: [
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
-      ...WORK_LEADS, ...BOOK, ...ONBOARD, 'onboarding:configure', ...DOCS, 'document:verify', ...PAY, 'payment:approve', 'portal:manage', 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
+      ...WORK_LEADS, ...BOOK, ...ONBOARD, 'onboarding:configure', ...DOCS, 'document:verify', ...PAY, 'payment:approve', 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
     ],
   },
   {
     key: 'sales_head',
     name: 'Sales Head',
     scope: 'COMPANY',
-    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
+    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
   },
   {
     key: 'sales_manager',
     name: 'Sales Manager',
     scope: 'TEAM',
-    permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'assignment:read'],
+    permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'assignment:read'],
   },
   { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, ...ONBOARD, ...DOCS, ...PAY, ...OWN_TASKS] },
   { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
-  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import'] },
+  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import', 'analytics:read'] },
   { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', 'booking:read', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', ...OWN_TASKS] },
   { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', 'document:read', ...PAY, 'payment:approve', ...OWN_TASKS] },
 ];
