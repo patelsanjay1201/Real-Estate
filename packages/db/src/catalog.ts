@@ -40,6 +40,9 @@ export const PERMISSIONS = {
   'booking:read': 'View bookings for leads you can see, and bookings you requested',
   'booking:create': 'Request a booking of a unit for a lead, withdraw your own request, and ask to cancel a confirmed booking',
   'booking:approve': 'Approve or reject bookings and booking cancellations requested by someone else',
+  'onboarding:read': 'View onboarding checklists of confirmed bookings you can see',
+  'onboarding:manage': 'Mark onboarding steps done, skip optional steps and reopen steps',
+  'onboarding:configure': "Change the organization's onboarding checklist for new bookings",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -56,6 +59,7 @@ const VIEW_INVENTORY: PermissionKey[] = ['project:read', 'unit:read'];
 const WORK_LEADS: PermissionKey[] = ['lead:read', 'lead:create', 'lead:update', 'message:send', 'visit:read', 'visit:manage'];
 const OWN_TASKS: PermissionKey[] = ['task:read', 'task:create', 'task:update'];
 const BOOK: PermissionKey[] = ['booking:read', 'booking:create'];
+const ONBOARD: PermissionKey[] = ['onboarding:read', 'onboarding:manage'];
 
 /** Seeded per organization; kept in sync on every API start. Matrix: design package, section 4. */
 export const SYSTEM_ROLES: SystemRoleDef[] = [
@@ -67,26 +71,26 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     permissions: [
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
-      ...WORK_LEADS, ...BOOK, 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
+      ...WORK_LEADS, ...BOOK, ...ONBOARD, 'onboarding:configure', 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
     ],
   },
   {
     key: 'sales_head',
     name: 'Sales Head',
     scope: 'COMPANY',
-    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
+    permissions: ['org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
   },
   {
     key: 'sales_manager',
     name: 'Sales Manager',
     scope: 'TEAM',
-    permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, 'booking:approve', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'assignment:read'],
+    permissions: ['org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'assignment:read'],
   },
-  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, ...OWN_TASKS] },
+  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, ...ONBOARD, ...OWN_TASKS] },
   { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
   { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import'] },
-  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', 'booking:read', ...OWN_TASKS] },
-  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', ...OWN_TASKS] },
+  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', 'booking:read', ...ONBOARD, ...OWN_TASKS] },
+  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', ...OWN_TASKS] },
 ];
 
 /** Lead fields a stage can require before a lead may enter it. */

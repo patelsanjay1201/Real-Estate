@@ -191,12 +191,13 @@ model Membership {
   invitations     Invitation[]
   assignmentPools AssignmentRuleMember[]
 
-  messagesSent           Message[]      @relation("MessageSender")
-  aiSuggestionsRequested AiSuggestion[] @relation("AiSuggestionRequester")
-  aiSuggestionsDecided   AiSuggestion[] @relation("AiSuggestionDecider")
-  siteVisitsHosted       SiteVisit[]    @relation("SiteVisitHost")
-  bookingsRequested      Booking[]      @relation("BookingRequester")
-  bookingsDecided        Booking[]      @relation("BookingDecider")
+  messagesSent           Message[]        @relation("MessageSender")
+  aiSuggestionsRequested AiSuggestion[]   @relation("AiSuggestionRequester")
+  aiSuggestionsDecided   AiSuggestion[]   @relation("AiSuggestionDecider")
+  siteVisitsHosted       SiteVisit[]      @relation("SiteVisitHost")
+  bookingsRequested      Booking[]        @relation("BookingRequester")
+  bookingsDecided        Booking[]        @relation("BookingDecider")
+  onboardingStepsDone    OnboardingStep[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -609,6 +610,9 @@ enum ActivityType {
   BOOKING_CANCELLATION_REQUESTED
   BOOKING_CANCELLATION_REJECTED
   BOOKING_CANCELLED
+  ONBOARDING_STARTED
+  ONBOARDING_STEP_DONE
+  ONBOARDING_COMPLETED
 }
 
 enum DataOrigin {
@@ -750,6 +754,7 @@ model Lead {
   aiSuggestions AiSuggestion[]
   siteVisits    SiteVisit[]
   bookings      Booking[]
+  onboardings   OnboardingChecklist[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -1350,11 +1355,12 @@ model Booking {
   updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   version               Int           @default(0)
 
-  lead        Lead        @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  unit        Unit        @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  project     Project     @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  requestedBy Membership  @relation("BookingRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  decidedBy   Membership? @relation("BookingDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lead        Lead                 @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit        Unit                 @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project     Project              @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy Membership           @relation("BookingRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy   Membership?          @relation("BookingDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  onboarding  OnboardingChecklist?
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
@@ -1362,4 +1368,84 @@ model Booking {
   @@index([organizationId, leadId])
   @@index([organizationId, unitId])
   @@map("bookings")
+}
+
+enum OnboardingStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OnboardingStepStatus {
+  PENDING
+  DONE
+  SKIPPED
+}
+
+/// The organization's onboarding checklist: copied into each confirmed booking, so later edits do not change running checklists.
+model OnboardingStepTemplate {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  position       Int
+  name           String
+  description    String?
+  /// A required step cannot be skipped, and the checklist is complete when every required step is done.
+  required       Boolean  @default(true)
+  /// Days after the booking is confirmed by which the step is due.
+  dueDays        Int      @map("due_days")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, position])
+  @@map("onboarding_step_templates")
+}
+
+/// One per confirmed booking.
+model OnboardingChecklist {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  bookingId      String           @map("booking_id") @db.Uuid
+  leadId         String           @map("lead_id") @db.Uuid
+  status         OnboardingStatus @default(IN_PROGRESS)
+  completedAt    DateTime?        @map("completed_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int              @default(0)
+
+  booking Booking          @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lead    Lead             @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  steps   OnboardingStep[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, bookingId])
+  @@index([organizationId, status])
+  @@index([organizationId, leadId])
+  @@map("onboarding_checklists")
+}
+
+model OnboardingStep {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  checklistId    String               @map("checklist_id") @db.Uuid
+  position       Int
+  name           String
+  description    String?
+  required       Boolean
+  dueAt          DateTime             @map("due_at") @db.Timestamptz(3)
+  status         OnboardingStepStatus @default(PENDING)
+  note           String?
+  doneById       String?              @map("done_by_id") @db.Uuid
+  doneAt         DateTime?            @map("done_at") @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int                  @default(0)
+
+  checklist OnboardingChecklist @relation(fields: [organizationId, checklistId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  doneBy    Membership?         @relation(fields: [organizationId, doneById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, checklistId, position])
+  @@index([organizationId, status, dueAt])
+  @@map("onboarding_steps")
 }
