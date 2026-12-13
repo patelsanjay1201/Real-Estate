@@ -71,3 +71,7 @@
 | Hosts can be double-booked | Two visits at the same time for one host are allowed (group visits are common) | Add a warning or a per-organization rule if the team wants one |
 | An outcome can be recorded from 2 hours before a visit | Covers customers who come early; a safe guess | Change if the team wants a different window |
 | The voice agent cannot book site visits yet | The design's `book_site_visit` agent tool is not built | Add with the agent tools in Phase 5, through the same visit service |
+| Bookings have no approval limits | Any member with `booking:approve` can approve any discount | Add discount limits per role (the design's approval limits) once the owner sets the numbers |
+| Finance is not notified of bookings | Finance has to check the Bookings page | Add with notifications in Phase 5, or the booking workflow events |
+| A booking records no booking amount or payment | Token money is only a note | Payments and schedules come in Milestone 4.5 |
+| An approver with company or branch scope but no branch sees only their own leads | They cannot approve bookings on other people's leads | Set the member's branch; this is the existing data-scope rule |

@@ -114,6 +114,14 @@ export class LeadMergeService {
         );
       }
 
+      // A lead with a booking stays the record of that booking: merge the other lead into it instead.
+      const booked = await tx.booking.count({
+        where: { organizationId: ctx.organizationId, leadId: other.id, status: { in: ['PENDING_APPROVAL', 'CONFIRMED'] } },
+      });
+      if (booked) {
+        throw businessRule('LEAD_HAS_BOOKING', `${other.contact.fullName}'s lead has a booking; merge the other lead into it instead`);
+      }
+
       const cancelled = await tx.pipelineStage.findFirst({ where: { organizationId: ctx.organizationId, key: 'cancelled' } });
       if (!cancelled) throw businessRule('NO_CANCELLED_STAGE', 'The pipeline has no Cancelled stage to close the merged lead');
       const now = new Date();
