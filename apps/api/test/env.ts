@@ -22,7 +22,7 @@ process.env.LLM_PROVIDER ??= 'ollama';
 process.env.OLLAMA_URL ??= 'http://127.0.0.1:47813';
 process.env.OLLAMA_MODEL ??= 'test-model';
 process.env.LLM_TIMEOUT_SECONDS ??= '5';
-// Customer documents go to a temporary folder; the S3 adapter test uses S3_TEST_ENDPOINT (MinIO in CI).
+// Customer documents go to a temporary folder; the S3 adapter test uses S3_TEST_ENDPOINT (moto in CI).
 process.env.STORAGE_PROVIDER ??= 'local';
 process.env.STORAGE_LOCAL_DIR ??= `${tmpdir()}/reos-test-documents`;
 process.env.DOCUMENT_MAX_MB ??= '2';

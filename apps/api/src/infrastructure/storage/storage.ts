@@ -12,7 +12,7 @@ export class StorageError extends Error {}
 /**
  * The file storage port (ADR 0005, 0021). Keys are made by the app, never by users. Adapters:
  * none (not connected), local (a folder on the server, free) and s3 (any S3-compatible store:
- * MinIO self-hosted and free, AWS S3, Cloudflare R2).
+ * a self-hosted server, AWS S3, Cloudflare R2).
  */
 export interface Storage {
   readonly provider: 'none' | 'local' | 's3';

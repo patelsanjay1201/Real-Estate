@@ -8,7 +8,7 @@ Onboarding needs KYC files, photographs, signed forms and agreements. These are 
 
 ## Decision
 
-- **A storage port** (`STORAGE_PROVIDER`) with three adapters: `none` (uploads refused with "not connected"), `local` (a folder on the API server, free, the default in `.env.example`) and `s3` (any S3-compatible store: MinIO self-hosted and free, which docker compose now runs, or AWS S3 or Cloudflare R2). One new dependency, `@aws-sdk/client-s3`, is the standard client for the S3 API.
+- **A storage port** (`STORAGE_PROVIDER`) with three adapters: `none` (uploads refused with "not connected"), `local` (a folder on the API server, free, the default in `.env.example`) and `s3` (any S3-compatible store: AWS S3, Cloudflare R2 or a self-hosted S3-compatible server). One new dependency, `@aws-sdk/client-s3`, is the standard client for the S3 API.
 - **Files pass through the API** in both directions. There are no public or presigned links, so every download is authorized by the lead's data scope and audited (`document.downloaded`). Downloads are always attachments with `no-store`, `nosniff` and a sandboxing CSP.
 - **Only PDF, JPEG, PNG and WebP**, recognized from the file's first bytes (the name and the browser's type are ignored). The stored name is cleaned (no folders, control or quote characters) and given the real extension. The limit is `DOCUMENT_MAX_MB`, 15 MB by default. A SHA-256 checksum is recorded.
 - **Keys are made by the app**: `<organization>/<lead>/<random id>`, never from user input. The local adapter refuses keys that leave its folder and never overwrites a file.
@@ -22,3 +22,5 @@ Onboarding needs KYC files, photographs, signed forms and agreements. These are 
 
 - Defaults to confirm: the allowed file types and the 15 MB limit; review by a second person; archive instead of delete; who may upload and verify.
 - Not built yet (known issues): virus scanning, encryption at rest beyond the store's own, a retention policy, and moving files between storage providers.
+
+**Update (13 Dec 2026):** the official MinIO image is no longer pulled from Docker Hub, so docker compose no longer runs an S3 server and CI tests the `s3` adapter against moto, an S3-compatible test server. The default stays the local folder; any S3-compatible store works with the same adapter.
