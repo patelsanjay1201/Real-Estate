@@ -260,6 +260,12 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Cancellation of booking ${d.number} turned down; the booking stands`;
     case 'BOOKING_CANCELLED':
       return `Booking ${d.number} cancelled; unit ${d.unit} is free again`;
+    case 'ONBOARDING_STARTED':
+      return `Onboarding started for booking ${d.number}: ${d.steps} steps`;
+    case 'ONBOARDING_STEP_DONE':
+      return `Onboarding step done: ${d.step}`;
+    case 'ONBOARDING_COMPLETED':
+      return 'Onboarding completed: every required step is done';
     default:
       return a.type;
   }

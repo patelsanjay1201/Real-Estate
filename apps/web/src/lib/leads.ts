@@ -81,7 +81,10 @@ export interface Activity {
     | 'BOOKING_WITHDRAWN'
     | 'BOOKING_CANCELLATION_REQUESTED'
     | 'BOOKING_CANCELLATION_REJECTED'
-    | 'BOOKING_CANCELLED';
+    | 'BOOKING_CANCELLED'
+    | 'ONBOARDING_STARTED'
+    | 'ONBOARDING_STEP_DONE'
+    | 'ONBOARDING_COMPLETED';
   leadId: string;
   origin: string;
   body: string | null;
