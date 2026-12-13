@@ -312,7 +312,10 @@ export class VisitsService {
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
   private async scope(tx: Tx, ctx: TenantContext): Promise<Prisma.SiteVisitWhereInput> {
-    return { organizationId: ctx.organizationId, OR: [{ lead: await leadScopeWhere(tx, ctx) }, { hostId: ctx.membershipId }] };
+    const leads = await leadScopeWhere(tx, ctx);
+    // An empty lead filter means every lead; Prisma does not read `lead: {}` inside OR that way, so say it plainly.
+    if (Object.keys(leads).length === 0) return { organizationId: ctx.organizationId };
+    return { organizationId: ctx.organizationId, OR: [{ lead: leads }, { hostId: ctx.membershipId }] };
   }
 
   private async visible(tx: Tx, ctx: TenantContext, id: string): Promise<VisitRow> {

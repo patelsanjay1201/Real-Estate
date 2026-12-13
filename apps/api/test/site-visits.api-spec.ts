@@ -399,6 +399,17 @@ describe('Site visits', () => {
           .expect(200)
       ).body;
       expect(mine.data.map((x: { id: string }) => x.id)).not.toContain(v.id);
+      // An organization-wide role sees every visit, including ones it does not host.
+      await t.http().get(`${api}/site-visits/${v.id}`).auth(org.token, bearer).expect(200);
+      const all = (
+        await t
+          .http()
+          .get(`${api}/site-visits`)
+          .query({ from: inHours(140), to: inHours(160) })
+          .auth(org.token, bearer)
+          .expect(200)
+      ).body;
+      expect(all.data.map((x: { id: string }) => x.id)).toContain(v.id);
       // The CRM executive reads visits in their branch (this lead has none) and cannot change any.
       await t.http().get(`${api}/site-visits/${v.id}`).auth(crm.token, bearer).expect(404);
       await act(v.id, 'cancel', { reason: 'x' }, crm.token).expect(403);
