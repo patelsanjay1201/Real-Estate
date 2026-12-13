@@ -172,6 +172,14 @@ describe('Bookings', () => {
       expect((await t.http().post(`${api}/units/${unit}/holds`).auth(exec2.token, bearer).send({ hours: 1 }).expect(409)).body.code).toBe(
         'UNIT_NOT_AVAILABLE',
       );
+      // Nor repriced while the booking waits.
+      const reprice = await t
+        .http()
+        .post(`${api}/projects/${inv.projectId}/price-lists`)
+        .auth(org.token, bearer)
+        .send({ name: 'Reprice', items: [{ unitId: unit, priceMinor: '900000000' }] })
+        .expect(422);
+      expect(reprice.body.code).toBe('UNIT_LOCKED');
     });
 
     it('refuses units that are not bookable and prices that are not allowed', async () => {

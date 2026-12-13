@@ -9,6 +9,7 @@ import { AiQualification } from '@/components/ai/qualification-card';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { LeadVisits } from '@/components/visits/lead-visits';
+import { LeadBookings } from '@/components/bookings/lead-bookings';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -114,6 +115,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           {canUpdate && <StageMover lead={lead} onDone={reload} />}
           {canUpdate && <LogActivity leadId={lead.id} onDone={reload} />}
           {can('visit:read') && <LeadVisits lead={lead} open={open} onChanged={reload} />}
+          {can('booking:read') && <LeadBookings lead={lead} open={open} onChanged={reload} />}
           <WhatsAppConversation leadId={lead.id} onSent={reload} />
           <AgentCalls leadId={lead.id} />
           <Card>
@@ -244,6 +246,20 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Did not come to the site visit at ${d.project}`;
     case 'SITE_VISIT_CANCELLED':
       return `Site visit at ${d.project} cancelled`;
+    case 'BOOKING_REQUESTED':
+      return `Booking ${d.number} requested: unit ${d.unit} at ${d.project}, waiting for approval`;
+    case 'BOOKING_APPROVED':
+      return `Booking ${d.number} approved: unit ${d.unit} at ${d.project} is booked`;
+    case 'BOOKING_REJECTED':
+      return `Booking ${d.number} rejected; unit ${d.unit} is free again`;
+    case 'BOOKING_WITHDRAWN':
+      return `Booking ${d.number} withdrawn; unit ${d.unit} is free again`;
+    case 'BOOKING_CANCELLATION_REQUESTED':
+      return `Cancellation of booking ${d.number} requested`;
+    case 'BOOKING_CANCELLATION_REJECTED':
+      return `Cancellation of booking ${d.number} turned down; the booking stands`;
+    case 'BOOKING_CANCELLED':
+      return `Booking ${d.number} cancelled; unit ${d.unit} is free again`;
     default:
       return a.type;
   }

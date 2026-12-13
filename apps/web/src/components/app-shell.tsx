@@ -11,6 +11,7 @@ const NAV = [
   { href: '/', label: 'Overview', permission: null },
   { href: '/tasks', label: 'Tasks', permission: 'task:read' },
   { href: '/site-visits', label: 'Site visits', permission: 'visit:read' },
+  { href: '/bookings', label: 'Bookings', permission: 'booking:read' },
   { href: '/leads', label: 'Leads', permission: 'lead:read' },
   { href: '/pipeline', label: 'Pipeline', permission: 'lead:read' },
   { href: '/projects', label: 'Projects', permission: 'project:read' },

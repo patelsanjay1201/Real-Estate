@@ -130,11 +130,11 @@ export class PriceListsService {
       const units = await tx.$queryRaw<{ id: string; status: string; list_price_minor: bigint | null }[]>`
         SELECT id, status, list_price_minor FROM units
         WHERE organization_id = ${ctx.organizationId}::uuid AND id = ANY(${unitIds}::uuid[]) ORDER BY id FOR UPDATE`;
-      const locked = units.filter((u) => u.status === 'BOOKED' || u.status === 'SOLD');
+      const locked = units.filter((u) => u.status === 'RESERVED' || u.status === 'BOOKED' || u.status === 'SOLD');
       if (locked.length) {
         throw businessRule(
           'UNIT_LOCKED',
-          `${locked.length} unit(s) in this list were booked or sold after it was prepared; update the list first`,
+          `${locked.length} unit(s) in this list were reserved, booked or sold after it was prepared; update the list first`,
         );
       }
       const old = new Map(units.map((u) => [u.id, u.list_price_minor]));
@@ -201,8 +201,8 @@ export class PriceListsService {
       select: { id: true, status: true },
     });
     if (units.length !== ids.length) throw businessRule('UNIT_NOT_IN_PROJECT', 'Every unit must belong to this project');
-    if (units.some((u) => u.status === 'BOOKED' || u.status === 'SOLD'))
-      throw businessRule('UNIT_LOCKED', 'Booked or sold units cannot be repriced');
+    if (units.some((u) => u.status === 'RESERVED' || u.status === 'BOOKED' || u.status === 'SOLD'))
+      throw businessRule('UNIT_LOCKED', 'Reserved, booked or sold units cannot be repriced');
   }
 
   private async lock(tx: Tx, ctx: TenantContext, id: string): Promise<PriceList> {
