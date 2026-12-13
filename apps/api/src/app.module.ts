@@ -27,6 +27,7 @@ import { BookingsModule } from './modules/bookings/bookings.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { PortalModule } from './modules/portal/portal.module';
 import { VoiceModule } from './modules/voice/voice.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { OrganizationModule } from './modules/organization/organization.module';
@@ -79,6 +80,7 @@ import { RolesModule } from './modules/roles/roles.module';
     OnboardingModule,
     DocumentsModule,
     PaymentsModule,
+    PortalModule,
     VoiceModule,
     AssignmentModule,
     SlaModule,

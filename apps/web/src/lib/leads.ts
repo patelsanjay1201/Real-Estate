@@ -92,7 +92,9 @@ export interface Activity {
     | 'PAYMENT_RECEIVED'
     | 'PAYMENT_BOUNCED'
     | 'REFUND_APPROVED'
-    | 'REFUND_PAID';
+    | 'REFUND_PAID'
+    | 'PORTAL_ACCESS_GRANTED'
+    | 'PORTAL_ACCESS_REVOKED';
   leadId: string;
   origin: string;
   body: string | null;

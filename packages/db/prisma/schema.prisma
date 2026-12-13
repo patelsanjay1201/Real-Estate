@@ -206,6 +206,8 @@ model Membership {
   paymentsDecided        Payment[]        @relation("PaymentDecider")
   refundsRequested       Refund[]         @relation("RefundRequester")
   refundsDecided         Refund[]         @relation("RefundDecider")
+  portalInvites          PortalAccount[]  @relation("PortalInviter")
+  portalRevokes          PortalAccount[]  @relation("PortalRevoker")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -629,6 +631,8 @@ enum ActivityType {
   PAYMENT_BOUNCED
   REFUND_APPROVED
   REFUND_PAID
+  PORTAL_ACCESS_GRANTED
+  PORTAL_ACCESS_REVOKED
 }
 
 enum DataOrigin {
@@ -663,8 +667,9 @@ model Contact {
   mergedIntoId   String?   @map("merged_into_id") @db.Uuid
 
   leads      Lead[]
-  mergedInto Contact?  @relation("ContactMerge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  mergedFrom Contact[] @relation("ContactMerge")
+  portal     PortalAccount?
+  mergedInto Contact?       @relation("ContactMerge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  mergedFrom Contact[]      @relation("ContactMerge")
 
   messages Message[]
   calls    Call[]
@@ -1665,4 +1670,70 @@ model Refund {
   @@index([organizationId, bookingId])
   @@index([organizationId, status])
   @@map("refunds")
+}
+
+enum PortalAccountStatus {
+  ACTIVE
+  REVOKED
+}
+
+/// A customer's access to the customer portal: one per contact, given by staff, signed in with a one-time email code.
+model PortalAccount {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  contactId      String              @map("contact_id") @db.Uuid
+  /// Lower-case; the address codes are sent to.
+  email          String
+  status         PortalAccountStatus @default(ACTIVE)
+  invitedById    String              @map("invited_by_id") @db.Uuid
+  revokedById    String?             @map("revoked_by_id") @db.Uuid
+  revokedAt      DateTime?           @map("revoked_at") @db.Timestamptz(3)
+  lastLoginAt    DateTime?           @map("last_login_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int                 @default(0)
+
+  contact   Contact           @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  invitedBy Membership        @relation("PortalInviter", fields: [organizationId, invitedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  revokedBy Membership?       @relation("PortalRevoker", fields: [organizationId, revokedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  codes     PortalLoginCode[]
+  sessions  PortalSession[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, contactId])
+  @@unique([organizationId, email])
+  @@map("portal_accounts")
+}
+
+/// A one-time sign-in code, stored only as a hash; short-lived, a few tries, used once.
+model PortalLoginCode {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  accountId      String    @map("account_id") @db.Uuid
+  codeHash       String    @map("code_hash") @db.Char(64)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  attempts       Int       @default(0)
+  usedAt         DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account PortalAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([organizationId, accountId, createdAt])
+  @@map("portal_login_codes")
+}
+
+/// A signed-in portal session; its id is in the portal token, so revoking access ends it at once.
+model PortalSession {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  accountId      String    @map("account_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ip             String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account PortalAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([organizationId, accountId])
+  @@map("portal_sessions")
 }

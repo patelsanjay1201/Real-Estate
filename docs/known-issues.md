@@ -84,3 +84,7 @@
 | No PDF receipts or demand letters | The receipt number is shown in the app only | Add PDF receipts and demand letters (and sending them) with the customer portal or notifications |
 | Finance members without a branch see only their own bookings | Finance has company scope, which needs a branch | Set the member's branch; this is the existing data-scope rule |
 | Payment reminders are not sent | Overdue installments show only on the Payments page and the booking | Add reminders with notifications or the workflow builder (Phase 5) |
+| Portal codes need real email | With `EMAIL_PROVIDER=log` the sign-in code only goes to the server log | Set `EMAIL_PROVIDER=smtp` (a free SMTP account works) before customers use the portal |
+| Customers cannot upload documents or raise requests in the portal | The portal is read-only | Add customer uploads (reviewed by staff) and support tickets in later milestones |
+| Onboarding step names are written for staff | Customers see names like "Collect KYC documents" | Reword the steps under Onboarding, or add customer-facing names later |
+| Portal access is per contact | A customer whose contact was merged keeps the access of the contact it was given to | Give access again on the surviving lead if needed |
