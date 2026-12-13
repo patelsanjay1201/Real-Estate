@@ -75,3 +75,6 @@
 | Finance is not notified of bookings | Finance has to check the Bookings page | Add with notifications in Phase 5, or the booking workflow events |
 | A booking records no booking amount or payment | Token money is only a note | Payments and schedules come in Milestone 4.5 |
 | An approver with company or branch scope but no branch sees only their own leads | They cannot approve bookings on other people's leads | Set the member's branch; this is the existing data-scope rule |
+| Onboarding steps send no reminders | Overdue steps show only on the Onboarding page and the lead | Add step reminders with the notification centre or workflow builder (Phase 5) |
+| Onboarding steps cannot hold documents yet | A "KYC collected" step is a tick, not the files | Attach documents to steps in Milestone 4.4 |
+| Bookings approved before Milestone 4.3 have no checklist | Only affects local demo data | None needed in production; start one by hand if ever required |

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { BookingOnboarding } from '@/components/onboarding/checklist';
 import { useCallback, useEffect, useState } from 'react';
 import { useProjects } from '@/components/leads/use-projects';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
@@ -66,7 +67,7 @@ export function LeadBookings({ lead, open, onChanged }: { lead: LeadDetail; open
         ) : (
           <ul className="space-y-3">
             {bookings?.map((b) => (
-              <BookingItem key={b.id} booking={b} onChanged={changed} />
+              <BookingItem key={b.id} booking={b} onChanged={changed} withOnboarding />
             ))}
           </ul>
         )}
@@ -197,7 +198,17 @@ const REASON: Record<Exclude<Mode, 'idle'>, { label: string; button: string }> =
   'cancellation/reject': { label: 'Why does the booking stand?', button: 'Keep the booking' },
 };
 
-export function BookingItem({ booking: b, onChanged, showLead }: { booking: Booking; onChanged: () => Promise<void>; showLead?: boolean }) {
+export function BookingItem({
+  booking: b,
+  onChanged,
+  showLead,
+  withOnboarding,
+}: {
+  booking: Booking;
+  onChanged: () => Promise<void>;
+  showLead?: boolean;
+  withOnboarding?: boolean;
+}) {
   const { can, me } = useAuth();
   const time = useOrgTime();
   const [mode, setMode] = useState<Mode>('idle');
@@ -265,6 +276,9 @@ export function BookingItem({ booking: b, onChanged, showLead }: { booking: Book
           {b.cancellation.reason}
           {b.cancellation.rejectionReason && ` · kept because: ${b.cancellation.rejectionReason}`}
         </p>
+      )}
+      {withOnboarding && can('onboarding:read') && (b.status === 'CONFIRMED' || b.status === 'CANCELLED') && (
+        <BookingOnboarding key={b.version} bookingId={b.id} />
       )}
       {error && (
         <div className="mt-2">

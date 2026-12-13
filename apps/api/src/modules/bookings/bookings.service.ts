@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { UnitsService } from '../inventory/units.service';
 import { leadScopeWhere } from '../leads/lead-scope';
 import { PipelineService } from '../leads/pipeline.service';
+import { cancelOnboarding, startOnboarding } from '../onboarding/onboarding-lifecycle';
 import { cancelLeadTasks } from '../tasks/follow-ups';
 import * as D from './bookings.dto';
 
@@ -169,12 +170,14 @@ export class BookingsService {
       if (b.status !== 'PENDING_APPROVAL') throw businessRule('BOOKING_NOT_PENDING', `The booking is ${label(b.status)}`);
       this.assertChecker(ctx, b.requestedById, 'booking');
       await tx.unit.update({ where: { id: b.unitId }, data: { status: 'BOOKED', version: { increment: 1 } } });
+      const now = new Date();
       const after = await tx.booking.update({
         where: { id },
-        data: { status: 'CONFIRMED', decidedById: ctx.membershipId, decidedAt: new Date(), version: { increment: 1 } },
+        data: { status: 'CONFIRMED', decidedById: ctx.membershipId, decidedAt: now, version: { increment: 1 } },
         include: BOOKING_INCLUDE,
       });
       await this.activity(tx, ctx, b.leadId, 'BOOKING_APPROVED', null, after);
+      await startOnboarding(tx, ctx, this.audit, after, now);
       await this.audit.record(tx, ctx, {
         action: 'booking.approved',
         entityType: 'booking',
@@ -279,6 +282,7 @@ export class BookingsService {
         include: BOOKING_INCLUDE,
       });
       await this.activity(tx, ctx, b.leadId, 'BOOKING_CANCELLED', b.cancelReason, after);
+      await cancelOnboarding(tx, ctx, this.audit, id);
       await this.audit.record(tx, ctx, {
         action: 'booking.cancelled',
         entityType: 'booking',

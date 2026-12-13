@@ -24,6 +24,7 @@ import { MessagingModule } from './modules/messaging/messaging.module';
 import { AiModule } from './modules/ai/ai.module';
 import { VisitsModule } from './modules/visits/visits.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
+import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { VoiceModule } from './modules/voice/voice.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { OrganizationModule } from './modules/organization/organization.module';
@@ -73,6 +74,7 @@ import { RolesModule } from './modules/roles/roles.module';
     AiModule,
     VisitsModule,
     BookingsModule,
+    OnboardingModule,
     VoiceModule,
     AssignmentModule,
     SlaModule,
