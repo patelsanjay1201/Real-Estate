@@ -15,3 +15,8 @@ process.env.VOICE_PROVIDER ??= 'elevenlabs';
 // A stand-in for Meta's Graph API that the Meta lead ads tests start on this port.
 process.env.META_GRAPH_URL ??= 'http://127.0.0.1:47811';
 process.env.SECRETS_KEY ??= 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
+// A stand-in for Ollama's chat API that the AI suggestion tests start on this port.
+process.env.LLM_PROVIDER ??= 'ollama';
+process.env.OLLAMA_URL ??= 'http://127.0.0.1:47813';
+process.env.OLLAMA_MODEL ??= 'test-model';
+process.env.LLM_TIMEOUT_SECONDS ??= '5';

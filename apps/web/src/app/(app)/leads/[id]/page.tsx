@@ -5,6 +5,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { Duplicates } from '@/components/leads/duplicates';
 import { WhatsAppConversation } from '@/components/messages/conversation';
 import { AgentCalls } from '@/components/calls/agent-calls';
+import { AiQualification } from '@/components/ai/qualification-card';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
@@ -108,6 +109,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
         </div>
         <div className="space-y-6">
           {can('lead:merge') && open && !lead.mergedIntoId && <Duplicates lead={lead} onMerged={reload} />}
+          <AiQualification leadId={lead.id} open={open && !lead.mergedIntoId} onChanged={reload} />
           {can('task:read') && <LeadTasks lead={lead} open={open} onChanged={reload} />}
           <Details lead={lead} editable={canUpdate && open} onDone={reload} />
           {can('lead:assign') && <Assign lead={lead} onDone={reload} />}
@@ -153,7 +155,7 @@ function describe(a: Activity): string {
     case 'REPEAT_INQUIRY':
       return `Asked again via ${SOURCES[String(d.source)] ?? d.source}${d.campaign ? ` (${d.campaign})` : ''}`;
     case 'UPDATED':
-      return 'Details updated';
+      return (a.data as { acceptedAiSuggestion?: boolean } | null)?.acceptedAiSuggestion ? 'AI qualification accepted' : 'Details updated';
     case 'SLA_ESCALATED': {
       const raw = (a.data ?? {}) as { notified?: unknown };
       const who = Array.isArray(raw.notified) && raw.notified.length ? ` to ${raw.notified.join(', ')}` : '';
