@@ -560,7 +560,7 @@ export class LeadsService {
   }
 }
 
-function missingFields(stage: StageWithNext, lead: Lead & { contact: { email: string | null } }, lostReason?: string): string[] {
+export function missingFields(stage: StageWithNext, lead: Lead & { contact: { email: string | null } }, lostReason?: string): string[] {
   const required = new Set(stage.requiredFields);
   if (stage.category === 'LOST') required.add('lostReason');
   const has: Record<string, boolean> = {

@@ -188,7 +188,7 @@ export class UpdateStageDto {
 }
 
 /** Timeline entries that are contact with the customer: notes, calls (by people or the voice agent) and messages. */
-export const CONVERSATION_TYPES = ['NOTE', 'CALL_LOGGED', 'AI_CALL', 'MESSAGE_RECEIVED', 'MESSAGE_SENT'] as const;
+export const CONVERSATION_TYPES = ['NOTE', 'CALL_LOGGED', 'AI_CALL', 'MESSAGE_RECEIVED', 'MESSAGE_SENT', 'SITE_VISIT_COMPLETED'] as const;
 
 export class ActivityQuery extends PageQuery {
   @ApiPropertyOptional({

@@ -177,6 +177,17 @@ export class LeadMergeService {
           },
         });
       }
+      // Site visits follow the person too; scheduled ones hosted by the other owner go to the survivor's owner.
+      if (newOwner && other.ownerId && newOwner !== other.ownerId) {
+        await tx.siteVisit.updateMany({
+          where: { organizationId: ctx.organizationId, leadId: other.id, status: 'SCHEDULED', hostId: other.ownerId },
+          data: { hostId: newOwner, version: { increment: 1 } },
+        });
+      }
+      await tx.siteVisit.updateMany({
+        where: { organizationId: ctx.organizationId, leadId: other.id },
+        data: { leadId: keep.id, version: { increment: 1 } },
+      });
       await refreshNextFollowUp(tx, ctx, keep.id);
       await refreshNextFollowUp(tx, ctx, other.id);
 

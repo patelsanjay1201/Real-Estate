@@ -56,7 +56,7 @@ export interface LeadDetail extends Lead {
 
 export interface Activity {
   id: string;
-  type: 'CREATED' | 'NOTE' | 'CALL_LOGGED' | 'STAGE_CHANGED' | 'ASSIGNED' | 'UPDATED' | 'REPEAT_INQUIRY' | 'TASK_COMPLETED' | 'SLA_ESCALATED' | 'MERGED' | 'MESSAGE_RECEIVED' | 'MESSAGE_SENT' | 'AI_CALL';
+  type: 'CREATED' | 'NOTE' | 'CALL_LOGGED' | 'STAGE_CHANGED' | 'ASSIGNED' | 'UPDATED' | 'REPEAT_INQUIRY' | 'TASK_COMPLETED' | 'SLA_ESCALATED' | 'MERGED' | 'MESSAGE_RECEIVED' | 'MESSAGE_SENT' | 'AI_CALL' | 'SITE_VISIT_SCHEDULED' | 'SITE_VISIT_RESCHEDULED' | 'SITE_VISIT_COMPLETED' | 'SITE_VISIT_NO_SHOW' | 'SITE_VISIT_CANCELLED';
   leadId: string;
   origin: string;
   body: string | null;

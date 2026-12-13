@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, Task } from '@reos/db';
+import { Prisma } from '@reos/db';
 import { businessRule, forbidden, notFound, staleVersion } from '../../common/errors';
 import type { TenantContext } from '../../common/tenant-context';
 import { dayBounds } from '../../common/zoned-time';
@@ -12,6 +12,7 @@ import * as D from './tasks.dto';
 export const TASK_INCLUDE = {
   assignee: { select: { id: true, user: { select: { fullName: true } } } },
   lead: { select: { id: true, contact: { select: { fullName: true, phone: true } }, stage: { select: { name: true } } } },
+  siteVisit: { select: { id: true } },
 } satisfies Prisma.TaskInclude;
 export type TaskRow = Prisma.TaskGetPayload<{ include: typeof TASK_INCLUDE }>;
 
@@ -101,6 +102,7 @@ export class TasksService {
       const before = await this.lockVisible(tx, ctx, id);
       if (expectedVersion !== undefined && before.version !== expectedVersion) throw staleVersion();
       if (before.status !== 'OPEN') throw businessRule('TASK_CLOSED', 'Only an open task can be changed; reopen it first');
+      if (before.siteVisit && (dto.dueAt || dto.assigneeId || dto.type)) throw visitOwned();
       const assigneeId =
         dto.assigneeId && dto.assigneeId !== before.assigneeId ? await this.checkAssignee(tx, ctx, dto.assigneeId) : undefined;
       if (assigneeId && before.leadId) {
@@ -138,6 +140,7 @@ export class TasksService {
   complete(ctx: TenantContext, id: string, dto: D.CompleteTaskDto) {
     return this.db.tenant(ctx, async (tx) => {
       const task = await this.lockVisible(tx, ctx, id);
+      if (task.siteVisit) throw visitOwned();
       if (task.status !== 'OPEN') throw businessRule('TASK_CLOSED', `The task is already ${task.status.toLowerCase()}`);
       await tx.task.update({
         where: { id },
@@ -164,6 +167,7 @@ export class TasksService {
   cancel(ctx: TenantContext, id: string, dto: D.CancelTaskDto) {
     return this.db.tenant(ctx, async (tx) => {
       const task = await this.lockVisible(tx, ctx, id);
+      if (task.siteVisit) throw visitOwned();
       if (task.status !== 'OPEN') throw businessRule('TASK_CLOSED', `The task is already ${task.status.toLowerCase()}`);
       await tx.task.update({
         where: { id },
@@ -178,6 +182,7 @@ export class TasksService {
   reopen(ctx: TenantContext, id: string) {
     return this.db.tenant(ctx, async (tx) => {
       const task = await this.lockVisible(tx, ctx, id);
+      if (task.siteVisit) throw visitOwned();
       if (task.status === 'OPEN') throw businessRule('TASK_OPEN', 'The task is already open');
       if (task.leadId) {
         const lead = await tx.lead.findFirstOrThrow({
@@ -235,7 +240,7 @@ export class TasksService {
     return task;
   }
 
-  private async lockVisible(tx: Tx, ctx: TenantContext, id: string): Promise<Task> {
+  private async lockVisible(tx: Tx, ctx: TenantContext, id: string): Promise<TaskRow> {
     await tx.$queryRaw`SELECT id FROM tasks WHERE id = ${id}::uuid AND organization_id = ${ctx.organizationId}::uuid FOR UPDATE`;
     return this.visible(tx, ctx, id);
   }
@@ -293,3 +298,10 @@ function assertCanSeeLead(leadOwnerId: string | null, assigneeId: string, caller
     );
   }
 }
+
+/** A site visit's task follows the visit: its outcome, time and host change on the visit. */
+const visitOwned = () =>
+  businessRule(
+    'TASK_BELONGS_TO_VISIT',
+    "This task belongs to a site visit; record the outcome, reschedule or cancel the visit on the lead's page",
+  );

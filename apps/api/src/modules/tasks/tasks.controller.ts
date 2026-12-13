@@ -21,6 +21,7 @@ const task = (t: TaskRow) => ({
   completedAt: t.completedAt,
   completedById: t.completedById,
   outcome: t.outcome,
+  siteVisitId: t.siteVisit?.id ?? null,
   createdAt: t.createdAt,
   version: t.version,
 });

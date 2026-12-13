@@ -62,11 +62,20 @@ export async function moveLeadTasks(
     where: { organizationId: ctx.organizationId, leadId, status: 'OPEN', assigneeId: fromId },
     data: { assigneeId: toId, version: { increment: 1 } },
   });
+  // Visits the previous owner was hosting go with their tasks.
+  await tx.siteVisit.updateMany({
+    where: { organizationId: ctx.organizationId, leadId, status: 'SCHEDULED', hostId: fromId },
+    data: { hostId: toId, version: { increment: 1 } },
+  });
   return count;
 }
 
-/** Closing a lead (won, lost or cancelled) cancels its open tasks. */
+/** Closing a lead (won, lost or cancelled) cancels its open tasks and scheduled site visits. */
 export async function cancelLeadTasks(tx: Tx, ctx: TenantContext, leadId: string, reason: string) {
+  await tx.siteVisit.updateMany({
+    where: { organizationId: ctx.organizationId, leadId, status: 'SCHEDULED' },
+    data: { status: 'CANCELLED', closeReason: reason, closedAt: new Date(), closedById: ctx.membershipId, version: { increment: 1 } },
+  });
   const { count } = await tx.task.updateMany({
     where: { organizationId: ctx.organizationId, leadId, status: 'OPEN' },
     data: { status: 'CANCELLED', outcome: reason, completedById: ctx.membershipId, version: { increment: 1 } },

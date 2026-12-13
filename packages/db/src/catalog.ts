@@ -35,6 +35,8 @@ export const PERMISSIONS = {
   'assignment:manage': 'Create and change the rules that share out new leads',
   'intake:read': 'View lead sources (website forms, partner feeds, lead-alert emails, ad forms, WhatsApp numbers) and what they received',
   'intake:manage': 'Create lead sources, issue and rotate their keys, and choose where their leads go',
+  'visit:read': 'View site visits for leads you can see, and visits you host',
+  'visit:manage': 'Schedule, reschedule, complete and cancel site visits for leads you can see',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -48,7 +50,7 @@ export interface SystemRoleDef {
 }
 
 const VIEW_INVENTORY: PermissionKey[] = ['project:read', 'unit:read'];
-const WORK_LEADS: PermissionKey[] = ['lead:read', 'lead:create', 'lead:update', 'message:send'];
+const WORK_LEADS: PermissionKey[] = ['lead:read', 'lead:create', 'lead:update', 'message:send', 'visit:read', 'visit:manage'];
 const OWN_TASKS: PermissionKey[] = ['task:read', 'task:create', 'task:update'];
 
 /** Seeded per organization; kept in sync on every API start. Matrix: design package, section 4. */
@@ -79,7 +81,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
   { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
   { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
   { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import'] },
-  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', ...OWN_TASKS] },
+  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', ...OWN_TASKS] },
   { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['org:read', ...VIEW_INVENTORY, 'price:read', ...OWN_TASKS] },
 ];
 

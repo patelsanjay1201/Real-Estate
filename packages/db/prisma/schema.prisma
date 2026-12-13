@@ -194,6 +194,7 @@ model Membership {
   messagesSent           Message[]      @relation("MessageSender")
   aiSuggestionsRequested AiSuggestion[] @relation("AiSuggestionRequester")
   aiSuggestionsDecided   AiSuggestion[] @relation("AiSuggestionDecider")
+  siteVisitsHosted       SiteVisit[]    @relation("SiteVisitHost")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -398,6 +399,7 @@ model Project {
   leads           Lead[]
   intakeSources   IntakeSource[]
   assignmentRules AssignmentRule[]
+  siteVisits      SiteVisit[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -587,6 +589,12 @@ enum ActivityType {
   MESSAGE_SENT
   /// A call handled by the AI voice agent, with its structured record.
   AI_CALL
+  /// Site visits (Milestone 4.1).
+  SITE_VISIT_SCHEDULED
+  SITE_VISIT_RESCHEDULED
+  SITE_VISIT_COMPLETED
+  SITE_VISIT_NO_SHOW
+  SITE_VISIT_CANCELLED
 }
 
 enum DataOrigin {
@@ -726,6 +734,7 @@ model Lead {
   messages      Message[]
   calls         Call[]
   aiSuggestions AiSuggestion[]
+  siteVisits    SiteVisit[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -804,8 +813,9 @@ model Task {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int          @default(0)
 
-  assignee Membership @relation("TaskAssignee", fields: [organizationId, assigneeId], references: [organizationId, id], onDelete: Restrict)
-  lead     Lead?      @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  assignee  Membership @relation("TaskAssignee", fields: [organizationId, assigneeId], references: [organizationId, id], onDelete: Restrict)
+  lead      Lead?      @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  siteVisit SiteVisit?
 
   @@unique([organizationId, id])
   @@index([organizationId, assigneeId, status, dueAt])
@@ -1217,4 +1227,61 @@ model AiSuggestion {
 
   @@index([organizationId, leadId, createdAt])
   @@map("ai_suggestions")
+}
+
+// ─── Milestone 4.1: site visits ──────────────────────────────────────────────
+
+enum SiteVisitStatus {
+  SCHEDULED
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+/// How keen the customer was after seeing the site, as the host judged it.
+enum VisitInterest {
+  HOT
+  WARM
+  COLD
+  NOT_INTERESTED
+}
+
+/// A customer's visit to a project, hosted by a member. The host's SITE_VISIT task
+/// carries the date, so the visit shows in their tasks and the lead's next follow-up.
+model SiteVisit {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  organizationId  String          @map("organization_id") @db.Uuid
+  leadId          String          @map("lead_id") @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  hostId          String          @map("host_id") @db.Uuid
+  taskId          String?         @map("task_id") @db.Uuid
+  status          SiteVisitStatus @default(SCHEDULED)
+  scheduledAt     DateTime        @map("scheduled_at") @db.Timestamptz(3)
+  durationMinutes Int             @default(60) @map("duration_minutes")
+  notes           String?
+  rescheduleCount Int             @default(0) @map("reschedule_count")
+  /// Filled when the visit is completed.
+  interest        VisitInterest?
+  feedback        String?
+  nextStep        String?         @map("next_step")
+  /// When it was completed, marked as a no-show or cancelled, by whom, and why (cancel or no-show note).
+  closedAt        DateTime?       @map("closed_at") @db.Timestamptz(3)
+  closedById      String?         @map("closed_by_id") @db.Uuid
+  closeReason     String?         @map("close_reason")
+  createdById     String?         @map("created_by_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int             @default(0)
+
+  lead    Lead       @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project    @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  host    Membership @relation("SiteVisitHost", fields: [organizationId, hostId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  task    Task?      @relation(fields: [organizationId, taskId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, taskId])
+  @@index([organizationId, scheduledAt])
+  @@index([organizationId, leadId])
+  @@index([organizationId, hostId, status, scheduledAt])
+  @@map("site_visits")
 }

@@ -9,5 +9,6 @@ import { PipelineService } from './pipeline.service';
 @Module({
   controllers: [LeadImportController, LeadsController],
   providers: [LeadsService, PipelineService, LeadImportService, LeadMergeService],
+  exports: [PipelineService],
 })
 export class LeadsModule {}

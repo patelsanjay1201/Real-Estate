@@ -67,3 +67,7 @@
 | Follow-up rules run only on incoming WhatsApp messages and answered voice agent calls | Leads that go quiet get no automatic reminder beyond their own follow-up dates and the response SLA | A scheduled "no contact for N days" sweep and a general workflow builder are Phase 5 (advanced workflow builder); site visit and booking workflows come with Phase 4 |
 | A WhatsApp reply sent outside the app does not close the reply task | Replies sent from the WhatsApp Business app on the phone are not seen by the API | Mark the task done by hand; the Cloud API number cannot also be used in the phone app |
 | Default follow-up times (60 working minutes to reply, 240 after an agent call) are a safe guess | Tasks may be due earlier or later than the sales team expects | Change them under Lead assignment; tell us the team's real targets |
+| Customers get no automatic visit reminder | Only the host's task reminds anyone of a site visit | WhatsApp reminders outside the 24-hour window need paid approved templates; add with message templates, or send one by hand |
+| Hosts can be double-booked | Two visits at the same time for one host are allowed (group visits are common) | Add a warning or a per-organization rule if the team wants one |
+| An outcome can be recorded from 2 hours before a visit | Covers customers who come early; a safe guess | Change if the team wants a different window |
+| The voice agent cannot book site visits yet | The design's `book_site_visit` agent tool is not built | Add with the agent tools in Phase 5, through the same visit service |
