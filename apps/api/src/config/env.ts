@@ -1,5 +1,5 @@
 import { plainToInstance, Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, MinLength, ValidateIf, validateSync } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Min, MinLength, ValidateIf, validateSync } from 'class-validator';
 
 export enum NodeEnv {
   development = 'development',
@@ -138,6 +138,12 @@ export class Env {
   @Type(() => Number)
   @IsInt()
   LLM_TIMEOUT_SECONDS = 60;
+
+  /** How many questions each member may ask the AI assistant in an hour. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  ASSISTANT_QUESTIONS_PER_HOUR = 30;
 
   /**
    * none | local | s3. Where customer documents are stored. local is a folder on the API server (free);

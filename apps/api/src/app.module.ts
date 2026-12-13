@@ -29,6 +29,7 @@ import { DocumentsModule } from './modules/documents/documents.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PortalModule } from './modules/portal/portal.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { AssistantModule } from './modules/assistant/assistant.module';
 import { VoiceModule } from './modules/voice/voice.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { OrganizationModule } from './modules/organization/organization.module';
@@ -83,6 +84,7 @@ import { RolesModule } from './modules/roles/roles.module';
     PaymentsModule,
     PortalModule,
     AnalyticsModule,
+    AssistantModule,
     VoiceModule,
     AssignmentModule,
     SlaModule,

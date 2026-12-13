@@ -208,6 +208,7 @@ model Membership {
   refundsDecided         Refund[]         @relation("RefundDecider")
   portalInvites          PortalAccount[]  @relation("PortalInviter")
   portalRevokes          PortalAccount[]  @relation("PortalRevoker")
+  assistantConversations AssistantConversation[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -1736,4 +1737,56 @@ model PortalSession {
 
   @@index([organizationId, accountId])
   @@map("portal_sessions")
+}
+
+// ─── Milestone 5.2: AI business assistant ────────────────────────────────────
+
+enum AssistantRole {
+  USER
+  ASSISTANT
+}
+
+enum AssistantAnswerStatus {
+  ANSWERED
+  FAILED
+}
+
+/// A member's conversation with the assistant. Private to that member (ADR 0025).
+model AssistantConversation {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  memberId       String   @map("member_id") @db.Uuid
+  title          String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  member   Membership         @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  messages AssistantMessage[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, memberId, updatedAt])
+  @@map("assistant_conversations")
+}
+
+/// One question or answer. Append-only. Answers keep the tools the model called and what each returned,
+/// so a person can check every figure against the data it came from.
+model AssistantMessage {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  conversationId String                 @map("conversation_id") @db.Uuid
+  role           AssistantRole
+  content        String
+  status         AssistantAnswerStatus?
+  /// Each tool call: name, arguments, whether it worked, and the result the model was given.
+  toolCalls      Json?                  @map("tool_calls")
+  /// Numbers in the answer that appear in no tool result (the person should check them).
+  unverified     String[]               @default([])
+  provider       String?
+  model          String?
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation AssistantConversation @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, conversationId, createdAt])
+  @@map("assistant_messages")
 }
