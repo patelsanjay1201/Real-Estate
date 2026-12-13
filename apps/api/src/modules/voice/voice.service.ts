@@ -11,6 +11,7 @@ import { CaptureService } from '../intake/capture.service';
 import { sourceSecretContext } from '../intake/intake-sources.service';
 import { contactByPhone, openLeadFor, personContactIds, visibleLead } from '../leads/lead-lookup';
 import { toE164 } from '../leads/phone';
+import { onAgentCallAnswered } from '../tasks/auto-follow-ups';
 import { refreshNextFollowUp } from '../tasks/follow-ups';
 import { type AgentCall, agentIdOf, elevenLabsSignatureValid, readAgentEvent, structuredFields } from './elevenlabs-webhook';
 
@@ -106,6 +107,8 @@ export class VoiceService {
       return contact ? { contactId: contact.id, leadId: null as string | null } : null;
     });
     const fields = event.kind === 'call' ? structuredFields(event.collected) : null;
+    // A caller who becomes a new lead already gets a first-call task from capture.
+    const existingLead = !!target?.leadId;
     if (!target?.leadId && event.kind === 'call' && event.direction === 'INBOUND') {
       const name = fields?.customerName ?? `Caller ${phone}`;
       await this.capture.admit(source, {
@@ -180,6 +183,17 @@ export class VoiceService {
           });
         }
         if (fields?.escalationRequested) await this.escalate(tx, source.organizationId, t.leadId, phone);
+        if (event.kind === 'call' && event.outcome === 'ANSWERED' && existingLead) {
+          await onAgentCallAnswered(
+            tx,
+            { organizationId: source.organizationId, leadId: t.leadId },
+            {
+              endedAt: new Date(event.startedAt.getTime() + event.durationSeconds * 1000),
+              recommendation: fields?.followUpRecommendation ?? null,
+              nextAction: fields?.nextAction ?? null,
+            },
+          );
+        }
       });
     } catch (e) {
       // Resent webhook: the call is already recorded.

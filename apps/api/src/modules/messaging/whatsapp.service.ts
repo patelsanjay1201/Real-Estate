@@ -16,6 +16,7 @@ import { sourceSecretContext } from '../intake/intake-sources.service';
 import { openLeadFor, personContactIds, visibleLead } from '../leads/lead-lookup';
 import { toE164 } from '../leads/phone';
 import { markResponded } from '../sla/sla-clock';
+import { onWhatsAppReceived, onWhatsAppReplied } from '../tasks/auto-follow-ups';
 import { readWhatsAppWebhook, statusMovesForward, type WaInbound, type WaStatus } from './whatsapp-webhook';
 
 /** WhatsApp lets a business reply with free-form text for 24 hours after the customer's last message. */
@@ -212,6 +213,8 @@ export class WhatsAppService {
             where: { id: t.leadId, organizationId, OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: m.at } }] },
             data: { lastInteractionAt: m.at },
           });
+          // A new lead already has its first-call task; a message on an existing lead needs a reply.
+          if (before.open) await onWhatsAppReceived(tx, { organizationId, leadId: t.leadId }, m.at);
         }
       });
     } catch (e) {
@@ -330,6 +333,7 @@ export class WhatsAppService {
         await tx.lead.update({ where: { id: leadId }, data: { lastInteractionAt: now } });
         // A reply to the customer is a response: it stops the response SLA.
         await markResponded(tx, ctx.organizationId, leadId, now);
+        await onWhatsAppReplied(tx, { organizationId: ctx.organizationId, leadId, membershipId: ctx.membershipId }, now);
       }
       await this.audit.record(tx, ctx, {
         action: wamid ? 'message.sent' : 'message.failed',

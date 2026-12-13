@@ -20,6 +20,10 @@ const org = (o: Organization) => ({
     workdayStartMinute: o.workdayStartMinute,
     workdayEndMinute: o.workdayEndMinute,
   },
+  followUps: {
+    whatsappReplyMinutes: o.followUpReplyMinutes,
+    afterAgentCallMinutes: o.followUpCallMinutes,
+  },
 });
 const company = (c: Company) => ({ id: c.id, name: c.name, reraNumber: c.reraNumber, version: c.version });
 const branch = (b: Branch) => ({ id: b.id, companyId: b.companyId, name: b.name, city: b.city, version: b.version });

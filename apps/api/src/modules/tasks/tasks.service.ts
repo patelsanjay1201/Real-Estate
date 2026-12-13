@@ -185,9 +185,10 @@ export class TasksService {
           include: { stage: true },
         });
         if (lead.stage.category !== 'OPEN') throw businessRule('LEAD_CLOSED', 'The lead is closed; reopen the lead first');
-        if (task.origin === 'SYSTEM' && task.type === 'FOLLOW_UP') {
+        // Automatic follow-ups keep one open task of each kind per lead.
+        if (task.origin === 'SYSTEM' && (task.type === 'FOLLOW_UP' || task.type === 'WHATSAPP' || task.type === 'CALL')) {
           const other = await tx.task.findFirst({
-            where: { organizationId: ctx.organizationId, leadId: task.leadId, status: 'OPEN', origin: 'SYSTEM', type: 'FOLLOW_UP' },
+            where: { organizationId: ctx.organizationId, leadId: task.leadId, status: 'OPEN', origin: 'SYSTEM', type: task.type },
           });
           if (other) throw businessRule('FOLLOW_UP_EXISTS', 'The lead already has an open follow-up; change its date instead');
         }
