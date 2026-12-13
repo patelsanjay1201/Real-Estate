@@ -44,23 +44,27 @@ enum ActorType {
 }
 
 model Organization {
-  id                 String    @id @default(uuid(7)) @db.Uuid
-  name               String
-  slug               String    @unique
-  timezone           String    @default("Asia/Kolkata")
-  currency           String    @default("INR") @db.Char(3)
-  status             OrgStatus @default(ACTIVE)
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  name                 String
+  slug                 String    @unique
+  timezone             String    @default("Asia/Kolkata")
+  currency             String    @default("INR") @db.Char(3)
+  status               OrgStatus @default(ACTIVE)
   /// Minutes a new lead's owner has to make first contact; 0 switches response SLAs off.
-  slaResponseMinutes Int       @default(30) @map("sla_response_minutes")
+  slaResponseMinutes   Int       @default(30) @map("sla_response_minutes")
   /// Minutes between escalation steps once the deadline has passed.
-  slaEscalateMinutes Int       @default(30) @map("sla_escalate_minutes")
+  slaEscalateMinutes   Int       @default(30) @map("sla_escalate_minutes")
   /// Whether the last escalation step hands the lead to someone else through the assignment rules.
-  slaAutoReassign    Boolean   @default(false) @map("sla_auto_reassign")
+  slaAutoReassign      Boolean   @default(false) @map("sla_auto_reassign")
   /// Working hours in the organization's timezone, as minutes after midnight. SLA clocks only run inside them.
-  workdayStartMinute Int       @default(540) @map("workday_start_minute")
-  workdayEndMinute   Int       @default(1200) @map("workday_end_minute")
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  workdayStartMinute   Int       @default(540) @map("workday_start_minute")
+  workdayEndMinute     Int       @default(1200) @map("workday_end_minute")
+  /// Working minutes the lead's owner has to answer a customer's WhatsApp message; 0 switches the automatic reply task off.
+  followUpReplyMinutes Int       @default(60) @map("follow_up_reply_minutes")
+  /// Working minutes after an answered voice agent call before the owner's follow-up call is due; 0 switches it off.
+  followUpCallMinutes  Int       @default(240) @map("follow_up_call_minutes")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   companies      Company[]
   memberships    Membership[]

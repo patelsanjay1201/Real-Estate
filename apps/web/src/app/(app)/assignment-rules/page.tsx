@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useProjects } from '@/components/leads/use-projects';
+import { FollowUpSettings } from '@/components/sla/follow-up-settings';
 import { SlaSettings } from '@/components/sla/sla-settings';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -64,22 +65,32 @@ export default function AssignmentRulesPage() {
     <>
       <PageHeader
         title="Lead assignment"
-        description="How fast new leads must be called, and who gets a lead that arrives without an owner."
+        description="How fast new leads must be called, automatic follow-ups, and who gets a lead that arrives without an owner."
         actions={manage && !editing && <Button onClick={() => setEditing('new')}>New rule</Button>}
       />
 
       <SlaSettings />
+      <FollowUpSettings />
 
       <h2 className="mb-2 font-medium text-slate-900">Assignment rules</h2>
       <div className="mb-4">
         <Alert tone="info">
-          Rules are tried from top to bottom. The first rule that matches the lead and has someone available wins. People who are deactivated or can no
-          longer work leads are skipped. Leads that match no rule stay unassigned. Leads entered by hand always belong to whoever enters them.
+          Rules are tried from top to bottom. The first rule that matches the lead and has someone available wins. People who are
+          deactivated or can no longer work leads are skipped. Leads that match no rule stay unassigned. Leads entered by hand always belong
+          to whoever enters them.
         </Alert>
       </div>
 
-      {error && <div className="mb-4"><Alert>{error}</Alert></div>}
-      {notice && <div className="mb-4"><Alert tone="success">{notice}</Alert></div>}
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {notice && (
+        <div className="mb-4">
+          <Alert tone="success">{notice}</Alert>
+        </div>
+      )}
 
       {editing && (
         <RuleForm
@@ -115,7 +126,12 @@ export default function AssignmentRulesPage() {
                 onToggle={() =>
                   act(
                     `toggle-${r.id}`,
-                    () => api(`/assignment-rules/${r.id}`, { method: 'PATCH', headers: { 'If-Match': String(r.version) }, json: { active: !r.active } }),
+                    () =>
+                      api(`/assignment-rules/${r.id}`, {
+                        method: 'PATCH',
+                        headers: { 'If-Match': String(r.version) },
+                        json: { active: !r.active },
+                      }),
                     r.active ? `“${r.name}” is off.` : `“${r.name}” is on.`,
                   )
                 }
@@ -177,7 +193,10 @@ function RuleCard(props: {
               {r.members.map((m, i) => (
                 <span key={m.id}>
                   {i > 0 && ', '}
-                  <span className={m.eligible ? '' : 'text-slate-400 line-through'} title={m.eligible ? undefined : 'Deactivated or can no longer work leads; skipped'}>
+                  <span
+                    className={m.eligible ? '' : 'text-slate-400 line-through'}
+                    title={m.eligible ? undefined : 'Deactivated or can no longer work leads; skipped'}
+                  >
                     {m.fullName}
                   </span>
                   {r.lastMemberId === m.id && <span className="text-xs text-slate-500"> (had the last lead)</span>}
@@ -193,10 +212,20 @@ function RuleCard(props: {
         </div>
         {manage && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" aria-label={`Move “${r.name}” up`} disabled={index === 0 || !!busy} onClick={() => props.onMove(-1)}>
+            <Button
+              variant="secondary"
+              aria-label={`Move “${r.name}” up`}
+              disabled={index === 0 || !!busy}
+              onClick={() => props.onMove(-1)}
+            >
               ↑
             </Button>
-            <Button variant="secondary" aria-label={`Move “${r.name}” down`} disabled={index === count - 1 || !!busy} onClick={() => props.onMove(1)}>
+            <Button
+              variant="secondary"
+              aria-label={`Move “${r.name}” down`}
+              disabled={index === count - 1 || !!busy}
+              onClick={() => props.onMove(1)}
+            >
               ↓
             </Button>
             <Button variant="secondary" disabled={!!busy} onClick={props.onEdit}>
@@ -233,7 +262,9 @@ function RuleForm({ rule, onCancel, onSaved }: { rule: AssignmentRule | null; on
   const [sources, setSources] = useState<string[]>(rule?.sources ?? []);
   const [projectId, setProjectId] = useState(rule?.project?.id ?? '');
   const [method, setMethod] = useState<AssignmentMethod>(rule?.method ?? 'ROUND_ROBIN');
-  const [pool, setPool] = useState<{ id: string; fullName: string }[]>(rule?.members.map((m) => ({ id: m.id, fullName: m.fullName })) ?? []);
+  const [pool, setPool] = useState<{ id: string; fullName: string }[]>(
+    rule?.members.map((m) => ({ id: m.id, fullName: m.fullName })) ?? [],
+  );
   const [adding, setAdding] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -292,7 +323,11 @@ function RuleForm({ rule, onCancel, onSaved }: { rule: AssignmentRule | null; on
           <Field label="Project" htmlFor="r-project" hint="Only leads for this project. Any project also covers leads with no project.">
             <Select id="r-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="">Any project</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
             </Select>
           </Field>
         </div>
@@ -303,7 +338,12 @@ function RuleForm({ rule, onCancel, onSaved }: { rule: AssignmentRule | null; on
           <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {RULE_SOURCES.map(([k, v]) => (
               <label key={k} className="flex items-center gap-2 text-sm text-slate-700">
-                <input type="checkbox" checked={sources.includes(k)} onChange={() => toggleSource(k)} className="h-4 w-4 rounded border-slate-300" />
+                <input
+                  type="checkbox"
+                  checked={sources.includes(k)}
+                  onChange={() => toggleSource(k)}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
                 {v}
               </label>
             ))}
@@ -315,7 +355,14 @@ function RuleForm({ rule, onCancel, onSaved }: { rule: AssignmentRule | null; on
           <div className="space-y-2">
             {(Object.keys(METHODS) as AssignmentMethod[]).map((m) => (
               <label key={m} className="flex items-start gap-2 text-sm text-slate-700">
-                <input type="radio" name="method" value={m} checked={method === m} onChange={() => setMethod(m)} className="mt-0.5 h-4 w-4" />
+                <input
+                  type="radio"
+                  name="method"
+                  value={m}
+                  checked={method === m}
+                  onChange={() => setMethod(m)}
+                  className="mt-0.5 h-4 w-4"
+                />
                 <span>
                   <span className="font-medium">{METHODS[m].label}</span>
                   <span className="block text-slate-500">{METHODS[m].hint}</span>
@@ -333,7 +380,13 @@ function RuleForm({ rule, onCancel, onSaved }: { rule: AssignmentRule | null; on
               <li key={p.id} className="flex items-center gap-2 text-sm">
                 <span className="w-6 tabular-nums text-slate-500">{i + 1}.</span>
                 <span className="min-w-40">{p.fullName}</span>
-                <button type="button" aria-label={`Move ${p.fullName} up`} disabled={i === 0} onClick={() => shift(i, -1)} className="rounded px-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30">
+                <button
+                  type="button"
+                  aria-label={`Move ${p.fullName} up`}
+                  disabled={i === 0}
+                  onClick={() => shift(i, -1)}
+                  className="rounded px-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                >
                   ↑
                 </button>
                 <button
@@ -345,7 +398,11 @@ function RuleForm({ rule, onCancel, onSaved }: { rule: AssignmentRule | null; on
                 >
                   ↓
                 </button>
-                <button type="button" onClick={() => setPool((cur) => cur.filter((x) => x.id !== p.id))} className="text-slate-600 underline">
+                <button
+                  type="button"
+                  onClick={() => setPool((cur) => cur.filter((x) => x.id !== p.id))}
+                  className="text-slate-600 underline"
+                >
                   Remove<span className="sr-only"> {p.fullName}</span>
                 </button>
               </li>
@@ -353,10 +410,16 @@ function RuleForm({ rule, onCancel, onSaved }: { rule: AssignmentRule | null; on
           </ol>
           <div className="flex max-w-md items-end gap-2">
             <div className="flex-1">
-              <label htmlFor="r-add" className="sr-only">Person to add</label>
+              <label htmlFor="r-add" className="sr-only">
+                Person to add
+              </label>
               <Select id="r-add" value={adding} onChange={(e) => setAdding(e.target.value)}>
                 <option value="">Choose someone to add…</option>
-                {addable.map((c) => <option key={c.id} value={c.id}>{c.fullName} ({c.email})</option>)}
+                {addable.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName} ({c.email})
+                  </option>
+                ))}
               </Select>
             </div>
             <Button

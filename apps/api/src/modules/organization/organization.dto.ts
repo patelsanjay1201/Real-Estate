@@ -33,6 +33,22 @@ export class UpdateOrganizationDto {
   @Min(1)
   @Max(1440)
   workdayEndMinute?: number;
+  @ApiPropertyOptional({
+    description: "Working minutes to answer a customer's WhatsApp message before the reply task is due; 0 switches the rule off",
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10080)
+  followUpReplyMinutes?: number;
+  @ApiPropertyOptional({
+    description: 'Working minutes after an answered voice agent call before the follow-up call is due; 0 switches the rule off',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10080)
+  followUpCallMinutes?: number;
 }
 
 export class CreateCompanyDto {
