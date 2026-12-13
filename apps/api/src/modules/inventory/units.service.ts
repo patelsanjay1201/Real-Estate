@@ -9,7 +9,7 @@ import { AuditService, recordMany } from '../audit/audit.service';
 import * as D from './inventory.dto';
 import { ProjectsService } from './projects.service';
 
-const LOCKED: Unit['status'][] = ['BOOKED', 'SOLD'];
+const LOCKED: Unit['status'][] = ['RESERVED', 'BOOKED', 'SOLD'];
 const AREA = /^\d{1,8}(\.\d{1,2})?$/;
 
 export interface ImportRowError {

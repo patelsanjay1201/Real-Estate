@@ -195,6 +195,8 @@ model Membership {
   aiSuggestionsRequested AiSuggestion[] @relation("AiSuggestionRequester")
   aiSuggestionsDecided   AiSuggestion[] @relation("AiSuggestionDecider")
   siteVisitsHosted       SiteVisit[]    @relation("SiteVisitHost")
+  bookingsRequested      Booking[]      @relation("BookingRequester")
+  bookingsDecided        Booking[]      @relation("BookingDecider")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -357,6 +359,8 @@ enum UnitStatus {
   AVAILABLE
   HELD
   BLOCKED
+  /// A booking for the unit is waiting for approval (Milestone 4.2).
+  RESERVED
   BOOKED
   SOLD
 }
@@ -400,6 +404,7 @@ model Project {
   intakeSources   IntakeSource[]
   assignmentRules AssignmentRule[]
   siteVisits      SiteVisit[]
+  bookings        Booking[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -470,6 +475,7 @@ model Unit {
   unitType   UnitType        @relation(fields: [organizationId, unitTypeId], references: [organizationId, id], onDelete: Restrict)
   holds      UnitHold[]
   priceItems PriceListItem[]
+  bookings   Booking[]
 
   @@unique([organizationId, projectId, unitNumber])
   @@unique([organizationId, id])
@@ -595,6 +601,14 @@ enum ActivityType {
   SITE_VISIT_COMPLETED
   SITE_VISIT_NO_SHOW
   SITE_VISIT_CANCELLED
+  /// Bookings (Milestone 4.2).
+  BOOKING_REQUESTED
+  BOOKING_APPROVED
+  BOOKING_REJECTED
+  BOOKING_WITHDRAWN
+  BOOKING_CANCELLATION_REQUESTED
+  BOOKING_CANCELLATION_REJECTED
+  BOOKING_CANCELLED
 }
 
 enum DataOrigin {
@@ -735,6 +749,7 @@ model Lead {
   calls         Call[]
   aiSuggestions AiSuggestion[]
   siteVisits    SiteVisit[]
+  bookings      Booking[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -1284,4 +1299,67 @@ model SiteVisit {
   @@index([organizationId, leadId])
   @@index([organizationId, hostId, status, scheduledAt])
   @@map("site_visits")
+}
+
+// ─── Milestone 4.2: bookings ─────────────────────────────────────────────────
+
+enum BookingStatus {
+  /// Requested; the unit is RESERVED until someone else approves or rejects it.
+  PENDING_APPROVAL
+  /// Approved; the unit is BOOKED.
+  CONFIRMED
+  REJECTED
+  /// Taken back by the requester before a decision.
+  WITHDRAWN
+  /// A confirmed booking, cancelled with a second person's approval.
+  CANCELLED
+}
+
+/// A customer's booking of one unit at an agreed price. Every booking needs a second person's
+/// approval (maker-checker); so does cancelling a confirmed one. The unit can carry at most one
+/// pending or confirmed booking (partial unique index in the migration).
+model Booking {
+  id                    String        @id @default(uuid(7)) @db.Uuid
+  organizationId        String        @map("organization_id") @db.Uuid
+  /// Per organization, shown as BK-<number>.
+  number                Int
+  leadId                String        @map("lead_id") @db.Uuid
+  unitId                String        @map("unit_id") @db.Uuid
+  projectId             String        @map("project_id") @db.Uuid
+  status                BookingStatus @default(PENDING_APPROVAL)
+  /// The unit's approved list price when the booking was requested, and the price agreed with the customer.
+  listPriceMinor        BigInt        @map("list_price_minor")
+  agreedPriceMinor      BigInt        @map("agreed_price_minor")
+  currency              String        @db.Char(3)
+  notes                 String?
+  /// The lead's stage before the booking moved it, to return to if the booking does not go ahead.
+  previousStageKey      String?       @map("previous_stage_key")
+  /// The hold this booking took over, if the requester held the unit.
+  holdId                String?       @map("hold_id") @db.Uuid
+  requestedById         String        @map("requested_by_id") @db.Uuid
+  decidedById           String?       @map("decided_by_id") @db.Uuid
+  decidedAt             DateTime?     @map("decided_at") @db.Timestamptz(3)
+  rejectionReason       String?       @map("rejection_reason")
+  cancelRequestedById   String?       @map("cancel_requested_by_id") @db.Uuid
+  cancelRequestedAt     DateTime?     @map("cancel_requested_at") @db.Timestamptz(3)
+  cancelReason          String?       @map("cancel_reason")
+  cancelDecidedById     String?       @map("cancel_decided_by_id") @db.Uuid
+  cancelDecidedAt       DateTime?     @map("cancel_decided_at") @db.Timestamptz(3)
+  cancelRejectionReason String?       @map("cancel_rejection_reason")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version               Int           @default(0)
+
+  lead        Lead        @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit        Unit        @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project     Project     @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy Membership  @relation("BookingRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy   Membership? @relation("BookingDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, leadId])
+  @@index([organizationId, unitId])
+  @@map("bookings")
 }

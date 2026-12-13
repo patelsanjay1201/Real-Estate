@@ -79,6 +79,8 @@ describe('Members and roles business rules', () => {
           'message:send',
           'visit:read',
           'visit:manage',
+          'booking:read',
+          'booking:create',
           'task:read',
           'task:create',
           'task:update',
