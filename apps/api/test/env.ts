@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+
 // Test environment. Point these at a disposable database; CI provides Postgres and Redis services.
 process.env.NODE_ENV = 'test';
 process.env.APP_DATABASE_URL ??= 'postgresql://reos_app:reos_app@localhost:5432/reos_test';
@@ -20,3 +22,7 @@ process.env.LLM_PROVIDER ??= 'ollama';
 process.env.OLLAMA_URL ??= 'http://127.0.0.1:47813';
 process.env.OLLAMA_MODEL ??= 'test-model';
 process.env.LLM_TIMEOUT_SECONDS ??= '5';
+// Customer documents go to a temporary folder; the S3 adapter test uses S3_TEST_ENDPOINT (MinIO in CI).
+process.env.STORAGE_PROVIDER ??= 'local';
+process.env.STORAGE_LOCAL_DIR ??= `${tmpdir()}/reos-test-documents`;
+process.env.DOCUMENT_MAX_MB ??= '2';

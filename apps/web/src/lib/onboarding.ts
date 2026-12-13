@@ -12,6 +12,7 @@ export interface OnboardingStep {
   note: string | null;
   doneBy: { id: string; fullName: string } | null;
   doneAt: string | null;
+  documents: { id: string; fileName: string; status: 'UPLOADED' | 'VERIFIED' | 'REJECTED'; category: string }[];
   version: number;
 }
 

@@ -78,3 +78,6 @@
 | Onboarding steps send no reminders | Overdue steps show only on the Onboarding page and the lead | Add step reminders with the notification centre or workflow builder (Phase 5) |
 | Onboarding steps cannot hold documents yet | A "KYC collected" step is a tick, not the files | Attach documents to steps in Milestone 4.4 |
 | Bookings approved before Milestone 4.3 have no checklist | Only affects local demo data | None needed in production; start one by hand if ever required |
+| Uploaded files are not virus-scanned | Only the file type is checked (PDF and images); a malicious PDF could reach staff | Add a ClamAV adapter (free, self-hosted) before production |
+| No document retention policy | Files are kept forever, even archived ones | Decide retention with the owner (legal requirements differ by state) |
+| Files are not moved when STORAGE_PROVIDER changes | Files saved in one store cannot be downloaded after switching to another | Copy files across with a one-off script when switching; the record says where each file is |

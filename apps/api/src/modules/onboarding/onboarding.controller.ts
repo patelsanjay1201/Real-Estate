@@ -38,6 +38,7 @@ const checklist = (c: ChecklistRow) => {
       note: s.note,
       doneBy: s.doneBy ? { id: s.doneBy.id, fullName: s.doneBy.user.fullName } : null,
       doneAt: s.doneAt,
+      documents: s.documents,
       version: s.version,
     })),
     completedAt: c.completedAt,

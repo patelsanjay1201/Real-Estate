@@ -1,3 +1,4 @@
+import { SYSTEM_ROLES } from '@reos/db';
 import { addMember, createTestApp, login, newOrg, PASSWORD, resetDatabase, TestApp } from './harness';
 
 const bearer = { type: 'bearer' as const };
@@ -65,28 +66,8 @@ describe('Members and roles business rules', () => {
         key: 'hr_staff',
         name: 'HR',
         scope: 'ORGANIZATION',
-        permissions: [
-          'member:read',
-          'member:manage',
-          'org:read',
-          'project:read',
-          'unit:read',
-          'unit:hold',
-          'price:read',
-          'lead:read',
-          'lead:create',
-          'lead:update',
-          'message:send',
-          'visit:read',
-          'visit:manage',
-          'booking:read',
-          'booking:create',
-          'onboarding:read',
-          'onboarding:manage',
-          'task:read',
-          'task:create',
-          'task:update',
-        ],
+        // Everything a sales executive holds (so HR may hire one), plus managing members.
+        permissions: [...new Set([...SYSTEM_ROLES.find((r) => r.key === 'sales_executive')!.permissions, 'member:read', 'member:manage'])],
       })
       .expect(201);
     const hr = await addMember(t, o.token, 'esc', ['hr_staff'], 'hr@esc.test');

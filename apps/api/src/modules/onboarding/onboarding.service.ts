@@ -10,7 +10,17 @@ import * as D from './onboarding.dto';
 import { ensureTemplates } from './onboarding-lifecycle';
 
 export const CHECKLIST_INCLUDE = {
-  steps: { orderBy: { position: 'asc' }, include: { doneBy: { select: { id: true, user: { select: { fullName: true } } } } } },
+  steps: {
+    orderBy: { position: 'asc' },
+    include: {
+      doneBy: { select: { id: true, user: { select: { fullName: true } } } },
+      documents: {
+        where: { status: { not: 'ARCHIVED' } },
+        select: { id: true, fileName: true, status: true, category: true },
+        orderBy: { id: 'asc' },
+      },
+    },
+  },
   booking: {
     select: {
       id: true,
