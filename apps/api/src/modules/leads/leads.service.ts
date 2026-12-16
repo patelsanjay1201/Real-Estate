@@ -13,6 +13,7 @@ import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 import { markResponded, restartSlaOnReassign } from '../sla/sla-clock';
 import { enterLead } from './lead-entry';
 import { cancelLeadTasks, moveLeadTasks, setLeadFollowUp } from '../tasks/follow-ups';
+import { emitEvent } from '../workflows/events';
 
 export { LEAD_INCLUDE, type LeadRow } from './lead-include';
 
@@ -369,6 +370,15 @@ export class LeadsService {
         before: { stage: from.key },
         after: { stage: to.key, lostReason },
       });
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        type: 'lead.stage_changed',
+        leadId: id,
+        entityType: 'lead',
+        entityId: id,
+        data: { from: from.key, to: to.key },
+        actorId: ctx.membershipId,
+      });
       if (closing) {
         await cancelLeadTasks(tx, ctx, id, `Lead moved to ${to.name}`);
         return this.reload(tx, id);
@@ -404,6 +414,15 @@ export class LeadsService {
         entityId: id,
         before: { ownerId: lead.ownerId },
         after: { ownerId },
+      });
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        type: 'lead.assigned',
+        leadId: id,
+        entityType: 'lead',
+        entityId: id,
+        data: { from: lead.ownerId, to: ownerId },
+        actorId: ctx.membershipId,
       });
       await restartSlaOnReassign(tx, ctx.organizationId, lead);
       const moved = await moveLeadTasks(tx, ctx, id, lead.ownerId, ownerId);

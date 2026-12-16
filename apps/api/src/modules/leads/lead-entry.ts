@@ -3,6 +3,7 @@ import { businessRule } from '../../common/errors';
 import type { Tx } from '../../infrastructure/prisma/prisma.service';
 import type { AuditActor, AuditService } from '../audit/audit.service';
 import { assignByRules } from '../assignment/assignment-engine';
+import { emitEvent } from '../workflows/events';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 
 /** Who is entering the lead: a member (manual entry) or the system (capture from a form, portal or import). */
@@ -199,5 +200,14 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
       'SYSTEM',
     );
   }
+  await emitEvent(tx, {
+    organizationId: org,
+    type: 'lead.created',
+    leadId: lead.id,
+    entityType: 'lead',
+    entityId: lead.id,
+    data: { source: e.source, projectId: e.projectId, ownerId },
+    actorId: actor.membershipId,
+  });
   return { kind: 'created', lead, newContact: !existing };
 }
