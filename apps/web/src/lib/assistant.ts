@@ -2,6 +2,8 @@ export interface ToolCall {
   name: string;
   arguments: unknown;
   ok: boolean;
+  /** Arguments the server left out (unknown names, or blanks such as "null"). */
+  ignored?: string[];
   result: unknown;
 }
 

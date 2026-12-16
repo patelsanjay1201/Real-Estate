@@ -100,3 +100,4 @@
 | Retraining is manual | New patterns are picked up only when someone presses Train again | Add a monthly retrain job once the owner is happy with the model |
 | AUC is noisy on small histories | With 50–100 past leads the held-back set is small | Treat the AUC as rough until there are a few hundred past leads |
 | A booking after 90 days counts as not booked | Slow-closing projects look less likely | Make the 90-day horizon an organization setting if needed |
+| The assistant drops arguments it does not know | Small models (llama3.2) add made-up arguments or send "null"; these are now left out and listed as "Ignored" instead of failing the call | A misspelt filter is ignored rather than refused, so a list can be wider than asked; the answer shows which arguments were ignored |

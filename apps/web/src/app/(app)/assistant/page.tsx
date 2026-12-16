@@ -20,6 +20,7 @@ function DataUsed({ calls }: { calls: ToolCall[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-slate-800">{TOOL_LABELS[c.name] ?? c.name}</span>
               {!c.ok && <Badge tone="amber">Not used: {(c.result as { message?: string })?.message ?? 'refused'}</Badge>}
+              {c.ignored?.length ? <Badge>Ignored: {c.ignored.join(', ')}</Badge> : null}
               <code className="text-slate-500">{JSON.stringify(c.arguments)}</code>
             </div>
             {c.ok && (
