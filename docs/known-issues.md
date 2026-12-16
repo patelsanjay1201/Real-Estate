@@ -95,3 +95,8 @@
 | Stored answers keep the data the assistant read | A member whose permissions are later reduced can still read their old answers | Add retention or redaction of old conversations if needed |
 | Conversations cannot be deleted or renamed | The list grows | Add archiving later |
 | Percentages and totals the model works out are flagged as not in the data | Correct sums are flagged too | Add computed rates to the tools if people ask for them often |
+| Lead scoring has only demo history locally | The 120 past leads used to check the page are made-up local data, not in any migration or seed | Train on real history once the organization has 50 past leads and 5 bookings |
+| The score uses only a lead's first week | Later activity (visits completed, negotiation) does not change the score | Add a second model for later stages if people ask for it |
+| Retraining is manual | New patterns are picked up only when someone presses Train again | Add a monthly retrain job once the owner is happy with the model |
+| AUC is noisy on small histories | With 50–100 past leads the held-back set is small | Treat the AUC as rough until there are a few hundred past leads |
+| A booking after 90 days counts as not booked | Slow-closing projects look less likely | Make the 90-day horizon an organization setting if needed |

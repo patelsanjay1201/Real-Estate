@@ -52,6 +52,7 @@ export const PERMISSIONS = {
   'portal:manage': 'Give a customer access to the customer portal, or take it away',
   'analytics:read': 'See sales and marketing reports for the leads in their data scope',
   'assistant:use': 'Ask the AI assistant questions; it reads only what your other permissions allow',
+  'scoring:manage': 'Train the booking-likelihood model on past leads and see how well it predicts',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -79,7 +80,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Org Admin',
     scope: 'ORGANIZATION',
-    permissions: ['assistant:use', 
+    permissions: ['scoring:manage', 'assistant:use', 
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
       ...WORK_LEADS, ...BOOK, ...ONBOARD, 'onboarding:configure', ...DOCS, 'document:verify', ...PAY, 'payment:approve', 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
@@ -89,7 +90,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'sales_head',
     name: 'Sales Head',
     scope: 'COMPANY',
-    permissions: ['assistant:use', 'org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
+    permissions: ['scoring:manage', 'assistant:use', 'org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
   },
   {
     key: 'sales_manager',
