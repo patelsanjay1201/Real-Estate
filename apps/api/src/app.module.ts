@@ -31,6 +31,7 @@ import { PortalModule } from './modules/portal/portal.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
 import { ScoringModule } from './modules/scoring/scoring.module';
+import { WorkflowsModule } from './modules/workflows/workflows.module';
 import { VoiceModule } from './modules/voice/voice.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { OrganizationModule } from './modules/organization/organization.module';
@@ -87,6 +88,7 @@ import { RolesModule } from './modules/roles/roles.module';
     AnalyticsModule,
     AssistantModule,
     ScoringModule,
+    WorkflowsModule,
     VoiceModule,
     AssignmentModule,
     SlaModule,

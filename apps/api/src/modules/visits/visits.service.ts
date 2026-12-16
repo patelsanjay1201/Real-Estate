@@ -11,6 +11,7 @@ import { PipelineService } from '../leads/pipeline.service';
 import { markResponded } from '../sla/sla-clock';
 import { refreshNextFollowUp, setLeadFollowUp } from '../tasks/follow-ups';
 import * as D from './visits.dto';
+import { emitEvent } from '../workflows/events';
 
 export const VISIT_INCLUDE = {
   lead: { select: { id: true, ownerId: true, contact: { select: { fullName: true, phone: true } } } },
@@ -224,6 +225,15 @@ export class VisitsService {
         entityId: id,
         after: { interest: dto.interest, nextStep: dto.nextStep ?? null, followUpAt: followUpAt?.toISOString() ?? null },
       });
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        type: 'site_visit.completed',
+        leadId: visit.leadId,
+        entityType: 'site_visit',
+        entityId: id,
+        data: { interest: dto.interest, projectId: visit.projectId },
+        actorId: ctx.membershipId,
+      });
       if (followUpAt) {
         await setLeadFollowUp(
           tx,
@@ -435,6 +445,15 @@ export class VisitsService {
       entityId: leadId,
       before: { stage: from.key },
       after: { stage: to.key, bySiteVisit: true },
+    });
+    await emitEvent(tx, {
+      organizationId: ctx.organizationId,
+      type: 'lead.stage_changed',
+      leadId,
+      entityType: 'lead',
+      entityId: leadId,
+      data: { from: from.key, to: to.key },
+      actorId: ctx.membershipId,
     });
   }
 }

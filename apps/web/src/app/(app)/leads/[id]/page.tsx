@@ -290,6 +290,8 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Customer portal access given (${d.email})`;
     case 'PORTAL_ACCESS_REVOKED':
       return 'Customer portal access taken away';
+    case 'WORKFLOW':
+      return `Workflow "${d.workflowName}"`;
     case 'REFUND_PAID':
       return `Refund of ${formatMoney(String(d.amountMinor), String(d.currency))} paid for booking ${d.number}`;
     default:

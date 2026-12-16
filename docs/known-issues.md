@@ -101,3 +101,7 @@
 | AUC is noisy on small histories | With 50–100 past leads the held-back set is small | Treat the AUC as rough until there are a few hundred past leads |
 | A booking after 90 days counts as not booked | Slow-closing projects look less likely | Make the 90-day horizon an organization setting if needed |
 | The assistant drops arguments it does not know | Small models (llama3.2) add made-up arguments or send "null"; these are now left out and listed as "Ignored" instead of failing the call | A misspelt filter is ignored rather than refused, so a list can be wider than asked; the answer shows which arguments were ignored |
+| Workflows have four triggers and three actions | No approvals, waiting for a reply, branches, stage moves or customer messages yet | Add them one at a time, each with the same safety review |
+| Built-in automations are separate from workflows | The SLA and follow-up rules are still set on their own pages | Move them into workflows once the builder has the steps they need |
+| Workflow due times are plain minutes | A task due "in 60 minutes" at 9 pm is due at 10 pm, not the next working morning | Add working-hours due times if people ask |
+| A workflow email cut off mid-send is not tried again | If the server stops while sending, the step is marked failed so nobody gets it twice; the email may not have arrived | Press Try again on the run after checking with the recipient |

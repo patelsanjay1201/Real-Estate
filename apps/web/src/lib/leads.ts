@@ -94,7 +94,8 @@ export interface Activity {
     | 'REFUND_APPROVED'
     | 'REFUND_PAID'
     | 'PORTAL_ACCESS_GRANTED'
-    | 'PORTAL_ACCESS_REVOKED';
+    | 'PORTAL_ACCESS_REVOKED'
+    | 'WORKFLOW';
   leadId: string;
   origin: string;
   body: string | null;

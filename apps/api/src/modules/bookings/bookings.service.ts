@@ -11,6 +11,7 @@ import { PipelineService } from '../leads/pipeline.service';
 import { cancelOnboarding, startOnboarding } from '../onboarding/onboarding-lifecycle';
 import { cancelLeadTasks } from '../tasks/follow-ups';
 import * as D from './bookings.dto';
+import { emitEvent } from '../workflows/events';
 
 export const BOOKING_INCLUDE = {
   lead: { select: { id: true, ownerId: true, contact: { select: { fullName: true, phone: true } } } },
@@ -470,6 +471,15 @@ export class BookingsService {
       entityId: leadId,
       before: { stage: from.key },
       after: { stage: to.key, byBooking: true },
+    });
+    await emitEvent(tx, {
+      organizationId: ctx.organizationId,
+      type: 'lead.stage_changed',
+      leadId,
+      entityType: 'lead',
+      entityId: leadId,
+      data: { from: from.key, to: to.key },
+      actorId: ctx.membershipId,
     });
   }
 }

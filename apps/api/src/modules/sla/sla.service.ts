@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { moveLeadTasks } from '../tasks/follow-ups';
 import { slaSettings, startResponseSla, type SlaSettings } from './sla-clock';
 import { addWorkingMinutes } from './working-time';
+import { emitEvent } from '../workflows/events';
 
 /** Escalation steps once a first-response deadline has passed. */
 export const SLA_STEPS = { 1: 'OWNER_REMINDED', 2: 'MANAGERS_ALERTED', 3: 'REASSIGNED' } as const;
@@ -172,6 +173,15 @@ export class SlaService {
           },
           'SYSTEM',
         );
+        await emitEvent(tx, {
+          organizationId,
+          type: 'lead.assigned',
+          leadId,
+          entityType: 'lead',
+          entityId: leadId,
+          data: { from: lead.ownerId, to: pick.memberId },
+          actorId: null,
+        });
         await moveLeadTasks(tx, { organizationId }, leadId, lead.ownerId, pick.memberId);
         const newOwner = await tx.membership.findUniqueOrThrow({
           where: { id: pick.memberId },
