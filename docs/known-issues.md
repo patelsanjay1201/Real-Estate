@@ -91,3 +91,7 @@
 | Analytics runs live queries | Large organizations may see a slow Analytics page | Add summary tables or a read replica when data grows |
 | No ad spend in analytics | No cost per lead or return on ad spend | Add once the Google and Meta Ads connectors read spend |
 | Reports cannot be saved, scheduled or exported | Managers copy numbers by hand | Add saved and emailed reports with the notification centre |
+| The assistant was tested with a stand-in model, not real Llama | Small local models can call the wrong tool or word answers badly | Try it with `ollama pull llama3.2` (or qwen2.5:7b) on your Mac; every answer shows the data used and flags numbers not in it |
+| Stored answers keep the data the assistant read | A member whose permissions are later reduced can still read their old answers | Add retention or redaction of old conversations if needed |
+| Conversations cannot be deleted or renamed | The list grows | Add archiving later |
+| Percentages and totals the model works out are flagged as not in the data | Correct sums are flagged too | Add computed rates to the tools if people ask for them often |

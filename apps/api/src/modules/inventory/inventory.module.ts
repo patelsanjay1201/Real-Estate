@@ -4,5 +4,9 @@ import { PriceListsService } from './price-lists.service';
 import { ProjectsService } from './projects.service';
 import { UnitsService } from './units.service';
 
-@Module({ controllers: [InventoryController], providers: [ProjectsService, UnitsService, PriceListsService], exports: [UnitsService] })
+@Module({
+  controllers: [InventoryController],
+  providers: [ProjectsService, UnitsService, PriceListsService],
+  exports: [UnitsService, ProjectsService],
+})
 export class InventoryModule {}

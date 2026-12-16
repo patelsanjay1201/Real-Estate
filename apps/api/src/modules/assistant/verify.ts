@@ -1,0 +1,41 @@
+/**
+ * Every number in an answer should come from a tool result (or the question). Numbers that do not are
+ * listed with the answer so a person checks them before relying on it (ADR 0025).
+ */
+
+const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
+
+function normalise(token: string): string | null {
+  const plain = token.replace(/,/g, '').replace(/\.$/, '');
+  if (!/^\d+(\.\d+)?$/.test(plain)) return null;
+  const n = Number(plain);
+  return Number.isFinite(n) ? String(n) : null;
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
+const TIME = /\b\d{1,2}:\d{2}\b/g;
+
+/**
+ * The numbers in a text, normalised ("4,50,000" and "450000" are the same; "45.50" is "45.5"). Dates and
+ * times count as whole values ("2026-12-12", "12:48"), and ids are ignored, so their digits never make a
+ * stray number look verified.
+ */
+export function numbersIn(text: string): string[] {
+  const out: string[] = [];
+  const body = text
+    .replace(UUID, ' ')
+    .replace(DATE, (d) => (out.push(d), ' '))
+    .replace(TIME, (t) => (out.push(t.padStart(5, '0')), ' '))
+    // Numbered-list markers ("1. ", "2) ") are layout, not facts.
+    .replace(/^\s*\d{1,2}[.)]\s/gm, ' ');
+  return [...out, ...(body.match(NUMBER) ?? []).map(normalise).filter((n): n is string => n !== null)];
+}
+
+/** Numbers in the answer found in none of the sources, in order, without repeats. */
+export function unverifiedNumbers(answer: string, sources: string[]): string[] {
+  const known = new Set(sources.flatMap(numbersIn));
+  const out: string[] = [];
+  for (const n of numbersIn(answer)) if (!known.has(n) && !out.includes(n)) out.push(n);
+  return out;
+}

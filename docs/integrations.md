@@ -5,7 +5,7 @@ Rule: every external capability is a port (an interface in the API) with adapter
 | Capability | Variable | Adapters now | Free default | Later |
 | --- | --- | --- | --- | --- |
 | Email | `EMAIL_PROVIDER` | `log`, `smtp` | `smtp` with Mailpit locally; a free SMTP account (Gmail, Brevo) in production | SES, SendGrid |
-| LLM | `LLM_PROVIDER` (`none`, `ollama`), `OLLAMA_URL`, `OLLAMA_MODEL`, `LLM_TIMEOUT_SECONDS` | `none` (shows nothing), `ollama` (built, Milestone 3.3: lead qualification suggestions) | Ollama on your own machine or server (free; for example `ollama pull llama3.2`) | Gemini, Anthropic, OpenAI (they would send lead details off the server) |
+| LLM | `LLM_PROVIDER` (`none`, `ollama`), `OLLAMA_URL`, `OLLAMA_MODEL`, `LLM_TIMEOUT_SECONDS` | `none` (shows nothing), `ollama` (built, Milestone 3.3: lead qualification suggestions; Milestone 5.2: the assistant, using Ollama tool calling) | Ollama on your own machine or server (free; for example `ollama pull llama3.2`) | Gemini, Anthropic, OpenAI (they would send lead details off the server) |
 | File storage | `STORAGE_PROVIDER` | built (4.4): `none`, `local`, `s3` | a local folder | AWS S3, Cloudflare R2 or any self-hosted S3-compatible server (same `s3` adapter) |
 | WhatsApp | `WHATSAPP_PROVIDER` (`none`, `cloud`), with `META_APP_SECRET`, `META_VERIFY_TOKEN`; number id and token per source, in the app | `none` (shows "not connected"), `cloud` (built, Milestone 3.1: receive messages, reply within 24 hours) | Cloud API with a free Meta app: receiving and service replies are free up to the monthly allowance; templates (starting a conversation) are paid and not built yet | A BSP |
 | Telephony | `TELEPHONY_PROVIDER` | planned (Phase 3) | `manual` call logging | Exotel, Twilio |
