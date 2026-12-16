@@ -64,9 +64,12 @@ const NOUNS: Record<string, string> = {
   tower: 'towers',
   towers: 'towers',
 };
+const NOUN = '(?:leads?|inquir(?:y|ies)|enquir(?:y|ies)|tasks?|projects?|units?|flats?|towers?)';
+// A word between the number and the thing counted ("new", "open", "available"). It may not itself be a
+// thing counted or a joining word, so "8 units and Tower B" is a claim about units, never "8 ... Tower".
+const WORD = `(?!(?:${NOUN}|and|or|with|in|of|from|to|for|at|across|per)\\b)[a-z-]+`;
 // "10 leads", "2 new leads", "3 open tasks", "5 available units": a number, up to two words, then the thing counted.
-const CLAIM =
-  /\b(\d[\d,]*)\s+(?:([a-z-]+)\s+)?(?:([a-z-]+)\s+)?(leads?|inquir(?:y|ies)|enquir(?:y|ies)|tasks?|projects?|units?|flats?|towers?)\b/gi;
+const CLAIM = new RegExp(`\\b(\\d[\\d,]*)\\s+(?:(${WORD})\\s+)?(?:(${WORD})\\s+)?(${NOUN})\\b`, 'gi');
 
 /**
  * Counts an answer claims ("2 new leads") that disagree with what the tools said. A claim is right when
