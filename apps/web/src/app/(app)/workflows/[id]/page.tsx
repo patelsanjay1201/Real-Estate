@@ -27,7 +27,7 @@ import {
 const ADDABLE: Step['type'][] = ['condition', 'delay', 'create_task', 'add_note', 'notify'];
 
 /** One step of a run in plain words. */
-function stepLine(s: RunStep, time: ReturnType<typeof useOrgTime>): string {
+function stepLine(s: RunStep, time: ReturnType<typeof useOrgTime>, waiting: boolean): string {
   const d = (s.detail ?? {}) as Record<string, unknown>;
   const label = STEP_LABEL[s.type] ?? s.type;
   if (s.status === 'FAILED') return `${label}: failed${s.attempts > 1 ? ` after ${s.attempts} tries` : ''} (${s.error ?? 'unknown error'})`;
@@ -37,7 +37,7 @@ function stepLine(s: RunStep, time: ReturnType<typeof useOrgTime>): string {
     case 'condition':
       return d.passed ? 'Checks passed' : `Checks not met, stopped${d.reason ? `. ${String(d.reason)}` : ''}`;
     case 'delay':
-      return `Waited until ${time.dateTime(String(d.until))}`;
+      return `${waiting ? 'Waiting' : 'Waited'} until ${time.dateTime(String(d.until))}`;
     case 'create_task':
       return `Created the task "${String(d.title)}" for ${String(d.assigneeName)}`;
     case 'add_note':
@@ -116,7 +116,7 @@ function Runs({ workflowId, reloadKey }: { workflowId: string; reloadKey: number
               <ol className="mt-1 list-decimal pl-6 text-xs text-slate-600">
                 {r.steps.map((s) => (
                   <li key={s.step} className={s.status === 'FAILED' ? 'text-red-700' : undefined}>
-                    {stepLine(s, time)}
+                    {stepLine(s, time, r.status === 'RUNNING' && s.step === r.steps.length && s.type === 'delay')}
                   </li>
                 ))}
               </ol>

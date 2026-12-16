@@ -191,13 +191,13 @@ describe('Workflow builder and engine', () => {
     expect(run.steps[0].detail).toMatchObject({ passed: true });
     const [task] = await tasksOf(lead);
     expect(task).toMatchObject({ type: 'CALL', priority: 'HIGH', origin: 'SYSTEM', assigneeId: exec.membershipId, status: 'OPEN' });
-    expect(task.title).toMatch(/^Call Lead \d+ from WEBSITE$/);
+    expect(task.title).toMatch(/^Call Lead \d+ from Website$/);
     expect(task.dueAt.getTime()).toBe(clock + 30 * MIN);
     const activities = await ownerTx(t, (tx) =>
       tx.leadActivity.findMany({ where: { leadId: lead, type: 'WORKFLOW' }, orderBy: { createdAt: 'asc' } }),
     );
     expect(activities.map((a) => a.body)).toEqual([
-      expect.stringMatching(/^Created the task "Call Lead \d+ from WEBSITE" for exec$/),
+      expect.stringMatching(/^Created the task "Call Lead \d+ from Website" for exec$/),
       expect.stringMatching(/^Welcome flow started by Website leads for Lead \d+$/),
     ]);
     expect(activities.every((a) => a.origin === 'SYSTEM' && a.actorId === null)).toBe(true);

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@reos/db';
 import { Mailer, type OutboundEmail } from '../../infrastructure/mail/mailer';
 import { PrismaService, type Tx } from '../../infrastructure/prisma/prisma.service';
+import { SOURCE_LABELS } from '../assistant/labels';
 import { AuditService } from '../audit/audit.service';
 import { refreshNextFollowUp } from '../tasks/follow-ups';
 import { evaluate, fill, type Definition, type Facts, type Recipient, type Step } from './definition';
@@ -390,7 +391,7 @@ export class WorkflowEngine {
       project: lead.project?.name ?? 'no project',
       stage: lead.stage.name,
       owner: lead.owner?.user.fullName ?? 'nobody',
-      source: lead.source,
+      source: SOURCE_LABELS[lead.source] ?? lead.source,
       workflow: workflowName,
     };
   }
