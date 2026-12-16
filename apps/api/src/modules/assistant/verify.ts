@@ -39,3 +39,52 @@ export function unverifiedNumbers(answer: string, sources: string[]): string[] {
   for (const n of numbersIn(answer)) if (!known.has(n) && !out.includes(n)) out.push(n);
   return out;
 }
+
+export interface StatedCount {
+  noun: string;
+  n: number;
+  label?: string;
+}
+
+const NOUNS: Record<string, string> = {
+  lead: 'leads',
+  leads: 'leads',
+  inquiry: 'leads',
+  inquiries: 'leads',
+  enquiry: 'leads',
+  enquiries: 'leads',
+  task: 'tasks',
+  tasks: 'tasks',
+  project: 'projects',
+  projects: 'projects',
+  unit: 'units',
+  units: 'units',
+  flat: 'units',
+  flats: 'units',
+};
+// "10 leads", "2 new leads", "3 open tasks", "5 available units": a number, up to two words, then the thing counted.
+const CLAIM =
+  /\b(\d[\d,]*)\s+(?:([a-z-]+)\s+)?(?:([a-z-]+)\s+)?(leads?|inquir(?:y|ies)|enquir(?:y|ies)|tasks?|projects?|units?|flats?)\b/gi;
+
+/**
+ * Counts an answer claims ("2 new leads") that disagree with what the tools said. A claim is right when
+ * it equals the total the tools gave for that kind of thing, or a count whose label (a source, stage or
+ * status) appears in the same sentence. Kinds of things the tools gave no counts for are left to the
+ * general number check. Returns the claims as written, for example "2 new leads".
+ */
+export function wrongCounts(answer: string, counts: StatedCount[]): string[] {
+  const out: string[] = [];
+  const sentences = answer.split(/(?<=[.!?\n])\s+/);
+  for (const sentence of sentences) {
+    const lower = sentence.toLowerCase();
+    for (const m of sentence.matchAll(CLAIM)) {
+      const noun = NOUNS[m[4].toLowerCase()];
+      const n = Number(m[1].replace(/,/g, ''));
+      const known = counts.filter((c) => c.noun === noun);
+      if (!known.length) continue;
+      const ok = known.some((c) => c.n === n && (!c.label || lower.includes(c.label.toLowerCase())));
+      if (!ok && !out.includes(m[0])) out.push(m[0]);
+    }
+  }
+  return out;
+}

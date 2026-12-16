@@ -12,6 +12,19 @@ import { LeadQuery } from '../leads/leads.dto';
 import { LeadsService, type LeadRow } from '../leads/leads.service';
 import { TaskQuery } from '../tasks/tasks.dto';
 import { TasksService } from '../tasks/tasks.service';
+import {
+  count,
+  day,
+  labelOf,
+  num,
+  PRIORITY_LABELS,
+  PROJECT_STATUS_LABELS,
+  QUALIFICATION_LABELS,
+  SOURCE_LABELS,
+  TASK_TYPE_LABELS,
+  UNIT_STATUS_LABELS,
+  ACTIVITY_LABELS,
+} from './labels';
 import { money, present, when } from './present';
 
 /** At most this many rows from a list tool, so answers stay short and the model's context small. */
@@ -34,9 +47,31 @@ export interface ToolOutcome {
   ok: boolean;
   /** Arguments left out before the call: unknown names, and blanks such as "null" that small models send. */
   ignored?: string[];
+  /** The counts this result states, for checking the numbers an answer claims (see verify.ts). */
+  counts?: Count[];
   /** What the model was given: the result, or an error it can explain. */
   result: unknown;
 }
+
+/**
+ * A count a tool result states: "10 leads" (no label: the total) or "3 leads" labelled "Website".
+ * An answer's "N leads" must match a total, or a labelled count whose label is in the same sentence.
+ */
+export interface Count {
+  noun: 'leads' | 'tasks' | 'projects' | 'units';
+  n: number;
+  label?: string;
+}
+
+/** What a tool returns: the data, a one-line summary in plain words, and the counts it states. */
+interface Result {
+  summary: string;
+  counts?: Count[];
+  [key: string]: unknown;
+}
+
+const list = (items: string[], max = 10) =>
+  items.length <= max ? items.join(', ') : `${items.slice(0, max).join(', ')} and ${items.length - max} more`;
 
 /** The organization's timezone and currency, read once per question. */
 export interface OrgSettings {
@@ -59,9 +94,9 @@ export class AssistantTools {
       status: l.stage.category.toLowerCase(),
       owner: l.owner?.user.fullName ?? 'Unassigned',
       project: l.project?.name ?? null,
-      source: l.source,
+      source: labelOf(SOURCE_LABELS, l.source),
       campaign: l.campaign,
-      qualification: l.qualification,
+      qualification: labelOf(QUALIFICATION_LABELS, l.qualification),
       score: l.score,
       budgetFrom: l.budgetMinMinor !== null ? money(currency, l.budgetMinMinor) : null,
       budgetUpTo: l.budgetMaxMinor !== null ? money(currency, l.budgetMaxMinor) : null,
@@ -95,7 +130,19 @@ export class AssistantTools {
         },
         run: async (ctx, args, org) => {
           const r = await leads.list(ctx, args as unknown as LeadQuery);
-          return { count: r.data.length, more: r.page.hasMore, leads: r.data.map((l) => lead(l, org)) };
+          const rows = r.data.map((l) => lead(l, org));
+          const head = r.page.hasMore
+            ? `More than ${count(rows.length, 'lead')} match (showing the first ${rows.length})`
+            : count(rows.length, 'lead');
+          return {
+            summary: rows.length
+              ? `${head}: ${list(rows.map((l) => `${l.name} (${l.stage}, ${l.source}, owner ${l.owner})`))}.`
+              : 'No leads match.',
+            counts: r.page.hasMore ? [] : [{ noun: 'leads', n: rows.length }],
+            count: rows.length,
+            more: r.page.hasMore,
+            leads: rows,
+          } satisfies Result;
         },
       },
       {
@@ -108,13 +155,18 @@ export class AssistantTools {
           const id = args.leadId;
           if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return ARG_ERROR('leadId must be an id from find_leads');
           const [detail, acts] = await Promise.all([leads.get(ctx, id), leads.activities(ctx, id, undefined, 8, 'conversation')]);
+          const l = lead(detail.lead, org);
           return {
-            lead: { ...lead(detail.lead, org), requirements: detail.lead.requirements, city: detail.lead.contact.city },
+            summary:
+              `${l.name}: ${l.stage}, from ${l.source}, owner ${l.owner}` +
+              `${l.project ? `, interested in ${l.project}` : ''}${l.nextFollowUp ? `, next follow-up ${l.nextFollowUp}` : ''}.` +
+              (detail.others.length ? ` ${count(detail.others.length, 'other inquiry', 'other inquiries')} from the same person.` : ''),
+            lead: { ...l, requirements: detail.lead.requirements, city: detail.lead.contact.city },
             otherInquiries: detail.others.map((o) => lead(o, org)),
             otherInquiryCount: detail.others.length,
             recentConversation: acts.data.map((a) => ({
               at: when(tz, a.createdAt),
-              type: a.type,
+              type: labelOf(ACTIVITY_LABELS, a.type),
               by: a.actorName,
               text: a.body ? a.body.replace(/\s+/g, ' ').slice(0, 400) : null,
             })),
@@ -136,12 +188,17 @@ export class AssistantTools {
         },
         run: async (ctx, args, { timeZone: tz }) => {
           const r = await tasks.list(ctx, { ...(args as unknown as TaskQuery), status: 'open' });
+          const head = r.page.hasMore ? `More than ${count(r.data.length, 'open task')}` : count(r.data.length, 'open task');
           return {
+            summary: r.data.length
+              ? `${head}: ${list(r.data.map((t) => `${t.title} (due ${when(tz, t.dueAt)}, ${t.assignee.user.fullName})`))}.`
+              : 'No open tasks match.',
+            counts: r.page.hasMore ? [] : [{ noun: 'tasks', n: r.data.length }],
             count: r.data.length,
             tasks: r.data.map((t) => ({
               title: t.title,
-              type: t.type,
-              priority: t.priority,
+              type: labelOf(TASK_TYPE_LABELS, t.type),
+              priority: labelOf(PRIORITY_LABELS, t.priority),
               due: when(tz, t.dueAt),
               assignee: t.assignee.user.fullName,
               lead: t.lead ? { id: t.lead.id, name: t.lead.contact.fullName, stage: t.lead.stage.name } : null,
@@ -164,23 +221,45 @@ export class AssistantTools {
         },
         run: async (ctx, args) => {
           const r = await projects.list(ctx, { ...(args as unknown as ProjectQuery), limit: TOOL_ROWS });
+          const rows = r.data.map((p) => ({ id: p.id, name: p.name, status: labelOf(PROJECT_STATUS_LABELS, p.status), city: p.city }));
+          const head = r.page.hasMore ? `More than ${count(rows.length, 'project')}` : count(rows.length, 'project');
           return {
-            count: r.data.length,
-            projects: r.data.map((p) => ({ id: p.id, name: p.name, status: p.status, city: p.city })),
+            summary: rows.length
+              ? `${head}: ${list(rows.map((p) => `${p.name} (${[p.city, p.status].filter(Boolean).join(', ')})`))}.`
+              : 'No projects match.',
+            counts: r.page.hasMore ? [] : [{ noun: 'projects', n: rows.length }],
+            count: rows.length,
+            projects: rows,
             more: r.page.hasMore,
-          };
+          } satisfies Result;
         },
       },
       {
         name: 'project_inventory',
         description:
-          "A project's units counted by status (AVAILABLE, HELD, BLOCKED, BOOKED and so on), overall and by unit type, and how many have no list price.",
+          "A project's units counted by status (available, held, blocked, booked and so on), overall and by unit type, and how many have no list price.",
         permissions: ['project:read', 'unit:read'],
         parameters: { type: 'object', required: ['projectId'], properties: { projectId: UUID } },
         run: async (ctx, args) => {
           const id = args.projectId;
           if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return ARG_ERROR('projectId must be an id from list_projects');
-          return projects.summary(ctx, id);
+          const [project, units] = await Promise.all([projects.get(ctx, id), projects.summary(ctx, id)]);
+          const byStatus = Object.entries(units.byStatus).map(([code, n]) => ({ status: labelOf(UNIT_STATUS_LABELS, code)!, units: n }));
+          return {
+            summary:
+              `${project.name} has ${count(units.total, 'unit')}` +
+              (byStatus.length ? `: ${byStatus.map((b) => `${b.status} ${num(b.units)}`).join(', ')}` : '') +
+              `.${units.unpriced ? ` ${count(units.unpriced, 'unit')} ${units.unpriced === 1 ? 'has' : 'have'} no list price yet.` : ''}`,
+            counts: [{ noun: 'units', n: units.total }, ...byStatus.map((b) => ({ noun: 'units' as const, n: b.units, label: b.status }))],
+            project: project.name,
+            total: units.total,
+            unpriced: units.unpriced,
+            byStatus,
+            byUnitType: units.byUnitType.map((t) => ({
+              name: t.name,
+              byStatus: Object.entries(t.byStatus).map(([code, n]) => ({ status: labelOf(UNIT_STATUS_LABELS, code), units: n })),
+            })),
+          } satisfies Result;
         },
       },
       {
@@ -201,7 +280,31 @@ export class AssistantTools {
             projectId: UUID,
           },
         },
-        run: (ctx, args) => analytics.overview(ctx, args as unknown as AnalyticsQuery),
+        run: async (ctx, args) => {
+          const q = args as unknown as AnalyticsQuery;
+          const r = await analytics.overview(ctx, q);
+          const sources = r.sources.map((x) => ({ ...x, source: labelOf(SOURCE_LABELS, x.source)! }));
+          const f = r.funnel;
+          const open = r.pipeline.filter((p) => p.leads > 0);
+          return {
+            summary:
+              `${count(f.created, 'lead')} came in from ${day(q.from)} to ${day(q.to)}.` +
+              (sources.length ? ` By source: ${sources.map((x) => `${x.source} ${num(x.leads)}`).join(', ')}.` : '') +
+              ` Of these, ${num(f.contacted)} were contacted, ${num(f.qualified)} qualified, ${num(f.visitCompleted)} visited a site and ${num(f.booked)} booked.` +
+              (open.length ? ` Open leads now, by stage: ${open.map((p) => `${p.name} ${num(p.leads)}`).join(', ')}.` : ''),
+            counts: [
+              { noun: 'leads', n: f.created },
+              ...sources.map((x) => ({ noun: 'leads' as const, n: x.leads, label: x.source })),
+              { noun: 'leads', n: f.contacted, label: 'contacted' },
+              { noun: 'leads', n: f.qualified, label: 'qualified' },
+              { noun: 'leads', n: f.visitCompleted, label: 'visit' },
+              { noun: 'leads', n: f.booked, label: 'booked' },
+              ...r.pipeline.map((p) => ({ noun: 'leads' as const, n: p.leads, label: p.name })),
+            ],
+            ...r,
+            sources,
+          } satisfies Result;
+        },
       },
     ];
   }
@@ -246,7 +349,11 @@ export class AssistantTools {
       if (typeof input.limit === 'number') input.limit = Math.min(input.limit, TOOL_ROWS);
     }
     try {
-      return finish(true, present(await tool.run(ctx, input, org), org.timeZone));
+      const raw = (await tool.run(ctx, input, org)) as Partial<Result> | null;
+      const counts = raw && typeof raw === 'object' && Array.isArray(raw.counts) ? raw.counts : undefined;
+      if (counts) delete raw!.counts;
+      const out = finish(true, present(raw, org.timeZone));
+      return counts ? { ...out, counts } : out;
     } catch (e) {
       if (e instanceof HttpException) {
         const body = e.getResponse() as { code?: string; message?: unknown };

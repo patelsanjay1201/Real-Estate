@@ -189,7 +189,8 @@ describe('AI business assistant', () => {
         { content: 'You have 7 leads worth ₹3.2 crore, and 1 is from 99acres.' },
       );
       const a = answerOf(await ask(exec.token, 'How is my pipeline?').expect(201));
-      expect(a.unverified).toEqual(['7', '3.2']);
+      // The tool found 2 leads; "7 leads" disagrees with it, and 3.2 is in no result.
+      expect(a.unverified).toEqual(['7 leads', '3.2']);
     });
 
     it('flags every number in an answer given without any tool', async () => {
@@ -307,6 +308,53 @@ describe('AI business assistant', () => {
       expect(sent[0].content).toContain('"sources"');
     });
 
+    it('answers in plain words: labels, Indian dates, summaries with totals, no codes or ids', async () => {
+      // llama3.2 gave a lead count that was not the number that came in, and used codes.
+      ollama.replies.push(
+        { toolCalls: [{ name: 'analytics_overview', arguments: { from: '2026-01-01', to: '2026-12-31' } }] },
+        {
+          content: 'There are 97 new leads from PORTAL_99ACRES and WEBSITE (id: 01a26902-8bcb-7751-8574-8b6d840403a6), now in new_inquiry.',
+        },
+      );
+      const a = answerOf(await ask(org.token, 'How many leads came in this year, and from which sources?').expect(201));
+      const result = a.toolCalls[0].result as {
+        summary: string;
+        sources: { source: string; leads: number }[];
+        funnel: { created: number };
+      };
+      expect(result.summary).toMatch(new RegExp(`^${result.funnel.created} leads came in from 1 Jan 2026 to 31 Dec 2026\\. By source: `));
+      expect(result.sources.map((x) => x.source)).toEqual(expect.arrayContaining(['99acres']));
+      expect(JSON.stringify(result.sources)).not.toMatch(/PORTAL_|"WEBSITE"/);
+      expect(a.content).toBe('There are 97 new leads from 99acres and Website, now in New inquiry.');
+      expect(a.unverified).toEqual(['97 new leads']);
+      // The counts used for the check are not sent to the model or shown as data.
+      expect(result).not.toHaveProperty('counts');
+      expect(ollama.toolResults()[0].content).toContain('"summary":"');
+    });
+
+    it('describes projects, tasks and leads in plain words', async () => {
+      ollama.replies.push(
+        {
+          toolCalls: [
+            { name: 'list_projects', arguments: {} },
+            { name: 'find_leads', arguments: {} },
+            { name: 'list_tasks', arguments: { assignee: 'all' } },
+          ],
+        },
+        { content: 'Done.' },
+      );
+      const a = answerOf(await ask(org.token, 'Overview please').expect(201));
+      const [projects, leads, tasks] = a.toolCalls.map((c) => c.result as { summary: string } & Record<string, unknown>);
+      expect(projects.summary).toMatch(/^(\d+ projects?: |No projects match\.)/);
+      expect(JSON.stringify(projects)).not.toMatch(/"(LAUNCHED|PRE_LAUNCH|PLANNED)"/);
+      expect(leads.summary).toMatch(/^(\d+ leads?|More than \d+ leads match \(showing the first \d+\)): /);
+      expect(JSON.stringify(leads)).not.toMatch(/"source":"[A-Z_]+"/);
+      expect(tasks.summary).toMatch(/open tasks?|No open tasks match/);
+      // Dates read like 16 Dec 2026, 4:30 pm, never 2026-12-16 16:30.
+      expect(JSON.stringify(leads)).toMatch(/"cameIn":"\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} [ap]m"/);
+      expect(JSON.stringify(leads)).not.toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    });
+
     it('still refuses a required argument sent as "null"', async () => {
       ollama.replies.push(
         { toolCalls: [{ name: 'analytics_overview', arguments: { from: 'null', to: '2026-12-16' } }] },
@@ -351,7 +399,12 @@ describe('AI business assistant', () => {
       const r = await ask(org.token, 'Anything?').expect(201);
       const a = answerOf(r);
       expect(a.status).toBe('FAILED');
-      expect(a.content).toMatch(/^The assistant could not answer: The model refused/);
+      // People see a plain message; the technical reason goes to the audit record.
+      expect(a.content).toBe('The assistant could not answer just now. Please try again in a minute.');
+      const audit = await ownerTx(t, (tx) =>
+        tx.auditLog.findFirst({ where: { action: 'assistant.asked', entityId: r.body.data.id }, orderBy: { id: 'desc' } }),
+      );
+      expect((audit!.after as { failure: string }).failure).toMatch(/^The model refused/);
       ollama.replies.push({ content: '   ' });
       expect(answerOf(await ask(org.token, 'Anything else?').expect(201))).toMatchObject({ status: 'FAILED' });
     });
