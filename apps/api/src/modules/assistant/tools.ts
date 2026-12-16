@@ -1,4 +1,4 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { LeadSource, ProjectStatus, Qualification, type PermissionKey } from '@reos/db';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -32,6 +32,8 @@ export interface ToolOutcome {
   name: string;
   arguments: unknown;
   ok: boolean;
+  /** Arguments left out before the call: unknown names, and blanks such as "null" that small models send. */
+  ignored?: string[];
   /** What the model was given: the result, or an error it can explain. */
   result: unknown;
 }
@@ -46,6 +48,7 @@ const ARG_ERROR = (message: string) => ({ error: 'INVALID_ARGUMENTS', message })
 
 @Injectable()
 export class AssistantTools {
+  private readonly logger = new Logger('AssistantTools');
   private readonly tools: Tool[];
 
   constructor(leads: LeadsService, tasks: TasksService, projects: ProjectsService, analytics: AnalyticsService) {
@@ -183,9 +186,10 @@ export class AssistantTools {
       {
         name: 'analytics_overview',
         description:
-          'Sales and marketing report for a period: lead funnel (contacted, qualified, visited, booked) for leads that came in, ' +
-          'leads by source and campaign, first response times, open pipeline by stage, bookings and their value, site visits, ' +
-          "collections (when the user can see payments) and each owner's numbers.",
+          'Sales and marketing report for a period. Use it for questions like "how many leads came in this month and from which sources". ' +
+          'It returns: the lead funnel (how many leads came in, contacted, qualified, visited, booked), leads by source and by campaign, ' +
+          "first response times, open pipeline by stage, bookings and their value, site visits, collections (when the user can see payments) and each owner's numbers. " +
+          'Give only from and to (and projectId to limit it to one project).',
         permissions: ['analytics:read'],
         dto: AnalyticsQuery,
         parameters: {
@@ -217,27 +221,38 @@ export class AssistantTools {
     if (!tool || !tool.permissions.every((p) => ctx.permissions.has(p)))
       return done(false, { error: 'UNKNOWN_TOOL', message: `There is no tool called ${name || '(blank)'}` });
     if (!rawArgs || typeof rawArgs !== 'object' || Array.isArray(rawArgs)) return done(false, ARG_ERROR('Arguments must be an object'));
-    const args = { ...(rawArgs as Record<string, unknown>) };
     const allowed = Object.keys((tool.parameters.properties as Record<string, unknown> | undefined) ?? {});
-    const unknown = Object.keys(args).filter((k) => !allowed.includes(k));
-    if (unknown.length) return done(false, ARG_ERROR(`Unknown arguments: ${unknown.join(', ')}`));
+    // Small local models add arguments that do not exist and send "null" or "" for ones they mean to
+    // leave out. Those are dropped (and the model is told), rather than failing the whole call; what
+    // is left is checked as strictly as the REST API.
+    const args: Record<string, unknown> = {};
+    const ignored: string[] = [];
+    for (const [k, v] of Object.entries(rawArgs as Record<string, unknown>)) {
+      if (!allowed.includes(k) || isBlank(v)) ignored.push(k);
+      else args[k] = v;
+    }
+    if (ignored.length) this.logger.log(`Tool ${name}: ignored arguments ${ignored.join(', ')}`);
+    const finish = (ok: boolean, result: unknown): ToolOutcome => {
+      const out = done(ok, ignored.length && result && typeof result === 'object' ? { ...result, ignoredArguments: ignored } : result);
+      return ignored.length ? { ...out, ignored } : out;
+    };
     let input: Record<string, unknown> = args;
     if (tool.dto) {
       const dto = plainToInstance(tool.dto, allowed.includes('limit') ? { limit: TOOL_ROWS, ...args } : args);
       const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
       if (errors.length)
-        return done(false, ARG_ERROR(errors.flatMap((e) => Object.values(e.constraints ?? {})).join('; ') || 'Invalid arguments'));
+        return finish(false, ARG_ERROR(errors.flatMap((e) => Object.values(e.constraints ?? {})).join('; ') || 'Invalid arguments'));
       input = dto as Record<string, unknown>;
       if (typeof input.limit === 'number') input.limit = Math.min(input.limit, TOOL_ROWS);
     }
     try {
-      return done(true, present(await tool.run(ctx, input, org), org.timeZone));
+      return finish(true, present(await tool.run(ctx, input, org), org.timeZone));
     } catch (e) {
       if (e instanceof HttpException) {
         const body = e.getResponse() as { code?: string; message?: unknown };
         const status = e.getStatus();
         // Another organization's or an out-of-scope record looks the same as a missing one.
-        return done(false, {
+        return finish(false, {
           error: status === 404 ? 'NOT_FOUND' : (body.code ?? `HTTP_${status}`),
           message: typeof body.message === 'string' ? body.message : 'The request was refused',
         });
@@ -245,6 +260,12 @@ export class AssistantTools {
       throw e;
     }
   }
+}
+
+/** null, "", "null", "none" and "undefined" (any case): what small models send for "not given". */
+function isBlank(v: unknown): boolean {
+  if (v === null || v === undefined) return true;
+  return typeof v === 'string' && ['', 'null', 'none', 'undefined', 'nil'].includes(v.trim().toLowerCase());
 }
 
 /** The result as the model sees it: JSON, cut short when very long. */

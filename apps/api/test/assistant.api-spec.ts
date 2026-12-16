@@ -102,7 +102,7 @@ describe('AI business assistant', () => {
       origin: string;
       unverified: string[];
       model: string;
-      toolCalls: { name: string; arguments: unknown; ok: boolean; result: Record<string, unknown> }[];
+      toolCalls: { name: string; arguments: unknown; ok: boolean; ignored?: string[]; result: Record<string, unknown> }[];
     };
 
   beforeAll(async () => {
@@ -272,15 +272,48 @@ describe('AI business assistant', () => {
         { content: 'Done.' },
       );
       const a = answerOf(await ask(org.token, 'Check arguments').expect(201));
-      expect(a.toolCalls.map((c) => c.ok)).toEqual([false, false, false, false, true]);
-      expect(a.toolCalls.slice(0, 4).map((c) => (c.result as { error: string }).error)).toEqual([
-        'INVALID_ARGUMENTS',
+      expect(a.toolCalls.map((c) => c.ok)).toEqual([false, true, false, false, true]);
+      expect([0, 2, 3].map((i) => (a.toolCalls[i].result as { error: string }).error)).toEqual([
         'INVALID_ARGUMENTS',
         'INVALID_ARGUMENTS',
         'INVALID_ARGUMENTS',
       ]);
-      expect((a.toolCalls[1].result as { message: string }).message).toContain('drop');
+      // An argument that does not exist is left out, and the model is told; the rest still runs.
+      expect(a.toolCalls[1].ignored).toEqual(['drop']);
+      expect(a.toolCalls[1].result.ignoredArguments).toEqual(['drop']);
       expect((a.toolCalls[4].result as { leads: unknown[] }).leads).toHaveLength(2);
+    });
+
+    it('copes with what llama3.2 sends: made-up arguments and "null" for ones it leaves out', async () => {
+      // The exact call llama3.2 made for "How many leads came in this month, and from which sources?".
+      ollama.replies.push(
+        {
+          toolCalls: [
+            { name: 'analytics_overview', arguments: { q: 'null', to: '2026-12-16', from: '2026-12-01', projectId: 'null' } },
+            { name: 'find_leads', arguments: { q: '', source: 'None', owner: null, limit: 5 } },
+          ],
+        },
+        { content: 'Here are the sources.' },
+      );
+      const a = answerOf(await ask(org.token, 'How many leads came in this month, and from which sources?').expect(201));
+      expect(a.toolCalls.map((c) => c.ok)).toEqual([true, true]);
+      expect(a.toolCalls[0].ignored).toEqual(['q', 'projectId']);
+      expect(a.toolCalls[0].result).toHaveProperty('sources');
+      expect(a.toolCalls[0].result).toHaveProperty('funnel');
+      expect(a.toolCalls[1].ignored).toEqual(['q', 'source', 'owner']);
+      // The model is told which arguments were left out, with the report itself.
+      const sent = ollama.requests.at(-1)!.messages.filter((m) => m.role === 'tool');
+      expect(sent[0].content).toContain('"ignoredArguments":["q","projectId"]');
+      expect(sent[0].content).toContain('"sources"');
+    });
+
+    it('still refuses a required argument sent as "null"', async () => {
+      ollama.replies.push(
+        { toolCalls: [{ name: 'analytics_overview', arguments: { from: 'null', to: '2026-12-16' } }] },
+        { content: 'I could not find that.' },
+      );
+      const a = answerOf(await ask(org.token, 'Leads this month?').expect(201));
+      expect(a.toolCalls[0]).toMatchObject({ ok: false, ignored: ['from'], result: { error: 'INVALID_ARGUMENTS' } });
     });
 
     it('answers with analytics, money as people read it', async () => {
