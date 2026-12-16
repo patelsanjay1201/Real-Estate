@@ -6,6 +6,7 @@ import { Duplicates } from '@/components/leads/duplicates';
 import { WhatsAppConversation } from '@/components/messages/conversation';
 import { AgentCalls } from '@/components/calls/agent-calls';
 import { AiQualification } from '@/components/ai/qualification-card';
+import { BookingLikelihood } from '@/components/scoring/booking-likelihood';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { LeadVisits } from '@/components/visits/lead-visits';
@@ -169,6 +170,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
         </div>
         <div className="space-y-6">
           {can('lead:merge') && open && !lead.mergedIntoId && <Duplicates lead={lead} onMerged={reload} />}
+          <BookingLikelihood leadId={lead.id} />
           <AiQualification leadId={lead.id} open={open && !lead.mergedIntoId} onChanged={reload} />
           {can('task:read') && <LeadTasks lead={lead} open={open} onChanged={reload} />}
           <Details lead={lead} editable={canUpdate && open} onDone={reload} />

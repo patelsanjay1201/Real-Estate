@@ -191,24 +191,25 @@ model Membership {
   invitations     Invitation[]
   assignmentPools AssignmentRuleMember[]
 
-  messagesSent           Message[]        @relation("MessageSender")
-  aiSuggestionsRequested AiSuggestion[]   @relation("AiSuggestionRequester")
-  aiSuggestionsDecided   AiSuggestion[]   @relation("AiSuggestionDecider")
-  siteVisitsHosted       SiteVisit[]      @relation("SiteVisitHost")
-  bookingsRequested      Booking[]        @relation("BookingRequester")
-  bookingsDecided        Booking[]        @relation("BookingDecider")
+  messagesSent           Message[]               @relation("MessageSender")
+  aiSuggestionsRequested AiSuggestion[]          @relation("AiSuggestionRequester")
+  aiSuggestionsDecided   AiSuggestion[]          @relation("AiSuggestionDecider")
+  siteVisitsHosted       SiteVisit[]             @relation("SiteVisitHost")
+  bookingsRequested      Booking[]               @relation("BookingRequester")
+  bookingsDecided        Booking[]               @relation("BookingDecider")
   onboardingStepsDone    OnboardingStep[]
-  documentsUploaded      Document[]       @relation("DocumentUploader")
-  documentsReviewed      Document[]       @relation("DocumentReviewer")
-  plansSubmitted         PaymentPlan[]    @relation("PlanSubmitter")
-  plansDecided           PaymentPlan[]    @relation("PlanDecider")
-  paymentsRecorded       Payment[]        @relation("PaymentRecorder")
-  paymentsDecided        Payment[]        @relation("PaymentDecider")
-  refundsRequested       Refund[]         @relation("RefundRequester")
-  refundsDecided         Refund[]         @relation("RefundDecider")
-  portalInvites          PortalAccount[]  @relation("PortalInviter")
-  portalRevokes          PortalAccount[]  @relation("PortalRevoker")
+  documentsUploaded      Document[]              @relation("DocumentUploader")
+  documentsReviewed      Document[]              @relation("DocumentReviewer")
+  plansSubmitted         PaymentPlan[]           @relation("PlanSubmitter")
+  plansDecided           PaymentPlan[]           @relation("PlanDecider")
+  paymentsRecorded       Payment[]               @relation("PaymentRecorder")
+  paymentsDecided        Payment[]               @relation("PaymentDecider")
+  refundsRequested       Refund[]                @relation("RefundRequester")
+  refundsDecided         Refund[]                @relation("RefundDecider")
+  portalInvites          PortalAccount[]         @relation("PortalInviter")
+  portalRevokes          PortalAccount[]         @relation("PortalRevoker")
   assistantConversations AssistantConversation[]
+  scoreModelsTrained     LeadScoreModel[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -774,6 +775,7 @@ model Lead {
   messages      Message[]
   calls         Call[]
   aiSuggestions AiSuggestion[]
+  predictions   LeadPrediction[]
   siteVisits    SiteVisit[]
   bookings      Booking[]
   onboardings   OnboardingChecklist[]
@@ -1789,4 +1791,57 @@ model AssistantMessage {
 
   @@index([organizationId, conversationId, createdAt])
   @@map("assistant_messages")
+}
+
+// ─── Milestone 5.3: predictive lead scoring ──────────────────────────────────
+
+enum ScoreModelStatus {
+  ACTIVE
+  RETIRED
+}
+
+/// A booking-likelihood model trained on the organization's own past leads (ADR 0026). One is ACTIVE.
+model LeadScoreModel {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  version        Int
+  status         ScoreModelStatus
+  /// Feature names, coefficients and intercept: everything needed to score a lead and explain it.
+  weights        Json
+  /// Training size, bookings, base rate and holdout AUC.
+  metrics        Json
+  horizonDays    Int              @map("horizon_days")
+  windowDays     Int              @map("window_days")
+  trainedById    String           @map("trained_by_id") @db.Uuid
+  trainedAt      DateTime         @default(now()) @map("trained_at") @db.Timestamptz(3)
+  retiredAt      DateTime?        @map("retired_at") @db.Timestamptz(3)
+
+  trainedBy   Membership       @relation(fields: [organizationId, trainedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  predictions LeadPrediction[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, version])
+  @@map("lead_score_models")
+}
+
+/// The latest booking-likelihood score of a lead under a model. AI-suggested; never changes the lead.
+model LeadPrediction {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  leadId         String   @map("lead_id") @db.Uuid
+  modelId        String   @map("model_id") @db.Uuid
+  /// Likelihood of a booking within the model's horizon, in basis points (0 to 10000).
+  probabilityBp  Int      @map("probability_bp")
+  /// The features that raised or lowered the score most.
+  factors        Json
+  /// The lead is younger than the model's window, so its first days are not over yet.
+  early          Boolean
+  scoredAt       DateTime @map("scored_at") @db.Timestamptz(3)
+
+  lead  Lead           @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  model LeadScoreModel @relation(fields: [organizationId, modelId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, leadId, modelId])
+  @@index([organizationId, modelId, probabilityBp])
+  @@map("lead_predictions")
 }
