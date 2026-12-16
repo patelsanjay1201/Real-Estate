@@ -149,6 +149,17 @@ export class ProjectsService {
         select: { id: true, name: true },
       });
       const unpriced = await tx.unit.count({ where: { organizationId: ctx.organizationId, projectId, listPriceMinor: null } });
+      const towers = await tx.tower.findMany({
+        where: { organizationId: ctx.organizationId, projectId },
+        select: { id: true, name: true, floors: true },
+        orderBy: { name: 'asc' },
+      });
+      const byTower = await tx.unit.groupBy({
+        by: ['towerId'],
+        where: { organizationId: ctx.organizationId, projectId },
+        _count: { _all: true },
+      });
+      const unitsIn = (towerId: string | null) => byTower.find((b) => b.towerId === towerId)?._count._all ?? 0;
       return {
         total: byStatus.reduce((n, s) => n + s._count._all, 0),
         unpriced,
@@ -158,6 +169,10 @@ export class ProjectsService {
           name: t.name,
           byStatus: Object.fromEntries(byType.filter((b) => b.unitTypeId === t.id).map((b) => [b.status, b._count._all])),
         })),
+        /** Every tower, including ones with no units yet, and how many units each has. */
+        towers: towers.map((t) => ({ towerId: t.id, name: t.name, floors: t.floors, units: unitsIn(t.id) })),
+        /** Units not placed in any tower (villas, plots). */
+        unitsWithoutTower: unitsIn(null),
       };
     });
   }
