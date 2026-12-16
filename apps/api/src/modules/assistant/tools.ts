@@ -31,7 +31,15 @@ import { money, present, when } from './present';
 export const TOOL_ROWS = 20;
 /** A tool result sent to the model is cut at this many characters. */
 export const MAX_RESULT = 12_000;
-const UUID = { type: 'string', description: 'An id returned by another tool' };
+const PROJECT = { type: 'string', description: "The project's id from list_projects, or its name" };
+const LEAD = { type: 'string', description: "The lead's id from find_leads, or the person's name" };
+const IS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Names compared the way people type them: case, extra spaces and punctuation ignored. */
+const norm = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 
 /** What the model may call. Each runs the same service, permission check and data scope as the REST API. */
 interface Tool extends ToolSpec {
@@ -58,7 +66,7 @@ export interface ToolOutcome {
  * An answer's "N leads" must match a total, or a labelled count whose label is in the same sentence.
  */
 export interface Count {
-  noun: 'leads' | 'tasks' | 'projects' | 'units';
+  noun: 'leads' | 'tasks' | 'projects' | 'units' | 'towers';
   n: number;
   label?: string;
 }
@@ -86,7 +94,12 @@ export class AssistantTools {
   private readonly logger = new Logger('AssistantTools');
   private readonly tools: Tool[];
 
-  constructor(leads: LeadsService, tasks: TasksService, projects: ProjectsService, analytics: AnalyticsService) {
+  constructor(
+    private readonly leads: LeadsService,
+    tasks: TasksService,
+    private readonly projects: ProjectsService,
+    analytics: AnalyticsService,
+  ) {
     const lead = (l: LeadRow, { timeZone: tz, currency }: OrgSettings) => ({
       id: l.id,
       name: l.contact.fullName,
@@ -122,7 +135,7 @@ export class AssistantTools {
             source: { type: 'string', enum: Object.values(LeadSource) },
             qualification: { type: 'string', enum: Object.values(Qualification) },
             owner: { type: 'string', description: '"me" for the user\'s own leads, "none" for unassigned' },
-            projectId: UUID,
+            projectId: PROJECT,
             followUpDue: { type: 'boolean', description: 'Only leads whose follow-up is due now or overdue' },
             responseOverdue: { type: 'boolean', description: 'Only open leads not called before their first-response deadline' },
             limit: { type: 'integer', minimum: 1, maximum: TOOL_ROWS },
@@ -149,7 +162,7 @@ export class AssistantTools {
         name: 'get_lead',
         description: "One lead's details, other inquiries from the same person, and its latest calls, messages and notes.",
         permissions: ['lead:read'],
-        parameters: { type: 'object', required: ['leadId'], properties: { leadId: UUID } },
+        parameters: { type: 'object', required: ['leadId'], properties: { leadId: LEAD } },
         run: async (ctx, args, org) => {
           const tz = org.timeZone;
           const id = args.leadId;
@@ -237,21 +250,33 @@ export class AssistantTools {
       {
         name: 'project_inventory',
         description:
-          "A project's units counted by status (available, held, blocked, booked and so on), overall and by unit type, and how many have no list price.",
+          "A project's towers and units: how many towers and units, units per tower, units counted by status " +
+          '(available, held, blocked, booked and so on) overall and by unit type, and how many have no list price.',
         permissions: ['project:read', 'unit:read'],
-        parameters: { type: 'object', required: ['projectId'], properties: { projectId: UUID } },
+        parameters: { type: 'object', required: ['projectId'], properties: { projectId: PROJECT } },
         run: async (ctx, args) => {
           const id = args.projectId;
           if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return ARG_ERROR('projectId must be an id from list_projects');
           const [project, units] = await Promise.all([projects.get(ctx, id), projects.summary(ctx, id)]);
           const byStatus = Object.entries(units.byStatus).map(([code, n]) => ({ status: labelOf(UNIT_STATUS_LABELS, code)!, units: n }));
+          const towers = units.towers.map((t) => ({ name: t.name, floors: t.floors, units: t.units }));
           return {
             summary:
-              `${project.name} has ${count(units.total, 'unit')}` +
+              `${project.name} has ${count(towers.length, 'tower')}` +
+              (towers.length ? ` (${towers.map((t) => `${t.name} ${count(t.units, 'unit')}`).join(', ')})` : '') +
+              ` and ${count(units.total, 'unit')} in all` +
               (byStatus.length ? `: ${byStatus.map((b) => `${b.status} ${num(b.units)}`).join(', ')}` : '') +
               `.${units.unpriced ? ` ${count(units.unpriced, 'unit')} ${units.unpriced === 1 ? 'has' : 'have'} no list price yet.` : ''}`,
-            counts: [{ noun: 'units', n: units.total }, ...byStatus.map((b) => ({ noun: 'units' as const, n: b.units, label: b.status }))],
+            counts: [
+              { noun: 'towers', n: towers.length },
+              { noun: 'units', n: units.total },
+              ...byStatus.map((b) => ({ noun: 'units' as const, n: b.units, label: b.status })),
+              ...towers.map((t) => ({ noun: 'units' as const, n: t.units, label: t.name })),
+            ],
             project: project.name,
+            towerCount: towers.length,
+            towers,
+            unitsWithoutTower: units.unitsWithoutTower,
             total: units.total,
             unpriced: units.unpriced,
             byStatus,
@@ -277,7 +302,7 @@ export class AssistantTools {
           properties: {
             from: { type: 'string', description: 'First day, YYYY-MM-DD' },
             to: { type: 'string', description: 'Last day (included), YYYY-MM-DD' },
-            projectId: UUID,
+            projectId: PROJECT,
           },
         },
         run: async (ctx, args) => {
@@ -307,6 +332,61 @@ export class AssistantTools {
         },
       },
     ];
+  }
+
+  /** A project named by the model: one exact (or only) match, else a plain "which one?" or "not found". */
+  private async projectByName(ctx: TenantContext, name: string): Promise<Found> {
+    if (!ctx.permissions.has('project:read'))
+      return { problem: ARG_ERROR('Projects can only be named by id here, because this user cannot see the project list') };
+    const want = norm(name);
+    if (!want) return { problem: ARG_ERROR('No project name was given') };
+    const page = (q?: string, limit = TOOL_ROWS) =>
+      this.projects.list(ctx, plainToInstance(ProjectQuery, { ...(q ? { q } : {}), limit })).then((r) => r.data);
+    // The name as typed first; if that finds nothing ("skyline  residency", "Skyline-Residency"),
+    // the names are compared with case, spacing and punctuation ignored.
+    let all = await page(name.trim().replace(/\s+/g, ' ').slice(0, 100));
+    if (!all.length) all = (await page(undefined, 100)).filter((p) => norm(p.name).includes(want));
+    const exact = all.filter((p) => norm(p.name) === want);
+    const pick = exact.length ? exact : all;
+    if (pick.length === 1) return { id: pick[0].id };
+    if (pick.length > 1)
+      return {
+        problem: {
+          error: 'WHICH_ONE',
+          message: `More than one project matches "${name.trim()}": ${list(pick.map((p) => (p.city ? `${p.name} (${p.city})` : p.name)))}. Ask the user which one.`,
+          matches: pick.map((p) => ({ id: p.id, name: p.name, city: p.city })),
+        },
+      };
+    const known = (await page()).map((p) => p.name);
+    return {
+      problem: {
+        error: 'NOT_FOUND',
+        message:
+          `There is no project called "${name.trim()}".` +
+          (known.length ? ` The projects are: ${list(known)}.` : ' There are no projects yet.'),
+      },
+    };
+  }
+
+  /** A lead named by the model (the person's name, phone or email), in the user's data scope. */
+  private async leadByName(ctx: TenantContext, name: string, org: OrgSettings): Promise<Found> {
+    const want = norm(name);
+    if (!want) return { problem: ARG_ERROR('No lead name was given') };
+    const r = await this.leads.list(ctx, plainToInstance(LeadQuery, { q: name.trim().slice(0, 100), status: 'all', limit: TOOL_ROWS }));
+    const exact = r.data.filter((l) => norm(l.contact.fullName) === want);
+    const pick = exact.length ? exact : r.data;
+    if (pick.length === 1) return { id: pick[0].id };
+    if (pick.length > 1)
+      return {
+        problem: {
+          error: 'WHICH_ONE',
+          message:
+            `More than one lead matches "${name.trim()}": ` +
+            `${list(pick.map((l) => `${l.contact.fullName} (${l.stage.name}, came in ${when(org.timeZone, l.createdAt)})`))}. Ask the user which one.`,
+          matches: pick.map((l) => ({ id: l.id, name: l.contact.fullName, stage: l.stage.name, cameIn: when(org.timeZone, l.createdAt) })),
+        },
+      };
+    return { problem: { error: 'NOT_FOUND', message: `No lead called "${name.trim()}" was found among the leads this user can see.` } };
   }
 
   /** The tools this member holds every permission for. The others are never offered. */
@@ -339,6 +419,16 @@ export class AssistantTools {
       const out = done(ok, ignored.length && result && typeof result === 'object' ? { ...result, ignoredArguments: ignored } : result);
       return ignored.length ? { ...out, ignored } : out;
     };
+    // Small models pass "Skyline Residency" where an id belongs. A name is looked up the way the
+    // REST list endpoints would (same permission and data scope); one match is used, otherwise the
+    // model is told plainly which ones match, or that none do, so it can ask the user.
+    for (const key of ['projectId', 'leadId'] as const) {
+      const v = args[key];
+      if (typeof v !== 'string' || IS_ID.test(v.trim())) continue;
+      const found = key === 'projectId' ? await this.projectByName(ctx, v) : await this.leadByName(ctx, v, org);
+      if ('problem' in found) return finish(false, found.problem);
+      args[key] = found.id;
+    }
     let input: Record<string, unknown> = args;
     if (tool.dto) {
       const dto = plainToInstance(tool.dto, allowed.includes('limit') ? { limit: TOOL_ROWS, ...args } : args);
@@ -368,6 +458,8 @@ export class AssistantTools {
     }
   }
 }
+
+type Found = { id: string } | { problem: { error: string; message: string; matches?: unknown[] } };
 
 /** null, "", "null", "none" and "undefined" (any case): what small models send for "not given". */
 function isBlank(v: unknown): boolean {
