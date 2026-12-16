@@ -364,6 +364,161 @@ describe('AI business assistant', () => {
       expect(a.toolCalls[0]).toMatchObject({ ok: false, ignored: ['from'], result: { error: 'INVALID_ARGUMENTS' } });
     });
 
+    describe('names where an id belongs (what llama3.2 sends)', () => {
+      beforeAll(async () => {
+        // Two projects whose names share a word, one with towers and units, and one in the other organization.
+        const make = (orgId: string, name: string, city: string) =>
+          ownerTx(t, async (tx) => {
+            const company = await tx.company.upsert({
+              where: { organizationId_name: { organizationId: orgId, name: 'Names Builders' } },
+              create: { organizationId: orgId, name: 'Names Builders' },
+              update: {},
+            });
+            return tx.project.create({ data: { organizationId: orgId, companyId: company.id, name, city } });
+          });
+        const p = await make(org.org.id, 'Skyline Residency', 'Pune');
+        await make(org.org.id, 'Skyline Heights', 'Mumbai');
+        await make(other.org.id, 'Hidden Towers', 'Delhi');
+        await ownerTx(t, async (tx) => {
+          const base = { organizationId: org.org.id, projectId: p.id };
+          const type = await tx.unitType.create({ data: { ...base, name: '2 BHK', category: 'APARTMENT', bedrooms: 2 } });
+          const a = await tx.tower.create({ data: { ...base, name: 'Tower A', floors: 12 } });
+          const b = await tx.tower.create({ data: { ...base, name: 'Tower B', floors: 10 } });
+          await tx.tower.create({ data: { ...base, name: 'Tower C' } });
+          const unit = (towerId: string | null, n: string, status: 'AVAILABLE' | 'BLOCKED' = 'AVAILABLE') => ({
+            ...base,
+            towerId,
+            unitTypeId: type.id,
+            unitNumber: n,
+            carpetAreaSqft: 850,
+            status,
+            ...(status === 'BLOCKED' ? { blockedReason: 'Held back by management' } : {}),
+          });
+          await tx.unit.createMany({
+            data: [unit(a.id, 'A-101'), unit(a.id, 'A-102'), unit(a.id, 'A-103', 'BLOCKED'), unit(b.id, 'B-101'), unit(null, 'V-1')],
+          });
+        });
+      });
+
+      it('answers "how many towers or units in Skyline Residency" from the project name', async () => {
+        // The exact call llama3.2 made, which used to fail with "projectId must be an id from list_projects".
+        ollama.replies.push(
+          { toolCalls: [{ name: 'project_inventory', arguments: { projectId: 'Skyline Residency' } }] },
+          { content: 'Skyline Residency has 3 towers and 5 units: Tower A 3 units, Tower B 1 unit.' },
+        );
+        const a = answerOf(await ask(org.token, 'how many tower or unit in Skyline Residency').expect(201));
+        expect(a.toolCalls[0].ok).toBe(true);
+        const r = a.toolCalls[0].result;
+        expect(r.summary).toBe(
+          'Skyline Residency has 3 towers (Tower A 3 units, Tower B 1 unit, Tower C 0 units) and 5 units in all: Available 4, Blocked 1. ' +
+            '5 units have no list price yet.',
+        );
+        expect(r).toMatchObject({ towerCount: 3, total: 5, unitsWithoutTower: 1 });
+        expect(r.towers).toEqual([
+          { name: 'Tower A', floors: 12, units: 3 },
+          { name: 'Tower B', floors: 10, units: 1 },
+          { name: 'Tower C', floors: null, units: 0 },
+        ]);
+        // The tower and unit counts in the answer match the data, so none is flagged.
+        expect(a.unverified).toEqual([]);
+      });
+
+      it('flags a wrong tower count', async () => {
+        ollama.replies.push(
+          { toolCalls: [{ name: 'project_inventory', arguments: { projectId: 'skyline  residency' } }] },
+          { content: 'Skyline Residency has 4 towers.' },
+        );
+        const a = answerOf(await ask(org.token, 'Towers in Skyline Residency?').expect(201));
+        expect(a.toolCalls[0].ok).toBe(true);
+        expect(a.unverified).toEqual(['4 towers']);
+      });
+
+      it('matches names whatever the case, spacing or a partial name with one match', async () => {
+        ollama.replies.push(
+          {
+            toolCalls: [
+              { name: 'project_inventory', arguments: { projectId: 'SKYLINE RESIDENCY' } },
+              { name: 'project_inventory', arguments: { projectId: 'heights' } },
+              { name: 'find_leads', arguments: { projectId: 'Skyline Residency', status: 'all' } },
+              { name: 'analytics_overview', arguments: { from: '2026-01-01', to: '2026-12-31', projectId: 'Skyline Residency' } },
+            ],
+          },
+          { content: 'Done.' },
+        );
+        const a = answerOf(await ask(org.token, 'Skyline details').expect(201));
+        expect(a.toolCalls.map((c) => c.ok)).toEqual([true, true, true, true]);
+        expect(a.toolCalls[0].result.project).toBe('Skyline Residency');
+        expect(a.toolCalls[1].result.project).toBe('Skyline Heights');
+        expect(a.toolCalls[2].result.leads).toEqual([]);
+      });
+
+      it('asks "which one?" when several projects match, and says plainly when none does', async () => {
+        ollama.replies.push(
+          {
+            toolCalls: [
+              { name: 'project_inventory', arguments: { projectId: 'Skyline' } },
+              { name: 'project_inventory', arguments: { projectId: 'Hidden Towers' } },
+              { name: 'project_inventory', arguments: { projectId: 'Sunrise Park' } },
+            ],
+          },
+          { content: 'Which Skyline project do you mean?' },
+        );
+        const a = answerOf(await ask(org.token, 'Units in Skyline?').expect(201));
+        expect(a.toolCalls.map((c) => [c.ok, c.result.error])).toEqual([
+          [false, 'WHICH_ONE'],
+          [false, 'NOT_FOUND'],
+          [false, 'NOT_FOUND'],
+        ]);
+        expect(a.toolCalls[0].result.message).toBe(
+          'More than one project matches "Skyline": Skyline Residency (Pune), Skyline Heights (Mumbai). Ask the user which one.',
+        );
+        // Another organization's project is never found, and never named.
+        expect(a.toolCalls[1].result.message).toMatch(/^There is no project called "Hidden Towers"\. The projects are: /);
+        expect(JSON.stringify(a.toolCalls)).not.toContain('Delhi');
+        expect(
+          ollama
+            .toolResults()
+            .map((m) => m.content)
+            .join(),
+        ).not.toMatch(/Hidden Towers"\)|Delhi/);
+      });
+
+      it('finds a lead by name within the member’s own data scope', async () => {
+        ollama.replies.push(
+          {
+            toolCalls: [
+              { name: 'get_lead', arguments: { leadId: 'meera shah' } },
+              { name: 'get_lead', arguments: { leadId: 'Arjun Rao' } },
+              { name: 'get_lead', arguments: { leadId: 'Outside Person' } },
+            ],
+          },
+          { content: 'Only Meera Shah could be found.' },
+        );
+        const a = answerOf(await ask(exec.token, 'Tell me about Meera, Arjun and Outside').expect(201));
+        expect(a.toolCalls.map((c) => [c.ok, c.result.error ?? null])).toEqual([
+          [true, null],
+          [false, 'NOT_FOUND'],
+          [false, 'NOT_FOUND'],
+        ]);
+        expect((a.toolCalls[0].result.lead as { name: string }).name).toBe('Meera Shah');
+        const sent = ollama.toolResults().map((m) => m.content);
+        expect(sent[1]).not.toContain('2BHK');
+        expect(sent[2]).not.toContain('2BHK');
+      });
+
+      it('asks which lead when the same name came in twice', async () => {
+        const twin = await newLead(org.token, 'Kiran Desai');
+        await newLead(org.token, 'Kiran Desai');
+        ollama.replies.push({ toolCalls: [{ name: 'get_lead', arguments: { leadId: 'Kiran Desai' } }] }, { content: 'Which Kiran?' });
+        const a = answerOf(await ask(org.token, 'Tell me about Kiran Desai').expect(201));
+        expect(a.toolCalls[0]).toMatchObject({ ok: false, result: { error: 'WHICH_ONE' } });
+        expect(a.toolCalls[0].result.message).toMatch(
+          /^More than one lead matches "Kiran Desai": Kiran Desai \(.+\), Kiran Desai \(.+\)\. Ask the user which one\.$/,
+        );
+        expect(JSON.stringify(a.toolCalls[0].result.matches)).toContain(twin);
+      });
+    });
+
     it('answers with analytics, money as people read it', async () => {
       ollama.replies.push(
         { toolCalls: [{ name: 'analytics_overview', arguments: { from: '2026-01-01', to: '2026-12-31' } }] },
