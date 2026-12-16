@@ -92,7 +92,7 @@ export class AssistantTools {
         },
         run: async (ctx, args, org) => {
           const r = await leads.list(ctx, args as unknown as LeadQuery);
-          return { leads: r.data.map((l) => lead(l, org)), more: r.page.hasMore };
+          return { count: r.data.length, more: r.page.hasMore, leads: r.data.map((l) => lead(l, org)) };
         },
       },
       {
@@ -108,6 +108,7 @@ export class AssistantTools {
           return {
             lead: { ...lead(detail.lead, org), requirements: detail.lead.requirements, city: detail.lead.contact.city },
             otherInquiries: detail.others.map((o) => lead(o, org)),
+            otherInquiryCount: detail.others.length,
             recentConversation: acts.data.map((a) => ({
               at: when(tz, a.createdAt),
               type: a.type,
@@ -133,6 +134,7 @@ export class AssistantTools {
         run: async (ctx, args, { timeZone: tz }) => {
           const r = await tasks.list(ctx, { ...(args as unknown as TaskQuery), status: 'open' });
           return {
+            count: r.data.length,
             tasks: r.data.map((t) => ({
               title: t.title,
               type: t.type,
@@ -160,6 +162,7 @@ export class AssistantTools {
         run: async (ctx, args) => {
           const r = await projects.list(ctx, { ...(args as unknown as ProjectQuery), limit: TOOL_ROWS });
           return {
+            count: r.data.length,
             projects: r.data.map((p) => ({ id: p.id, name: p.name, status: p.status, city: p.city })),
             more: r.page.hasMore,
           };

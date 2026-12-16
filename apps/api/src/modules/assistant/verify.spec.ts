@@ -15,6 +15,12 @@ describe('assistant number checks', () => {
     expect(unverifiedNumbers('You have 12 leads worth ₹45 lakh (₹45,00,000); about 37% convert, 37 in all.', sources)).toEqual(['37']);
   });
 
+  it('treats dates and times as whole values and ignores ids', () => {
+    expect(numbersIn('Due 2026-12-12 12:48 for lead 01a26902-8bcb-7751-8574-8b6d840403a6')).toEqual(['2026-12-12', '12:48']);
+    const source = JSON.stringify({ id: '01a26902-8bcb-7751-8574-8b6d840403a6', due: '2026-12-07 07:05' });
+    expect(unverifiedNumbers('7 tasks, first due 2026-12-07 07:05', [source])).toEqual(['7']);
+  });
+
   it('formats money for people to read', () => {
     expect(money('INR', 4_500_000_00n)).toBe('₹45,00,000 (45 lakh)');
     expect(money('INR', 12_345_678_900n)).toBe('₹12,34,56,789 (12.35 crore)');
