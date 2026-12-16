@@ -131,7 +131,7 @@ export class WorkflowsService {
         let trigger = w.trigger;
         if (dto.definition) {
           const definition = await this.checkDefinition(tx, ctx, dto.definition);
-          if (JSON.stringify(definition) !== JSON.stringify(latest.definition)) {
+          if (canonical(definition) !== canonical(latest.definition)) {
             number += 1;
             trigger = definition.trigger;
             await tx.workflowVersion.create({
@@ -289,6 +289,15 @@ export class WorkflowsService {
     if (problems.length) throw businessRule('INVALID_WORKFLOW', problems.join('; '), { errors: problems });
     return definition;
   }
+}
+
+/** JSON with keys sorted: the database stores objects with its own key order. */
+function canonical(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      : x,
+  );
 }
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);

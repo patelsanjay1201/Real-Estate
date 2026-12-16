@@ -101,13 +101,22 @@ describe('Workflow builder and engine', () => {
   });
 
   it('checks a definition and says what is wrong', async () => {
-    const bad = await create(org.token, { name: 'Bad', definition: { trigger: 'lead.created', steps: [{ type: 'delay', minutes: 5 }] } }).expect(422);
+    const bad = await create(org.token, {
+      name: 'Bad',
+      definition: { trigger: 'lead.created', steps: [{ type: 'delay', minutes: 5 }] },
+    }).expect(422);
     expect(bad.body.code).toBe('INVALID_WORKFLOW');
     expect(bad.body.errors).toContain('A workflow cannot end with a wait');
     // Another organization's member, project or an unknown stage are refused.
+    const co = await t.http().post(`${api}/companies`).auth(other.token, bearer).send({ name: 'Elsewhere Co' }).expect(201);
     const otherProject = (
-      await t.http().post(`${api}/projects`).auth(other.token, bearer).send({ name: 'Elsewhere', city: 'Pune' }).expect(201)
-    ).body.data.id;
+      await t
+        .http()
+        .post(`${api}/projects`)
+        .auth(other.token, bearer)
+        .send({ companyId: co.body.data.id, name: 'Elsewhere', city: 'Pune' })
+        .expect(201)
+    ).body.data.id as string;
     const refs = await create(org.token, {
       name: 'Refs',
       definition: {
@@ -133,10 +142,18 @@ describe('Workflow builder and engine', () => {
   });
 
   it('saves a new workflow as a draft that does not run', async () => {
-    const r = await create(org.token, { name: 'Draft one', description: 'Not yet', definition: { trigger: 'lead.created', steps: [taskStep()] } }).expect(
-      201,
-    );
-    expect(r.body.data).toMatchObject({ status: 'DRAFT', trigger: 'lead.created', triggerLabel: 'A new lead arrives', definitionVersion: 1, version: 0 });
+    const r = await create(org.token, {
+      name: 'Draft one',
+      description: 'Not yet',
+      definition: { trigger: 'lead.created', steps: [taskStep()] },
+    }).expect(201);
+    expect(r.body.data).toMatchObject({
+      status: 'DRAFT',
+      trigger: 'lead.created',
+      triggerLabel: 'A new lead arrives',
+      definitionVersion: 1,
+      version: 0,
+    });
     await create(org.token, { name: 'Draft one', definition: { trigger: 'lead.created', steps: [taskStep()] } }).expect(409);
     const lead = await newLead(org.token);
     await tick();
@@ -150,7 +167,13 @@ describe('Workflow builder and engine', () => {
     const w = await activeWorkflow(org, 'Website leads', {
       trigger: 'lead.created',
       steps: [
-        { type: 'condition', all: [{ field: 'lead.source', op: 'in', value: ['WEBSITE', 'LANDING_PAGE'] }, { field: 'lead.owner', op: 'is_set' }] },
+        {
+          type: 'condition',
+          all: [
+            { field: 'lead.source', op: 'in', value: ['WEBSITE', 'LANDING_PAGE'] },
+            { field: 'lead.owner', op: 'is_set' },
+          ],
+        },
         taskStep(),
         { type: 'add_note', text: 'Welcome flow started by {workflow} for {lead_name}' },
       ],
@@ -170,7 +193,9 @@ describe('Workflow builder and engine', () => {
     expect(task).toMatchObject({ type: 'CALL', priority: 'HIGH', origin: 'SYSTEM', assigneeId: exec.membershipId, status: 'OPEN' });
     expect(task.title).toMatch(/^Call Lead \d+ from WEBSITE$/);
     expect(task.dueAt.getTime()).toBe(clock + 30 * MIN);
-    const activities = await ownerTx(t, (tx) => tx.leadActivity.findMany({ where: { leadId: lead, type: 'WORKFLOW' }, orderBy: { createdAt: 'asc' } }));
+    const activities = await ownerTx(t, (tx) =>
+      tx.leadActivity.findMany({ where: { leadId: lead, type: 'WORKFLOW' }, orderBy: { createdAt: 'asc' } }),
+    );
     expect(activities.map((a) => a.body)).toEqual([
       expect.stringMatching(/^Created the task "Call Lead \d+ from WEBSITE" for exec$/),
       expect.stringMatching(/^Welcome flow started by Website leads for Lead \d+$/),
@@ -216,7 +241,12 @@ describe('Workflow builder and engine', () => {
     await tick(31);
     [run] = await runsOf(org, w.id);
     expect(run.status).toBe('SUCCEEDED');
-    expect(run.steps[1]).toMatchObject({ type: 'notify', status: 'SUCCEEDED', attempts: 1, detail: { to: exec.membershipId, delivered: true } });
+    expect(run.steps[1]).toMatchObject({
+      type: 'notify',
+      status: 'SUCCEEDED',
+      attempts: 1,
+      detail: { to: exec.membershipId, delivered: true },
+    });
     const mails = t.mail.sent.slice(sentBefore);
     expect(mails).toHaveLength(1);
     expect(mails[0]).toMatchObject({ to: 'exec@wf.test', subject: expect.stringMatching(/^Check on Lead \d+$/) });
@@ -242,7 +272,13 @@ describe('Workflow builder and engine', () => {
     const moved = await activeWorkflow(org, 'Contacted', {
       trigger: 'lead.stage_changed',
       steps: [
-        { type: 'condition', all: [{ field: 'event.to_stage', op: 'equals', value: 'contacted' }, { field: 'event.from_stage', op: 'equals', value: 'new_inquiry' }] },
+        {
+          type: 'condition',
+          all: [
+            { field: 'event.to_stage', op: 'equals', value: 'contacted' },
+            { field: 'event.from_stage', op: 'equals', value: 'new_inquiry' },
+          ],
+        },
         { type: 'add_note', text: 'Moved to {stage}' },
       ],
     });
@@ -251,8 +287,8 @@ describe('Workflow builder and engine', () => {
       steps: [{ type: 'notify', recipient: { to: 'owner' }, subject: 'You now own {lead_name}', message: 'Have a look.' }],
     });
     const lead = await newLead(org.token);
-    await t.http().post(`${api}/leads/${lead}/stage`).auth(org.token, bearer).send({ stage: 'contacted' }).expect(201);
-    await t.http().post(`${api}/leads/${lead}/assign`).auth(org.token, bearer).send({ ownerId: exec.membershipId }).expect(201);
+    await t.http().post(`${api}/leads/${lead}/stage`).auth(org.token, bearer).send({ stage: 'contacted' }).expect(200);
+    await t.http().post(`${api}/leads/${lead}/assign`).auth(org.token, bearer).send({ ownerId: exec.membershipId }).expect(200);
     const sentBefore = t.mail.sent.length;
     await tick();
     expect((await runsOf(org, moved.id))[0]).toMatchObject({ status: 'SUCCEEDED', lead: { id: lead } });
@@ -272,7 +308,12 @@ describe('Workflow builder and engine', () => {
       steps: [taskStep(), { type: 'add_note', text: 'Done' }],
     });
     const lead = await newLead(org.token);
-    await t.http().post(`${api}/leads/${lead}/stage`).auth(org.token, bearer).send({ stage: 'closed_lost', lostReason: 'Budget' }).expect(201);
+    await t
+      .http()
+      .post(`${api}/leads/${lead}/stage`)
+      .auth(org.token, bearer)
+      .send({ stage: 'closed_lost', lostReason: 'Budget' })
+      .expect(200);
     await tick();
     const [run] = await runsOf(org, w.id);
     expect(run.status).toBe('SUCCEEDED');
@@ -336,7 +377,9 @@ describe('Workflow builder and engine', () => {
       steps: [{ type: 'notify', recipient: { to: 'owner' }, subject: 'Hi', message: 'Hello' }],
     });
     // The send never returns, as if the process died while sending.
-    const send = jest.spyOn(t.mail, 'send').mockImplementationOnce(() => Promise.reject(Object.assign(new Error('killed'), { name: 'Killed' })));
+    const send = jest
+      .spyOn(t.mail, 'send')
+      .mockImplementationOnce(() => Promise.reject(Object.assign(new Error('killed'), { name: 'Killed' })));
     await newLead(org.token);
     await tick();
     send.mockRestore();
@@ -382,7 +425,10 @@ describe('Workflow builder and engine', () => {
   it('cancels waiting runs when paused, starts none while paused, and cannot bring back an archived workflow', async () => {
     const w = await activeWorkflow(org, 'Pausable', {
       trigger: 'lead.created',
-      steps: [{ type: 'delay', minutes: 10 }, { type: 'add_note', text: 'Later' }],
+      steps: [
+        { type: 'delay', minutes: 10 },
+        { type: 'add_note', text: 'Later' },
+      ],
     });
     await newLead(org.token);
     await tick();
@@ -394,7 +440,12 @@ describe('Workflow builder and engine', () => {
     expect(await runsOf(org, w.id)).toHaveLength(1);
     const archived = await setStatus(org.token, w.id, 'ARCHIVED', paused.body.data.version).expect(200);
     await setStatus(org.token, w.id, 'ACTIVE', archived.body.data.version).expect(422);
-    await t.http().patch(`${api}/workflows/${w.id}`).auth(org.token, bearer).send({ name: 'Renamed', version: archived.body.data.version }).expect(422);
+    await t
+      .http()
+      .patch(`${api}/workflows/${w.id}`)
+      .auth(org.token, bearer)
+      .send({ name: 'Renamed', version: archived.body.data.version })
+      .expect(422);
     const list = await t.http().get(`${api}/workflows`).auth(org.token, bearer).expect(200);
     expect(list.body.data.map((x: { id: string }) => x.id)).not.toContain(w.id);
     const all = await t.http().get(`${api}/workflows?archived=true`).auth(org.token, bearer).expect(200);
@@ -406,7 +457,10 @@ describe('Workflow builder and engine', () => {
   it('saves a changed definition as a new version; runs already started keep theirs', async () => {
     const w = await activeWorkflow(org, 'Versioned', {
       trigger: 'lead.created',
-      steps: [{ type: 'delay', minutes: 5 }, { type: 'add_note', text: 'Version one' }],
+      steps: [
+        { type: 'delay', minutes: 5 },
+        { type: 'add_note', text: 'Version one' },
+      ],
     });
     const lead1 = await newLead(org.token);
     await tick();
@@ -422,10 +476,13 @@ describe('Workflow builder and engine', () => {
       .http()
       .patch(`${api}/workflows/${w.id}`)
       .auth(org.token, bearer)
-      .send({ version: edited.body.data.version, definition: { trigger: 'lead.created', steps: [{ type: 'add_note', text: 'Version two' }] } })
+      .send({
+        version: edited.body.data.version,
+        definition: { trigger: 'lead.created', steps: [{ type: 'add_note', text: 'Version two' }] },
+      })
       .expect(200);
     expect(same.body.data.definitionVersion).toBe(2);
-    await t.http().patch(`${api}/workflows/${w.id}`).auth(org.token, bearer).send({ version: w.version, name: 'Old' }).expect(409);
+    await t.http().patch(`${api}/workflows/${w.id}`).auth(org.token, bearer).send({ version: w.version, name: 'Old' }).expect(412);
     const lead2 = await newLead(org.token);
     await tick(10);
     const notes = async (lead: string) =>
@@ -470,7 +527,13 @@ describe('Workflow builder and engine', () => {
     await expect(
       ownerTx(t, (tx) =>
         tx.workflowRun.create({
-          data: { organizationId: row.organizationId, workflowId: row.workflowId, versionId: row.versionId, eventId: row.eventId, resumeAt: new Date() },
+          data: {
+            organizationId: row.organizationId,
+            workflowId: row.workflowId,
+            versionId: row.versionId,
+            eventId: row.eventId,
+            resumeAt: new Date(),
+          },
         }),
       ),
     ).rejects.toThrow(/Unique constraint/);
@@ -500,26 +563,43 @@ describe('Workflow authorization matrix', () => {
   const def = { trigger: 'lead.created', steps: [{ type: 'add_note', text: 'x' }] };
   let n = 0;
   const cases_: Call[] = [
-    { name: 'GET /workflows/catalog', perm: 'workflow:manage', ok: [200], run: (tk) => status(t.http().get(`${api}/workflows/catalog`).auth(tk, bearer)) },
+    {
+      name: 'GET /workflows/catalog',
+      perm: 'workflow:manage',
+      ok: [200],
+      run: (tk) => status(t.http().get(`${api}/workflows/catalog`).auth(tk, bearer)),
+    },
     { name: 'GET /workflows', perm: 'workflow:manage', ok: [200], run: (tk) => status(t.http().get(`${api}/workflows`).auth(tk, bearer)) },
     {
       name: 'POST /workflows',
       perm: 'workflow:manage',
       ok: [201],
-      run: (tk) => status(t.http().post(`${api}/workflows`).auth(tk, bearer).send({ name: `M ${++n}`, definition: def })),
+      run: (tk) =>
+        status(
+          t
+            .http()
+            .post(`${api}/workflows`)
+            .auth(tk, bearer)
+            .send({ name: `M ${++n}`, definition: def }),
+        ),
     },
-    { name: 'GET /workflows/:id', perm: 'workflow:manage', ok: [200], run: (tk) => status(t.http().get(`${api}/workflows/${workflowId}`).auth(tk, bearer)) },
+    {
+      name: 'GET /workflows/:id',
+      perm: 'workflow:manage',
+      ok: [200],
+      run: (tk) => status(t.http().get(`${api}/workflows/${workflowId}`).auth(tk, bearer)),
+    },
     // Allowed callers reach the version check with a version that does not match.
     {
       name: 'PATCH /workflows/:id',
       perm: 'workflow:manage',
-      ok: [409],
+      ok: [412],
       run: (tk) => status(t.http().patch(`${api}/workflows/${workflowId}`).auth(tk, bearer).send({ name: 'Z', version: 999 })),
     },
     {
       name: 'POST /workflows/:id/status',
       perm: 'workflow:manage',
-      ok: [409],
+      ok: [412],
       run: (tk) => status(t.http().post(`${api}/workflows/${workflowId}/status`).auth(tk, bearer).send({ status: 'PAUSED', version: 999 })),
     },
     {
@@ -545,8 +625,14 @@ describe('Workflow authorization matrix', () => {
     for (const role of SYSTEM_ROLES.filter((r) => r.key !== 'org_owner')) {
       tokens.set(role.key, (await addMember(t, owner.token, 'wf-matrix', [role.key], `${role.key}@wf-matrix.test`)).token);
     }
-    const w = (await t.http().post(`${api}/workflows`).auth(owner.token, bearer).send({ name: 'Matrix', definition: def }).expect(201)).body.data;
-    await t.http().post(`${api}/workflows/${w.id}/status`).auth(owner.token, bearer).send({ status: 'ACTIVE', version: w.version }).expect(200);
+    const w = (await t.http().post(`${api}/workflows`).auth(owner.token, bearer).send({ name: 'Matrix', definition: def }).expect(201)).body
+      .data;
+    await t
+      .http()
+      .post(`${api}/workflows/${w.id}/status`)
+      .auth(owner.token, bearer)
+      .send({ status: 'ACTIVE', version: w.version })
+      .expect(200);
     workflowId = w.id;
     await t
       .http()
