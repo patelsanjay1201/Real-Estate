@@ -5,48 +5,72 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { AssistantMessage, AssistantStatus, Conversation, leadsIn, STARTERS, TOOL_LABELS, ToolCall } from '@/lib/assistant';
+import { useAuth } from '@/lib/auth';
 import { useOrgTime } from '@/lib/time';
 
 type Full = Conversation & { messages: AssistantMessage[] };
 
-function DataUsed({ calls }: { calls: ToolCall[] }) {
+const summaryOf = (c: ToolCall) => (c.ok ? ((c.result as { summary?: string } | null)?.summary ?? null) : null);
+
+/** Where the answer came from, in plain words. Admins can also open the raw data. */
+function Sources({ calls, open, technical }: { calls: ToolCall[]; open: boolean; technical: boolean }) {
   if (!calls.length) return <p className="mt-2 text-xs text-slate-500">No data was read for this answer.</p>;
   return (
-    <details className="mt-2 text-xs">
-      <summary className="cursor-pointer text-slate-600 hover:text-slate-900">Data used ({calls.length})</summary>
+    <details className="mt-2 text-sm" open={open}>
+      <summary className="cursor-pointer text-xs text-slate-600 hover:text-slate-900">
+        {open ? 'What your data says' : `Where this answer comes from (${calls.length})`}
+      </summary>
       <ul className="mt-2 space-y-2">
         {calls.map((c, i) => (
           <li key={i} className="rounded border border-slate-200 bg-slate-50 p-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-slate-800">{TOOL_LABELS[c.name] ?? c.name}</span>
-              {!c.ok && <Badge tone="amber">Not used: {(c.result as { message?: string })?.message ?? 'refused'}</Badge>}
-              {c.ignored?.length ? <Badge>Ignored: {c.ignored.join(', ')}</Badge> : null}
-              <code className="text-slate-500">{JSON.stringify(c.arguments)}</code>
-            </div>
-            {c.ok && (
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] text-slate-600">
-                {JSON.stringify(c.result, null, 1)}
-              </pre>
+            <p className="text-xs font-medium text-slate-500">{TOOL_LABELS[c.name] ?? 'Read your data'}</p>
+            {c.ok ? (
+              <p className="text-slate-800">{summaryOf(c) ?? 'Read.'}</p>
+            ) : (
+              <p className="text-slate-700">
+                The assistant tried to read this but asked for it in a way the app could not use, so it was not used.
+              </p>
             )}
           </li>
         ))}
       </ul>
+      {technical && (
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer text-slate-500 hover:text-slate-800">Technical details (admins)</summary>
+          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11px] text-slate-600">
+            {JSON.stringify(
+              calls.map((c) => ({
+                tool: c.name,
+                arguments: c.arguments,
+                ignored: c.ignored,
+                ok: c.ok,
+                result: c.result,
+              })),
+              null,
+              1,
+            )}
+          </pre>
+        </details>
+      )}
     </details>
   );
 }
 
-function Answer({ m }: { m: AssistantMessage }) {
+function Answer({ m, technical }: { m: AssistantMessage; technical: boolean }) {
   const leads = leadsIn(m.toolCalls);
+  const calls = m.toolCalls ?? [];
   return (
     <div className="mr-8 rounded-lg border border-slate-200 bg-white p-3">
       <div className="mb-1 flex items-center gap-2">
         <Badge tone={m.status === 'FAILED' ? 'red' : 'neutral'}>{m.status === 'FAILED' ? 'No answer' : 'AI-generated'}</Badge>
-        {m.model && <span className="text-xs text-slate-400">{m.model}</span>}
+        {technical && m.model && <span className="text-xs text-slate-400">{m.model}</span>}
       </div>
       <p className="whitespace-pre-wrap text-sm text-slate-800">{m.content}</p>
       {m.unverified.length > 0 && (
         <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-900" role="note">
-          Check before using: {m.unverified.join(', ')} {m.unverified.length === 1 ? 'is' : 'are'} not in the data the assistant read.
+          Check before using: {m.unverified.map((u) => `“${u}”`).join(', ')} {m.unverified.length === 1 ? 'does' : 'do'} not match your
+          data.
+          {calls.some(summaryOf) ? ' What your data says is shown below.' : ''}
         </p>
       )}
       {leads.length > 0 && (
@@ -62,7 +86,7 @@ function Answer({ m }: { m: AssistantMessage }) {
           ))}
         </p>
       )}
-      {m.status === 'ANSWERED' && <DataUsed calls={m.toolCalls ?? []} />}
+      {m.status === 'ANSWERED' && <Sources calls={calls} open={m.unverified.length > 0} technical={technical} />}
     </div>
   );
 }
@@ -70,6 +94,9 @@ function Answer({ m }: { m: AssistantMessage }) {
 /** Questions about the business, answered by the AI from data the member is allowed to see. */
 export default function AssistantPage() {
   const time = useOrgTime();
+  const { can } = useAuth();
+  // Raw data and model names are for admins; everyone else sees plain words only.
+  const technical = can('audit:read');
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [list, setList] = useState<Conversation[]>([]);
   const [current, setCurrent] = useState<Full | null>(null);
@@ -119,7 +146,10 @@ export default function AssistantPage() {
         method: 'POST',
         json: { question: q },
       });
-      setCurrent((prev) => ({ ...r.data, messages: [...(prev && prev.id === r.data.id ? prev.messages : []), ...r.data.messages] }));
+      setCurrent((prev) => ({
+        ...r.data,
+        messages: [...(prev && prev.id === r.data.id ? prev.messages : []), ...r.data.messages],
+      }));
       setQuestion('');
       await loadList();
     } catch (e) {
@@ -154,8 +184,8 @@ export default function AssistantPage() {
       {status && !status.connected && (
         <div className="mb-4">
           <Alert tone="info">
-            Not connected. No language model is set up on this server. An administrator can connect a free local model with Ollama
-            (LLM_PROVIDER=ollama).
+            The assistant is not set up yet. Please ask your admin to connect an AI model.
+            {technical && ' (Admins: set LLM_PROVIDER=ollama on the server to use a free local model.)'}
           </Alert>
         </div>
       )}
@@ -209,7 +239,7 @@ export default function AssistantPage() {
                     {m.content}
                   </div>
                 ) : (
-                  <Answer key={m.id} m={m} />
+                  <Answer key={m.id} m={m} technical={technical} />
                 ),
               )
             )}

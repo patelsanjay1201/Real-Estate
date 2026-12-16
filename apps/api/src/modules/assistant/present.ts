@@ -15,9 +15,8 @@ export function money(currency: string, minor: bigint): string {
   return `${sign}${currency} ${Number(major).toLocaleString('en-US')}${cents ? `.${cents.toString().padStart(2, '0')}` : ''}`;
 }
 
-/** "2026-12-13 14:05" in the given timezone. */
-export function when(timeZone: string, d: Date | null | undefined): string | null {
-  if (!d) return null;
+/** "2026-12-13 14:05" in the given timezone: for the model's instructions, where an exact day matters. */
+export function whenIso(timeZone: string, d: Date): string {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
       timeZone,
@@ -32,6 +31,25 @@ export function when(timeZone: string, d: Date | null | undefined): string | nul
       .map((x) => [x.type, x.value]),
   );
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+
+/** "13 Dec 2026, 2:05 pm" in the given timezone: how people in India read a date and time. */
+export function when(timeZone: string, d: Date | null | undefined): string | null {
+  if (!d) return null;
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.day} ${String(p.month).replace('Sept', 'Sep')} ${p.year}, ${p.hour}:${p.minute} ${String(p.dayPeriod).toLowerCase()}`;
 }
 
 /**

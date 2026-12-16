@@ -35,21 +35,30 @@ export interface AssistantStatus {
 }
 
 export const TOOL_LABELS: Record<string, string> = {
-  find_leads: 'Searched leads',
-  get_lead: 'Opened a lead',
-  list_tasks: 'Listed tasks',
-  list_projects: 'Listed projects',
-  project_inventory: 'Counted project units',
-  analytics_overview: 'Read the analytics report',
+  find_leads: 'Leads',
+  get_lead: 'Lead details',
+  list_tasks: 'Tasks',
+  list_projects: 'Projects',
+  project_inventory: 'Units in a project',
+  analytics_overview: 'Sales and marketing report',
 };
 
 /** Starter questions, each shown only when the member has the tool it needs. */
 export const STARTERS: { tool: string; question: string }[] = [
   { tool: 'list_tasks', question: 'What are my overdue tasks?' },
   { tool: 'find_leads', question: 'Which of my leads have a follow-up due?' },
-  { tool: 'find_leads', question: 'Which new leads have not been called before their deadline?' },
-  { tool: 'analytics_overview', question: 'How many leads came in this month, and from which sources?' },
-  { tool: 'project_inventory', question: 'How many units are still available in each project?' },
+  {
+    tool: 'find_leads',
+    question: 'Which new leads have not been called before their deadline?',
+  },
+  {
+    tool: 'analytics_overview',
+    question: 'How many leads came in this month, and from which sources?',
+  },
+  {
+    tool: 'project_inventory',
+    question: 'How many units are still available in each project?',
+  },
 ];
 
 /** Leads named in tool results (id and name), so the page can link to them. */

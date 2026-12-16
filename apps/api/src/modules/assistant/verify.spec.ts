@@ -1,5 +1,5 @@
 import { money } from './present';
-import { numbersIn, unverifiedNumbers } from './verify';
+import { numbersIn, unverifiedNumbers, wrongCounts } from './verify';
 
 describe('assistant number checks', () => {
   it('normalises Indian and plain number formats', () => {
@@ -26,5 +26,25 @@ describe('assistant number checks', () => {
     expect(money('INR', 12_345_678_900n)).toBe('₹12,34,56,789 (12.35 crore)');
     expect(money('INR', 99_950n)).toBe('₹999.50');
     expect(money('USD', 120_050n)).toBe('USD 1,200.50');
+  });
+});
+
+describe('count claims', () => {
+  const counts = [
+    { noun: 'leads', n: 10 },
+    { noun: 'leads', n: 1, label: 'Website' },
+    { noun: 'leads', n: 2, label: 'New inquiry' },
+  ];
+  it('accepts totals and labelled counts named in the same sentence', () => {
+    expect(wrongCounts('10 leads came in. 1 lead came from Website.', counts)).toEqual([]);
+    expect(wrongCounts('2 leads are in New inquiry.', counts)).toEqual([]);
+  });
+  it('flags a count that matches only an unrelated figure', () => {
+    // "2" is the New inquiry stage count, not the number of leads that came in.
+    expect(wrongCounts('There are 2 new leads this month.', counts)).toEqual(['2 new leads']);
+    expect(wrongCounts('12 leads came in.', counts)).toEqual(['12 leads']);
+  });
+  it('leaves kinds of things the tools did not count to the general check', () => {
+    expect(wrongCounts('You have 3 tasks.', counts)).toEqual([]);
   });
 });
