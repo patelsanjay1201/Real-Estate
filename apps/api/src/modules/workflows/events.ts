@@ -1,4 +1,3 @@
-import type { Prisma } from '@reos/db';
 import type { Tx } from '../../infrastructure/prisma/prisma.service';
 
 /** The events a workflow can start from (ADR 0027). Each is written by the module that makes the change. */
@@ -34,7 +33,7 @@ export async function emitEvent(tx: Tx, e: DomainEventInput): Promise<void> {
       leadId: e.leadId,
       entityType: e.entityType,
       entityId: e.entityId,
-      data: e.data as Prisma.InputJsonValue,
+      data: e.data,
       actorId: e.actorId,
     },
   });

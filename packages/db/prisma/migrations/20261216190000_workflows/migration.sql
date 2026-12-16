@@ -164,7 +164,7 @@ ALTER TABLE "workflow_versions" ADD CONSTRAINT workflow_versions_number CHECK (n
 ALTER TABLE "workflow_runs" ADD CONSTRAINT workflow_runs_finished
   CHECK ((status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')) = (finished_at IS NOT NULL));
 ALTER TABLE "workflow_runs" ADD CONSTRAINT workflow_runs_resume CHECK (status <> 'RUNNING' OR resume_at IS NOT NULL);
-ALTER TABLE "workflow_step_runs" ADD CONSTRAINT workflow_step_runs_attempts CHECK (attempts BETWEEN 1 AND 10 AND index >= 0);
+ALTER TABLE "workflow_step_runs" ADD CONSTRAINT workflow_step_runs_attempts CHECK (attempts BETWEEN 0 AND 1000 AND index >= 0);
 -- The engine looks for events not yet dispatched and runs that are due.
 CREATE INDEX domain_events_pending ON domain_events (organization_id, occurred_at) WHERE dispatched_at IS NULL;
 CREATE INDEX workflow_runs_due ON workflow_runs (organization_id, resume_at) WHERE status = 'RUNNING';
