@@ -29,6 +29,23 @@ const calls: Call[] = [
     perm: 'org:update',
     run: async (t, tk) => (await t.http().patch('/api/v1/organization').auth(tk, bearer).send({ timezone: 'Asia/Kolkata' })).status,
   },
+  {
+    name: 'GET /organization/security',
+    perm: 'org:read',
+    run: async (t, tk) => (await t.http().get('/api/v1/organization/security').auth(tk, bearer)).status,
+  },
+  {
+    name: 'PATCH /organization/security',
+    perm: 'org:update',
+    run: async (t, tk) =>
+      (
+        await t
+          .http()
+          .patch('/api/v1/organization/security')
+          .auth(tk, bearer)
+          .send({ methods: ['totp', 'email'], requiredRoleKeys: [] })
+      ).status,
+  },
   { name: 'GET /companies', perm: 'org:read', run: async (t, tk) => (await t.http().get('/api/v1/companies').auth(tk, bearer)).status },
   {
     name: 'POST /companies',
