@@ -77,6 +77,7 @@ Output goes to `out/`: `videos/<flow>.webm`, `issues.jsonl` and `issues/*.png`, 
 | `HEADED` | off | `1` opens a visible browser |
 | `SLOWMO` | `120` | Milliseconds between actions |
 | `CAPTION_SCALE` | `1` | Multiplies how long each caption stays |
+| `STEP_SHOTS` | off | Set to `1` to save a full-page screenshot at every caption in `out/steps/` |
 | `OUT_DIR` | `./out` | Where videos and issues go |
 
 ## The SAMPLE event sender

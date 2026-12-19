@@ -28,7 +28,7 @@ const L = require('../lib');
     await L.caption(page, 'Three steps: a task, a note and an email, with placeholders filled from the lead', 2600);
     await page.getByRole('button', { name: 'Save as draft' }).click();
     await page.waitForTimeout(1500);
-    const err = page.getByRole('alert');
+    const err = page.locator('main [role="alert"]');
     if (await L.shows(err, 1500) && (await err.first().innerText()).trim()) await L.issue(run, { severity: 'Medium', title: 'Workflow could not be saved', step: 'Workflow builder save', detail: await err.first().innerText() });
     await page.getByRole('button', { name: 'Switch on' }).click();
     await page.waitForTimeout(1200);

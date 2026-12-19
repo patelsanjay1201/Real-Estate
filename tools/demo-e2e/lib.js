@@ -57,6 +57,8 @@ const CAPTION_SCRIPT = () => {
 };
 
 const issues = [];
+let current = null;
+let shot = 0;
 
 async function start(flowName) {
   const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: Number(process.env.SLOWMO ?? 120) });
@@ -74,6 +76,8 @@ async function start(flowName) {
   page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
   page.on('response', (r) => { if (r.status() >= 500) errors.push(`HTTP ${r.status()} ${r.request().method()} ${r.url()}`); });
   const run = { browser, context, page, flowName, errors };
+  current = run;
+  shot = 0;
   return run;
 }
 
@@ -81,6 +85,11 @@ async function caption(page, text, holdMs = 1600) {
   console.log(`  • ${text}`);
   await page.evaluate((t) => window.__demoCaption?.(t), text).catch(() => {});
   await page.waitForTimeout(holdMs * Number(process.env.CAPTION_SCALE ?? 1));
+  if (process.env.STEP_SHOTS && current) {
+    fs.mkdirSync(path.join(OUT, 'steps'), { recursive: true });
+    const name = `${current.flowName}-${String(++shot).padStart(2, '0')}.png`;
+    await page.screenshot({ path: path.join(OUT, 'steps', name), fullPage: true }).catch(() => {});
+  }
 }
 
 async function finish(run) {
