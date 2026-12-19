@@ -34,11 +34,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
-  const summary = useTaskSummary(status === 'authenticated' && !!me?.permissions.includes('task:read'));
+  // A role that requires two-step sign-in keeps everything closed until it is set up (the API enforces this too).
+  const mfaSetupNeeded = !!me?.mfa?.required && !me.mfa.enabled;
+  const summary = useTaskSummary(status === 'authenticated' && !mfaSetupNeeded && !!me?.permissions.includes('task:read'));
 
   useEffect(() => {
     if (status === 'anonymous') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-  }, [status, router, pathname]);
+    else if (status === 'authenticated' && mfaSetupNeeded && pathname !== '/account/security') router.replace('/account/security');
+  }, [status, router, pathname, mfaSetupNeeded]);
 
   if (status !== 'authenticated' || !me) {
     return (
@@ -48,7 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const nav = NAV.filter((n) => !n.permission || can(n.permission));
+  const nav = mfaSetupNeeded ? [] : NAV.filter((n) => !n.permission || can(n.permission));
   const activeOrg = me.organizations.find((o) => o.id === me.activeOrganizationId);
 
   return (
@@ -117,7 +120,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="text-sm font-medium text-slate-800">{activeOrg?.name}</span>
           )}
           <div className="ml-auto flex items-center gap-3 text-sm">
-            <span className="hidden text-slate-600 sm:inline">{me.user.fullName}</span>
+            <Link href="/account/security" className="hidden text-slate-600 hover:underline sm:inline" title="Account security">
+              {me.user.fullName}
+            </Link>
             <button onClick={() => void logout()} className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50">
               Sign out
             </button>

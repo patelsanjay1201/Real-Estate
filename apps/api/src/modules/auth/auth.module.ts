@@ -6,6 +6,8 @@ import { AuthGuard } from '../access/auth.guard';
 import { PermissionsGuard } from '../access/permissions.guard';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { SecretBox } from '../../infrastructure/secrets/secret-box';
+import { MfaService } from './mfa/mfa.service';
 import { PasswordResetService } from './password-reset.service';
 import { PasswordService } from './password.service';
 
@@ -25,9 +27,11 @@ import { PasswordService } from './password.service';
     AuthService,
     PasswordService,
     PasswordResetService,
+    MfaService,
+    SecretBox,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
-  exports: [AuthService, PasswordService],
+  exports: [AuthService, PasswordService, MfaService],
 })
 export class AuthModule {}

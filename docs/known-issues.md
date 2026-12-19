@@ -2,7 +2,8 @@
 
 | Item | Impact | Plan |
 | --- | --- | --- |
-| TOTP MFA not built | Owner, Admin and Finance accounts rely on passwords only | Milestone 1.1b, before any production tenant |
+| No administrator reset for two-step sign-in | A person who loses both their phone and their recovery codes cannot sign in; MFA secrets are per person across organizations, so one organization's admin should not clear them | A platform operator clears `mfa_secret`, `mfa_enabled_at` and the person's `mfa_recovery_codes` (audited) after checking identity; add a platform CLI command |
+| Two-step sign-in needs SECRETS_KEY | Without it MFA cannot be set up and the role requirement is not enforced (a warning is logged); production refuses to start with `MFA_REQUIRED_ROLES` set and no key | Set SECRETS_KEY everywhere real people sign in |
 | Access tokens are HS256 (shared secret) | Fine for one API; other services cannot verify tokens without the secret | Move to asymmetric keys (ES256 with `kid` rotation) when a second service verifies tokens |
 | Email has only `log` and `smtp` adapters | Invitations are not delivered unless SMTP is configured | Matches the free-first plan; provider adapters added in Phase 2 |
 | No browser end-to-end tests in CI | UI regressions can slip through | Add Playwright in Milestone 1.3, once lead flows exist |

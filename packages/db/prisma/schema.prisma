@@ -151,19 +151,27 @@ model Team {
 
 /// A login identity. Global (not tenant-owned): one person can work for several organizations.
 model User {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  email           String    @unique
-  fullName        String    @map("full_name")
-  passwordHash    String?   @map("password_hash")
-  failedLogins    Int       @default(0) @map("failed_logins")
-  lockedUntil     DateTime? @map("locked_until") @db.Timestamptz(3)
-  isPlatformAdmin Boolean   @default(false) @map("is_platform_admin")
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  email            String    @unique
+  fullName         String    @map("full_name")
+  passwordHash     String?   @map("password_hash")
+  failedLogins     Int       @default(0) @map("failed_logins")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
+  isPlatformAdmin  Boolean   @default(false) @map("is_platform_admin")
+  /// TOTP secret sealed with SECRETS_KEY (AES-256-GCM, bound to the user); null until MFA is switched on.
+  mfaSecret        String?   @map("mfa_secret")
+  /// Secret shown during setup, kept until the first code proves the authenticator app has it.
+  mfaPendingSecret String?   @map("mfa_pending_secret")
+  mfaEnabledAt     DateTime? @map("mfa_enabled_at") @db.Timestamptz(3)
+  /// Last 30-second time step accepted, so a code cannot be used twice.
+  mfaLastStep      Int?      @map("mfa_last_step")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships         Membership[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  mfaRecoveryCodes    MfaRecoveryCode[]
 
   @@map("users")
 }
@@ -325,6 +333,20 @@ model PasswordResetToken {
 
   @@index([userId, createdAt])
   @@map("password_reset_tokens")
+}
+
+/// One-time codes for signing in when the authenticator app is lost. Global, like users; only SHA-256 hashes are stored.
+model MfaRecoveryCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("mfa_recovery_codes")
 }
 
 /// Append-only. The application role has no UPDATE or DELETE grant on this table.

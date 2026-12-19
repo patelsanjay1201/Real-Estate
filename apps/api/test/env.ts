@@ -8,6 +8,8 @@ process.env.REDIS_URL ??= 'redis://localhost:6379/15';
 process.env.JWT_ACCESS_SECRET ??= 'test-secret-test-secret-test-secret-0123456789';
 process.env.LOGIN_MAX_FAILURES ??= '5';
 process.env.JOBS_ENABLED ??= 'false';
+// MFA is optional in tests; the MFA suite turns the role requirement on itself (test/mfa-required-env.ts).
+process.env.MFA_REQUIRED_ROLES ??= '';
 process.env.INBOUND_EMAIL_ADDRESS ??= 'leads@inbound.test';
 process.env.META_LEADS_PROVIDER ??= 'graph';
 process.env.META_APP_SECRET ??= 'test-meta-app-secret-0123456789';

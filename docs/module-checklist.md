@@ -4,7 +4,7 @@ Definition of Done: see the project instructions, section 21. "Done" here means 
 
 | Milestone | Module | Status | Notes |
 | --- | --- | --- | --- |
-| 1.1 | Authentication | Built, tested | Login, rotating refresh with reuse detection, logout, lockout, organization switch, self-service password reset (one-time 30-minute email link, ends all sessions, clears lockout). MFA is open (known issues). |
+| 1.1 | Authentication | Built, tested | Login, rotating refresh with reuse detection, logout, lockout, organization switch, self-service password reset (one-time 30-minute email link, ends all sessions, clears lockout). TOTP two-step sign-in (authenticator apps, 10 one-time recovery codes, codes accepted once, wrong codes count towards lockout), required for the roles in `MFA_REQUIRED_ROLES` (default Owner, Admin, Finance): until set up, the API answers `MFA_ENROLLMENT_REQUIRED` everywhere except Account security. |
 | 1.1 | Organization hierarchy | Built, tested | Organization, Company, Branch, Department, Team; create, list, update. Delete and archive not yet. |
 | 1.1 | Users and members | Built, tested | Invite, accept, update roles, deactivate; last-owner and escalation rules. |
 | 1.1 | Roles and permissions | Built, tested | 9 system roles seeded per organization, custom roles, no privilege escalation. |

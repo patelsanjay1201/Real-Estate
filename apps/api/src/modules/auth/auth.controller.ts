@@ -3,11 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { Public, Tenant } from '../../common/decorators';
+import { AllowWithoutMfa, Public, Tenant } from '../../common/decorators';
 import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { ForgotPasswordDto, LoginDto, ResetPasswordDto, SwitchOrganizationDto } from './auth.dto';
+import { ForgotPasswordDto, LoginDto, MfaCodeDto, MfaDisableDto, MfaVerifyDto, ResetPasswordDto, SwitchOrganizationDto } from './auth.dto';
 import { AuthService, IssuedSession, RequestMeta } from './auth.service';
+import type { MfaState } from './mfa/mfa.service';
+import { MfaService } from './mfa/mfa.service';
 import { PasswordResetService } from './password-reset.service';
 
 export const REFRESH_COOKIE = 'reos_rt';
@@ -22,6 +24,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly db: PrismaService,
     private readonly resets: PasswordResetService,
+    private readonly mfa: MfaService,
     config: ConfigService,
   ) {
     this.secureCookie = config.get('NODE_ENV') === 'production';
@@ -32,7 +35,19 @@ export class AuthController {
   @Post('auth/login')
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.withCookie(res, await this.auth.login(dto, meta(req)));
+    const result = await this.auth.login(dto, meta(req));
+    // Accounts with MFA get a short-lived challenge instead of a session: no cookie, no access token.
+    if ('challenge' in result) return result.challenge;
+    return this.withCookie(res, result.issued);
+  }
+
+  /** Second step for accounts with two-step sign-in: the challenge from /auth/login plus a code. */
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('auth/mfa/verify')
+  @HttpCode(200)
+  async verifyMfa(@Body() dto: MfaVerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.withCookie(res, await this.auth.verifyMfa(dto.mfaToken, dto.code, meta(req)));
   }
 
   @Public()
@@ -69,8 +84,9 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @AllowWithoutMfa()
   @Get('me')
-  async me(@Tenant() ctx: TenantContext) {
+  async me(@Tenant() ctx: TenantContext, @Req() req: Request & { mfa?: MfaState }) {
     const user = await this.db.global((tx) => tx.user.findUniqueOrThrow({ where: { id: ctx.userId } }));
     const memberships = await this.auth.activeMemberships(ctx.userId);
     return {
@@ -80,10 +96,55 @@ export class AuthController {
       permissions: [...ctx.permissions].sort(),
       scope: ctx.scope,
       organizations: memberships.map((m) => m.organization),
+      mfa: req.mfa ?? { enabled: false, required: false },
     };
   }
 
   @ApiBearerAuth()
+  @AllowWithoutMfa()
+  @Get('me/mfa')
+  mfaStatus(@Tenant() ctx: TenantContext, @Req() req: Request & { mfa?: MfaState }) {
+    return this.mfa.status(ctx.userId, !!req.mfa?.required);
+  }
+
+  /** Returns a new secret and otpauth URL for the authenticator app; nothing changes until /me/mfa/enable. */
+  @ApiBearerAuth()
+  @AllowWithoutMfa()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('me/mfa/setup')
+  @HttpCode(200)
+  setupMfa(@Tenant() ctx: TenantContext) {
+    return this.mfa.beginSetup(ctx);
+  }
+
+  /** Confirms setup with the first code. Returns ten recovery codes, shown only this once. */
+  @ApiBearerAuth()
+  @AllowWithoutMfa()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('me/mfa/enable')
+  @HttpCode(200)
+  enableMfa(@Tenant() ctx: TenantContext, @Body() dto: MfaCodeDto) {
+    return this.mfa.enable(ctx, dto.code);
+  }
+
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('me/mfa/recovery-codes')
+  @HttpCode(200)
+  regenerateRecoveryCodes(@Tenant() ctx: TenantContext, @Body() dto: MfaCodeDto) {
+    return this.mfa.regenerateRecoveryCodes(ctx, dto.code);
+  }
+
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('me/mfa/disable')
+  @HttpCode(204)
+  async disableMfa(@Tenant() ctx: TenantContext, @Body() dto: MfaDisableDto, @Req() req: Request & { mfa?: MfaState }) {
+    await this.mfa.disable(ctx, !!req.mfa?.required, dto.password, dto.code);
+  }
+
+  @ApiBearerAuth()
+  @AllowWithoutMfa()
   @Post('me/switch-organization')
   @HttpCode(200)
   async switchOrganization(
