@@ -1,0 +1,12 @@
+{
+  "Sign in as Vikram Mehta (Sales Head)": "सेल्स हेड, विक्रम मेहता, साइन इन करते हैं।",
+  "Vikram (Sales Head): funnel, sources, campaigns, first response, pipeline, bookings, collections": "विक्रम के सामने पूरा बिज़नेस एक जगह: फ़नल, सोर्स, कैंपेन, पहला रिस्पॉन्स, पाइपलाइन, बुकिंग्स और कलेक्शन।",
+  "Sources and campaigns with conversion": "किस सोर्स और किस कैंपेन से कितनी लीड्स बुकिंग तक पहुँचीं।",
+  "First response times against the SLA, open pipeline by stage": "पहली कॉल में कितना समय लगा, एस एल ए के मुकाबले, और हर स्टेज पर खुली पाइपलाइन।",
+  "Bookings, discounts, site visits and the team table": "बुकिंग्स, डिस्काउंट, साइट विज़िट्स, और पूरी टीम का हिसाब।",
+  "Likely to book: a model trained on the company's own past leads": "लाइकली टू बुक: कंपनी की अपनी पुरानी लीड्स से सीखा हुआ मॉडल।",
+  "A new company needs history first: 50 past leads and 5 bookings": "नई कंपनी के लिए पहले थोड़ा इतिहास चाहिए: पचास पुरानी लीड्स और पाँच बुकिंग्स।",
+  "AI assistant: answers only from read-only tools with the same permissions and data scope": "ए आई असिस्टेंट सिर्फ़ उन्हीं आँकड़ों से जवाब देता है, जो उस व्यक्ति को देखने की इजाज़त है।",
+  "The language model is not connected on this server": "इस डेमो सर्वर पर लैंग्वेज मॉडल जुड़ा नहीं है, इसलिए यहाँ जवाब नहीं दिखता।",
+  "End of this flow": "यानी फ़ैसले अंदाज़े से नहीं, असली आँकड़ों से।"
+}

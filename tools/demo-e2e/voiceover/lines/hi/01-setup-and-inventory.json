@@ -1,0 +1,23 @@
+{
+  "Sign in as Sanjay Patel (Org Owner)": "कंपनी के मालिक, संजय पटेल, साइन इन करते हैं।",
+  "The owner lands on the overview: tasks, access and data scope": "ओवरव्यू पर उनके टास्क, उनका एक्सेस और उनका डेटा स्कोप दिखता है।",
+  "Organization: company, branch, department and team structure (built for the demo)": "ऑर्गनाइज़ेशन पेज पर कंपनी, ब्रांच, डिपार्टमेंट और टीम का पूरा ढाँचा है। यह डेमो के लिए बनाया गया है।",
+  "Each team has a manager; data scope follows this structure": "हर टीम का एक मैनेजर है, और कौन क्या देख सकता है, यह इसी ढाँचे से तय होता है।",
+  "Members: one person per role, each invited by email and accepted": "मेंबर्स में हर रोल के लिए एक व्यक्ति है। सबको ईमेल से इनवाइट किया गया, और सबने इनवाइट स्वीकार किया।",
+  "Nine system roles with fixed permissions; custom roles can be added": "नौ सिस्टम रोल हैं, जिनकी परमिशन तय हैं। ज़रूरत हो तो अपने रोल भी बनाए जा सकते हैं।",
+  "Create the first project: Skyline Residency, Baner, Pune": "पहला प्रोजेक्ट बनाते हैं: स्काईलाइन रेज़िडेंसी, बानेर, पुणे।",
+  "Setup: towers and unit types": "सेटअप में टावर और यूनिट टाइप जोड़े जाते हैं।",
+  "Import 24 units at once from a spreadsheet (all or nothing)": "स्प्रेडशीट से एक साथ चौबीस यूनिट इम्पोर्ट होती हैं। एक भी गलती हो, तो कुछ भी सेव नहीं होता।",
+  "Units imported": "यूनिट्स इम्पोर्ट हो गईं।",
+  "Price list: the owner prepares launch prices (maker)": "प्राइस लिस्ट: मालिक लॉन्च की कीमतें तैयार करते हैं।",
+  "Submitted for approval. The maker cannot approve their own price list": "मंज़ूरी के लिए भेज दी गई। जो प्राइस लिस्ट बनाता है, वह उसे खुद मंज़ूर नहीं कर सकता।",
+  "Sign in as Vikram Mehta (Sales Head)": "सेल्स हेड, विक्रम मेहता, साइन इन करते हैं।",
+  "Vikram (Sales Head) reviews the prices and approves (checker)": "विक्रम कीमतें जाँचते हैं, और मंज़ूरी देते हैं।",
+  "Prices are now live on every unit": "अब हर यूनिट पर मंज़ूर की गई कीमत लागू है।",
+  "Inventory grid: every unit by tower and floor, coloured by status": "इन्वेंटरी ग्रिड में हर यूनिट, टावर और फ़्लोर के हिसाब से, उसकी स्थिति के रंग में दिखती है।",
+  "Unit A-501: area, facing and approved price": "यूनिट ए पाँच सौ एक: एरिया, दिशा और मंज़ूर कीमत।",
+  "Held for 24 hours: nobody else can hold or book it meanwhile": "यूनिट चौबीस घंटे के लिए होल्ड है। तब तक कोई और इसे होल्ड या बुक नहीं कर सकता।",
+  "Hold released: the unit is available again": "होल्ड हटाया, और यूनिट फिर से उपलब्ध है।",
+  "Audit log: every change above, who did it and when (append-only)": "ऑडिट लॉग में ऊपर का हर बदलाव दर्ज है: किसने किया, और कब। इसे कोई मिटा नहीं सकता।",
+  "End of this flow": "यानी प्रोजेक्ट, यूनिट्स और कीमतें, सब एक जगह, और हर बदलाव का हिसाब।"
+}

@@ -1,0 +1,16 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "संस्था की एडमिन, नेहा शर्मा, साइन इन करती हैं।",
+  "Organization: company, branches, departments and teams. Data scope follows this tree": "ऑर्गनाइज़ेशन: कंपनी, ब्रांच, डिपार्टमेंट और टीमें। कौन क्या देखेगा, यह इसी ढाँचे से तय होता है।",
+  "A new site office opens: add it as a branch": "नया साइट ऑफ़िस खुला है: उसे ब्रांच के रूप में जोड़ते हैं।",
+  "Branch added": "ब्रांच जुड़ गई।",
+  "Members: everyone in the company, with their role and status": "मेंबर्स: कंपनी का हर व्यक्ति, उसके रोल और स्टेटस के साथ।",
+  "Invite a new sales executive; he sets his own password from the email": "नए सेल्स एग्ज़िक्यूटिव को इनवाइट करते हैं। वे ईमेल से अपना पासवर्ड खुद बनाएँगे।",
+  "Invitation sent. Nobody can give a role more rights than they hold themselves": "इनविटेशन चला गया। कोई भी किसी को अपने से ज़्यादा अधिकार नहीं दे सकता।",
+  "Roles: what each role may do, and how much data it sees (own, team, branch, company)": "रोल्स: हर रोल क्या कर सकता है, और कितना डेटा देख सकता है: अपना, टीम का, ब्रांच का या पूरी कंपनी का।",
+  "Only roles with \"customer:pii:read\" see full phone numbers and emails": "पूरे फ़ोन नंबर और ईमेल, सिर्फ़ उन्हीं रोल्स को दिखते हैं, जिन्हें इसकी इजाज़त है।",
+  "The onboarding checklist every confirmed booking starts with": "वह ऑनबोर्डिंग चेकलिस्ट, जिससे हर कन्फ़र्म बुकिंग शुरू होती है।",
+  "Add a step: home loan sanction letter, due 21 days after the booking": "एक स्टेप जोड़ते हैं: होम लोन सैंक्शन लेटर, बुकिंग के इक्कीस दिन के अंदर।",
+  "Saved: bookings approved from now on get the new step; running checklists keep theirs": "सेव हो गया। अब से मंज़ूर होने वाली बुकिंग्स में नया स्टेप होगा, चल रही चेकलिस्ट वैसी ही रहेंगी।",
+  "The audit log: who changed what and when, including every setting above": "ऑडिट लॉग: किसने क्या बदला, और कब, ऊपर की हर सेटिंग समेत।",
+  "End of this flow": "यानी कंपनी के नियम, कंपनी के हाथ में, बिना डेवलपर के।"
+}

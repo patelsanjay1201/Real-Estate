@@ -1,0 +1,21 @@
+{
+  "Sign in as Sanjay Patel (Org Owner)": "कंपनी के मालिक, संजय पटेल, साइन इन करते हैं।",
+  "Sanjay (Owner) decides how people prove it is them after their password": "संजय तय करते हैं कि पासवर्ड के बाद लोग अपनी पहचान कैसे साबित करेंगे।",
+  "Authenticator app or email code; Finance must use one, because Finance confirms money": "ऑथेंटिकेटर ऐप या ईमेल कोड। फ़ाइनेंस के लिए यह ज़रूरी है, क्योंकि फ़ाइनेंस पैसे कन्फ़र्म करता है।",
+  "Saved, and written to the audit log": "सेव हो गया, और ऑडिट लॉग में दर्ज भी।",
+  "Sign in as Divya Rao (Finance)": "फ़ाइनेंस से, दिव्या राव, साइन इन करती हैं।",
+  "Divya (Finance) must turn on two-step sign-in before anything else opens": "दिव्या को पहले टू-स्टेप साइन-इन चालू करना होगा। उससे पहले कुछ और नहीं खुलेगा।",
+  "A 6-digit code arrives by email; it works for 10 minutes": "छह अंकों का कोड ईमेल पर आता है, जो दस मिनट तक चलता है।",
+  "Turned on. Recovery codes are shown once, for a lost phone or mailbox": "चालू हो गया। रिकवरी कोड सिर्फ़ एक बार दिखते हैं, ताकि फ़ोन या मेल खो जाए, तब भी काम चले।",
+  "Next time Divya signs in, the password alone is not enough": "अगली बार दिव्या साइन इन करती हैं, तो सिर्फ़ पासवर्ड काफ़ी नहीं।",
+  "She asks for a code by email and enters it": "वे ईमेल पर कोड मँगाती हैं, और उसे डालती हैं।",
+  "Signed in. Wrong codes are limited, and every sign-in is recorded": "साइन इन हो गया। गलत कोड की कोशिशें सीमित हैं, और हर साइन-इन दर्ज होता है।",
+  "Sign in as Meera Kapoor (Marketing Manager)": "मार्केटिंग मैनेजर, मीरा कपूर, साइन इन करती हैं।",
+  "Meera (Marketing Manager) sees campaigns and leads, but phone numbers and emails are masked": "मीरा कैंपेन और लीड्स देख सकती हैं, लेकिन फ़ोन नंबर और ईमेल छिपे हुए हैं।",
+  "On the lead too: enough to tell customers apart, not enough to call them": "लीड के पेज पर भी। ग्राहकों को पहचानने लायक, पर कॉल करने लायक नहीं।",
+  "Pooja forgot her password": "पूजा अपना पासवर्ड भूल गई हैं।",
+  "The same answer whether or not the email exists, so nobody can probe for accounts": "ईमेल हो या न हो, जवाब एक ही आता है, ताकि कोई अकाउंट्स का पता न लगा सके।",
+  "The emailed link works once, for 30 minutes": "ईमेल वाला लिंक सिर्फ़ एक बार, और तीस मिनट तक चलता है।",
+  "New password set: her other sessions are signed out and she gets a confirmation email": "नया पासवर्ड सेट हो गया। बाकी सब जगह से वे साइन आउट हो गईं, और उन्हें कन्फ़र्मेशन ईमेल मिला।",
+  "End of this flow": "यानी ग्राहकों का डेटा और कंपनी का पैसा, दोनों सुरक्षित।"
+}

@@ -1,0 +1,18 @@
+{
+  "Sign in as Anjali Iyer (Sales Manager)": "Anjali Iyer, the sales manager, signs in.",
+  "A-602 is Amit's, so it is not even offered. Two people cannot book one flat": "A six-oh-two belongs to Ameet, so it is not even offered. Two people cannot book one flat.",
+  "Anjali requests a booking at 8% below the list price": "Anjali requests a booking at eight percent below the list price.",
+  "The unit is reserved while it waits, and Anjali cannot approve her own request": "The unit is reserved while it waits, and Anjali cannot approve her own request.",
+  "Sign in as Vikram Mehta (Sales Head)": "Vikram Mehta, the sales head, signs in.",
+  "Vikram (Sales Head) sees bookings waiting for approval": "Vikram sees the bookings waiting for approval.",
+  "Too big a discount: he rejects it, with the reason": "The discount is too big. He rejects it, with the reason.",
+  "Rejected: the reason is on the timeline and the unit is available again": "Rejected. The reason is on the timeline, and the unit is available again.",
+  "Sign in as Suresh Patil (CRM Executive)": "Suresh Patil, the C R M executive, signs in.",
+  "Suresh records Amit's cheque for the agreement installment": "Suresh records Ameet's cheque for the agreement installment.",
+  "Sign in as Divya Rao (Finance)": "Divya Rao, from Finance, signs in.",
+  "Divya (Finance) checks the bank statement: the cheque bounced": "Divya checks the bank statement. The cheque bounced.",
+  "Rejected: it never counts as received, and the installment stays due": "Rejected. It never counts as received, and the installment stays due.",
+  "This customer bought elsewhere: closing a lead as lost needs a reason": "This customer bought elsewhere. Closing a lead as lost needs a reason.",
+  "Closed lost: the reason is on the timeline and the lead leaves the open pipeline": "Closed lost. The reason is on the timeline, and the lead leaves the open pipeline.",
+  "End of this flow": "So when something goes wrong, the system stops it, and every decision keeps its reason."
+}

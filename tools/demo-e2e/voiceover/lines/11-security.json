@@ -1,0 +1,21 @@
+{
+  "Sign in as Sanjay Patel (Org Owner)": "Sanjay Patel, the owner, signs in.",
+  "Sanjay (Owner) decides how people prove it is them after their password": "Sanjay decides how people prove who they are after their password.",
+  "Authenticator app or email code; Finance must use one, because Finance confirms money": "An authenticator app or an email code. Finance must use one, because Finance confirms money.",
+  "Saved, and written to the audit log": "Saved, and written to the audit log.",
+  "Sign in as Divya Rao (Finance)": "Divya Rao, from Finance, signs in.",
+  "Divya (Finance) must turn on two-step sign-in before anything else opens": "Divya must turn on two-step sign-in before anything else opens.",
+  "A 6-digit code arrives by email; it works for 10 minutes": "A six-digit code arrives by email. It works for ten minutes.",
+  "Turned on. Recovery codes are shown once, for a lost phone or mailbox": "It's on. Recovery codes are shown once, for a lost phone or mailbox.",
+  "Next time Divya signs in, the password alone is not enough": "Next time Divya signs in, her password alone is not enough.",
+  "She asks for a code by email and enters it": "She asks for a code by email, and enters it.",
+  "Signed in. Wrong codes are limited, and every sign-in is recorded": "She's in. Wrong codes are limited, and every sign-in is recorded.",
+  "Sign in as Meera Kapoor (Marketing Manager)": "Meera Kapoor, the marketing manager, signs in.",
+  "Meera (Marketing Manager) sees campaigns and leads, but phone numbers and emails are masked": "Meera sees campaigns and leads, but phone numbers and emails are masked.",
+  "On the lead too: enough to tell customers apart, not enough to call them": "On the lead too. Enough to tell customers apart, not enough to call them.",
+  "Pooja forgot her password": "Pooja has forgotten her password.",
+  "The same answer whether or not the email exists, so nobody can probe for accounts": "The answer is the same whether or not the email exists, so nobody can probe for accounts.",
+  "The emailed link works once, for 30 minutes": "The emailed link works once, for thirty minutes.",
+  "New password set: her other sessions are signed out and she gets a confirmation email": "The new password is set. Her other sessions are signed out, and she gets a confirmation email.",
+  "End of this flow": "So customer data and company money both stay protected."
+}
