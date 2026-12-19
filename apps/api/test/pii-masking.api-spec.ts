@@ -1,3 +1,4 @@
+import { inventory, PRICE } from './booking-fixture';
 import { addMember, createTestApp, newOrg, resetDatabase, TestApp } from './harness';
 
 const api = '/api/v1';
@@ -120,5 +121,79 @@ describe('Customer phone and email masking', () => {
   it('still finds a lead by its real phone number for a masked member', async () => {
     const res = await t.http().get(`${api}/leads`).query({ q: '9812345678' }).auth(tk.marketing, bearer).expect(200);
     expect(res.body.data.map((l: { id: string }) => l.id)).toContain(leadId);
+  });
+  it('masks the phone on bookings, site visits, overdue payments, onboarding and the portal access card', async () => {
+    const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+    const inv = await inventory(t, tk.owner, tk.head);
+    const [unit] = await inv.units(1);
+    const visit = await t
+      .http()
+      .post(`${api}/leads/${leadId}/site-visits`)
+      .auth(tk.exec, bearer)
+      .send({ projectId: inv.projectId, scheduledAt: new Date(Date.now() + 30 * 3_600_000).toISOString() })
+      .expect(201);
+    const booking = await t
+      .http()
+      .post(`${api}/leads/${leadId}/bookings`)
+      .auth(tk.exec, bearer)
+      .send({ unitId: unit, agreedPriceMinor: PRICE })
+      .expect(201);
+    const bookingId = booking.body.data.id as string;
+    await t.http().post(`${api}/bookings/${bookingId}/approve`).auth(tk.owner, bearer).expect(200);
+    await t
+      .http()
+      .put(`${api}/bookings/${bookingId}/payment-plan`)
+      .auth(tk.exec, bearer)
+      .send({ installments: [{ name: 'On booking', dueDate: day(-5), amountMinor: PRICE }] })
+      .expect(200);
+    await t.http().post(`${api}/bookings/${bookingId}/payment-plan/submit`).auth(tk.exec, bearer).expect(200);
+    await t.http().post(`${api}/bookings/${bookingId}/payment-plan/approve`).auth(tk.owner, bearer).expect(200);
+
+    const make = (key: string, permissions: string[]) =>
+      t.http().post(`${api}/roles`).auth(tk.owner, bearer).send({ key, name: key, scope: 'ORGANIZATION', permissions }).expect(201);
+    const reads = ['lead:read', 'booking:read', 'visit:read', 'payment:read', 'onboarding:read', 'portal:manage'];
+    await make('post_sales_masked', reads);
+    await make('post_sales_full', [...reads, 'customer:pii:read']);
+    const masked = (await addMember(t, tk.owner, 'pii', ['post_sales_masked'], 'ps-masked@pii.test')).token;
+    const full = (await addMember(t, tk.owner, 'pii', ['post_sales_full'], 'ps-full@pii.test')).token;
+
+    const views = [
+      '/bookings',
+      `/bookings/${bookingId}`,
+      `/leads/${leadId}/bookings`,
+      `/site-visits?from=${new Date(Date.now() - 86_400_000).toISOString()}&to=${new Date(Date.now() + 5 * 86_400_000).toISOString()}`,
+      `/site-visits/${visit.body.data.id}`,
+      `/leads/${leadId}/site-visits`,
+      '/dues',
+      '/onboarding',
+      `/bookings/${bookingId}/onboarding`,
+    ];
+    for (const path of views) {
+      const m = await t.http().get(`${api}${path}`).auth(masked, bearer);
+      expect([path, m.status, m.body.detail]).toEqual([path, 200, undefined]);
+      expect([path, JSON.stringify(m.body).includes('9812345678')]).toEqual([path, false]);
+      expect([path, JSON.stringify(m.body).includes('+91*******678')]).toEqual([path, true]);
+      const f = await t.http().get(`${api}${path}`).auth(full, bearer).expect(200);
+      expect([path, JSON.stringify(f.body).includes(PHONE)]).toEqual([path, true]);
+    }
+
+    const card = (await t.http().get(`${api}/leads/${leadId}/portal-access`).auth(masked, bearer).expect(200)).body.data;
+    expect(card).toMatchObject({ contactEmail: 'r***@gmail.com', masked: true });
+    expect((await t.http().get(`${api}/leads/${leadId}/portal-access`).auth(full, bearer).expect(200)).body.data).toMatchObject({
+      contactEmail: EMAIL,
+      masked: false,
+    });
+    // The mask must never become the customer's sign-in address; leaving the email out uses the real one.
+    const bad = await t
+      .http()
+      .post(`${api}/leads/${leadId}/portal-access`)
+      .auth(masked, bearer)
+      .send({ email: 'r***@gmail.com' })
+      .expect(422);
+    expect(bad.body.code).toBe('EMAIL_MASKED');
+    const granted = await t.http().post(`${api}/leads/${leadId}/portal-access`).auth(masked, bearer).send({}).expect(201);
+    expect(granted.body.data.email).toBe('r***@gmail.com');
+    const real = await t.http().get(`${api}/leads/${leadId}/portal-access`).auth(full, bearer).expect(200);
+    expect(real.body.data.account.email).toBe(EMAIL);
   });
 });

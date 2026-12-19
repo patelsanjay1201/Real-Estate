@@ -2,17 +2,21 @@ import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Q
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, Tenant } from '../../common/decorators';
 import { businessRule } from '../../common/errors';
+import { piiFor } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import * as D from './bookings.dto';
 import { BookingsService, type BookingRow } from './bookings.service';
 
+/** Phone numbers are masked for members without customer:pii:read (common/pii.ts). */
+type Pii = ReturnType<typeof piiFor>;
+
 const person = (m: { id: string; user: { fullName: string } } | null) => (m ? { id: m.id, fullName: m.user.fullName } : null);
 
-const booking = (b: BookingRow) => ({
+const booking = (b: BookingRow, pii: Pii) => ({
   id: b.id,
   number: `BK-${b.number}`,
   status: b.status,
-  lead: { id: b.lead.id, name: b.lead.contact.fullName, phone: b.lead.contact.phone },
+  lead: { id: b.lead.id, name: b.lead.contact.fullName, phone: pii.phone(b.lead.contact.phone) },
   project: b.project,
   unit: {
     id: b.unit.id,
@@ -78,25 +82,25 @@ export class BookingsController {
   @RequirePermissions('booking:read')
   async list(@Tenant() ctx: TenantContext, @Query() q: D.BookingQuery) {
     const page = await this.bookings.list(ctx, q);
-    return { data: page.data.map(booking), page: page.page };
+    return { data: page.data.map((x) => booking(x, piiFor(ctx))), page: page.page };
   }
 
   @Get('bookings/:id')
   @RequirePermissions('booking:read')
   async get(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
-    return { data: booking(await this.bookings.get(ctx, id)) };
+    return { data: booking(await this.bookings.get(ctx, id), piiFor(ctx)) };
   }
 
   @Get('leads/:id/bookings')
   @RequirePermissions('booking:read')
   async forLead(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
-    return { data: (await this.bookings.forLead(ctx, id)).map(booking) };
+    return { data: (await this.bookings.forLead(ctx, id)).map((x) => booking(x, piiFor(ctx))) };
   }
 
   @Post('leads/:id/bookings')
   @RequirePermissions('booking:create')
   async request(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.RequestBookingDto) {
-    return { data: booking(await this.bookings.request(ctx, id, dto)) };
+    return { data: booking(await this.bookings.request(ctx, id, dto), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/approve')
@@ -104,7 +108,7 @@ export class BookingsController {
   @RequirePermissions('booking:approve')
   @ApiHeader({ name: 'If-Match', required: false })
   async approve(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch?: string) {
-    return { data: booking(await this.bookings.approve(ctx, id, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.approve(ctx, id, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/reject')
@@ -117,7 +121,7 @@ export class BookingsController {
     @Body() dto: D.ReasonDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: booking(await this.bookings.reject(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.reject(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/withdraw')
@@ -130,7 +134,7 @@ export class BookingsController {
     @Body() dto: D.ReasonDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: booking(await this.bookings.withdraw(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.withdraw(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/cancellation')
@@ -143,7 +147,7 @@ export class BookingsController {
     @Body() dto: D.ReasonDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: booking(await this.bookings.requestCancellation(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.requestCancellation(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/cancellation/approve')
@@ -151,7 +155,7 @@ export class BookingsController {
   @RequirePermissions('booking:approve')
   @ApiHeader({ name: 'If-Match', required: false })
   async approveCancellation(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch?: string) {
-    return { data: booking(await this.bookings.approveCancellation(ctx, id, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.approveCancellation(ctx, id, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/cancellation/reject')
@@ -164,7 +168,7 @@ export class BookingsController {
     @Body() dto: D.ReasonDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: booking(await this.bookings.rejectCancellation(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.rejectCancellation(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/agreement/sent')
@@ -177,7 +181,7 @@ export class BookingsController {
     @Body() dto: D.AgreementSentDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: booking(await this.bookings.agreementSent(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.agreementSent(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/agreement/signed')
@@ -190,7 +194,7 @@ export class BookingsController {
     @Body() dto: D.AgreementSignedDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: booking(await this.bookings.agreementSigned(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.agreementSigned(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/agreement/confirm')
@@ -198,7 +202,7 @@ export class BookingsController {
   @RequirePermissions('booking:approve')
   @ApiHeader({ name: 'If-Match', required: false })
   async agreementConfirm(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch?: string) {
-    return { data: booking(await this.bookings.agreementConfirm(ctx, id, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.agreementConfirm(ctx, id, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('bookings/:id/agreement/return')
@@ -211,6 +215,6 @@ export class BookingsController {
     @Body() dto: D.ReasonDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: booking(await this.bookings.agreementReturn(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: booking(await this.bookings.agreementReturn(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 }

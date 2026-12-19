@@ -3,11 +3,15 @@ import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import type { OnboardingStepTemplate } from '@reos/db';
 import { RequirePermissions, Tenant } from '../../common/decorators';
 import { businessRule } from '../../common/errors';
+import { piiFor } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import * as D from './onboarding.dto';
 import { type ChecklistRow, OnboardingService } from './onboarding.service';
 
-const checklist = (c: ChecklistRow) => {
+/** Phone numbers are masked for members without customer:pii:read (common/pii.ts). */
+type Pii = ReturnType<typeof piiFor>;
+
+const checklist = (c: ChecklistRow, pii: Pii) => {
   const now = Date.now();
   const required = c.steps.filter((s) => s.required);
   return {
@@ -21,7 +25,7 @@ const checklist = (c: ChecklistRow) => {
       project: c.booking.project,
       unit: { id: c.booking.unit.id, unitNumber: c.booking.unit.unitNumber, tower: c.booking.unit.tower?.name ?? null },
     },
-    lead: { id: c.booking.lead.id, name: c.booking.lead.contact.fullName, phone: c.booking.lead.contact.phone },
+    lead: { id: c.booking.lead.id, name: c.booking.lead.contact.fullName, phone: pii.phone(c.booking.lead.contact.phone) },
     progress: {
       requiredDone: required.filter((s) => s.status === 'DONE').length,
       required: required.length,
@@ -74,20 +78,20 @@ export class OnboardingController {
   @RequirePermissions('onboarding:read')
   async list(@Tenant() ctx: TenantContext, @Query() q: D.OnboardingQuery) {
     const page = await this.onboarding.list(ctx, q);
-    return { data: page.data.map(checklist), page: page.page };
+    return { data: page.data.map((x) => checklist(x, piiFor(ctx))), page: page.page };
   }
 
   @Get('onboarding/:id')
   @RequirePermissions('onboarding:read')
   async get(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
-    return { data: checklist(await this.onboarding.get(ctx, id)) };
+    return { data: checklist(await this.onboarding.get(ctx, id), piiFor(ctx)) };
   }
 
   @Get('bookings/:id/onboarding')
   @RequirePermissions('onboarding:read')
   async forBooking(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
     const c = await this.onboarding.forBooking(ctx, id);
-    return { data: c ? checklist(c) : null };
+    return { data: c ? checklist(c, piiFor(ctx)) : null };
   }
 
   @Post('onboarding/:id/steps/:stepId/done')
@@ -101,7 +105,9 @@ export class OnboardingController {
     @Body() dto: D.StepDoneDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: checklist(await this.onboarding.step(ctx, id, stepId, 'done', dto.note || undefined, parseIfMatch(ifMatch))) };
+    return {
+      data: checklist(await this.onboarding.step(ctx, id, stepId, 'done', dto.note || undefined, parseIfMatch(ifMatch)), piiFor(ctx)),
+    };
   }
 
   @Post('onboarding/:id/steps/:stepId/skip')
@@ -115,7 +121,7 @@ export class OnboardingController {
     @Body() dto: D.StepReasonDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: checklist(await this.onboarding.step(ctx, id, stepId, 'skip', dto.reason, parseIfMatch(ifMatch))) };
+    return { data: checklist(await this.onboarding.step(ctx, id, stepId, 'skip', dto.reason, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post('onboarding/:id/steps/:stepId/reopen')
@@ -129,7 +135,7 @@ export class OnboardingController {
     @Body() dto: D.StepReasonDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: checklist(await this.onboarding.step(ctx, id, stepId, 'reopen', dto.reason, parseIfMatch(ifMatch))) };
+    return { data: checklist(await this.onboarding.step(ctx, id, stepId, 'reopen', dto.reason, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Get('onboarding-template')
