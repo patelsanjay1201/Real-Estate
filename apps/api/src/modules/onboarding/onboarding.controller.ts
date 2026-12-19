@@ -33,6 +33,7 @@ const checklist = (c: ChecklistRow) => {
       name: s.name,
       description: s.description,
       required: s.required,
+      requirement: s.requirement,
       dueAt: s.dueAt,
       status: s.status,
       note: s.note,
@@ -52,6 +53,7 @@ const template = (t: OnboardingStepTemplate) => ({
   name: t.name,
   description: t.description,
   required: t.required,
+  requirement: t.requirement,
   dueDays: t.dueDays,
 });
 

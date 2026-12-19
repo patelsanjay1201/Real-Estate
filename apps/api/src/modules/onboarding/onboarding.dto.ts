@@ -17,7 +17,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { OnboardingStatus } from '@reos/db';
+import { OnboardingStatus, StepRequirement } from '@reos/db';
 import { PageQuery } from '../../common/pagination';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -44,6 +44,13 @@ export class TemplateStepDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(500) description?: string;
   @ApiProperty() @IsBoolean() required!: boolean;
   @ApiProperty({ description: 'Days after the booking is confirmed' }) @IsInt() @Min(0) @Max(365) dueDays!: number;
+  @ApiPropertyOptional({
+    enum: StepRequirement,
+    description: 'What must be true before the step can be marked done. Default NONE.',
+  })
+  @IsOptional()
+  @IsEnum(StepRequirement)
+  requirement?: StepRequirement;
 }
 
 export class TemplateDto {

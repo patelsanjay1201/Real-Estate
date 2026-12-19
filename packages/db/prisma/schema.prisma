@@ -1433,6 +1433,15 @@ enum OnboardingStatus {
   CANCELLED
 }
 
+/// What must be true before a step can be marked done (fix list F-11, F-23).
+enum StepRequirement {
+  NONE
+  /// Every document attached to the step is verified, and there is at least one.
+  VERIFIED_DOCUMENT
+  /// The booking's payment plan is approved.
+  APPROVED_PAYMENT_PLAN
+}
+
 enum OnboardingStepStatus {
   PENDING
   DONE
@@ -1441,17 +1450,18 @@ enum OnboardingStepStatus {
 
 /// The organization's onboarding checklist: copied into each confirmed booking, so later edits do not change running checklists.
 model OnboardingStepTemplate {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @map("organization_id") @db.Uuid
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
   position       Int
   name           String
   description    String?
   /// A required step cannot be skipped, and the checklist is complete when every required step is done.
-  required       Boolean  @default(true)
+  required       Boolean         @default(true)
+  requirement    StepRequirement @default(NONE)
   /// Days after the booking is confirmed by which the step is due.
-  dueDays        Int      @map("due_days")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  dueDays        Int             @map("due_days")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([organizationId, id])
   @@unique([organizationId, position])
@@ -1489,6 +1499,7 @@ model OnboardingStep {
   name           String
   description    String?
   required       Boolean
+  requirement    StepRequirement      @default(NONE)
   dueAt          DateTime             @map("due_at") @db.Timestamptz(3)
   status         OnboardingStepStatus @default(PENDING)
   note           String?

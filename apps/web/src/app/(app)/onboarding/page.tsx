@@ -7,7 +7,15 @@ import { OnboardingChecklist } from '@/components/onboarding/checklist';
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { api, ApiError, Page } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { Onboarding, ONBOARDING_STATUS, onboardingTone, OnboardingStatus, TemplateStep } from '@/lib/onboarding';
+import {
+  Onboarding,
+  ONBOARDING_STATUS,
+  onboardingTone,
+  OnboardingStatus,
+  STEP_REQUIREMENT,
+  type StepRequirement,
+  TemplateStep,
+} from '@/lib/onboarding';
 import { useOrgTime } from '@/lib/time';
 
 type View = 'in-progress' | 'overdue' | 'completed' | 'steps';
@@ -207,6 +215,7 @@ function TemplateEditor() {
             name: s.name.trim(),
             description: s.description?.trim() || undefined,
             required: s.required,
+            requirement: s.requirement ?? 'NONE',
             dueDays: s.dueDays,
           })),
         },
@@ -270,6 +279,21 @@ function TemplateEditor() {
                 onChange={(e) => update(i, { required: e.target.checked })}
               />
               Required
+            </label>
+            <label className="flex items-center gap-1 text-sm text-slate-700">
+              Needs
+              <Select
+                aria-label={`Step ${i + 1} needs before it is done`}
+                value={s.requirement ?? 'NONE'}
+                disabled={!editable}
+                onChange={(e) => update(i, { requirement: e.target.value as StepRequirement })}
+              >
+                {Object.entries(STEP_REQUIREMENT).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </Select>
             </label>
             {editable && (
               <div className="flex gap-1">
