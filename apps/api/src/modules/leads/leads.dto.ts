@@ -149,6 +149,12 @@ export class MoveStageDto {
 
 export class MergeLeadDto {
   @ApiProperty({ description: 'The lead to merge into this one' }) @IsUUID() otherLeadId!: string;
+  @ApiPropertyOptional({
+    description: 'Who owns the merged lead: the owner of either lead. Defaults to the owner of the lead that came in first.',
+  })
+  @IsOptional()
+  @IsUUID()
+  ownerId?: string;
 }
 
 export class AssignLeadDto {

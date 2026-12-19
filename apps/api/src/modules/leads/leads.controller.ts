@@ -123,7 +123,7 @@ export class LeadsController {
     @Body() dto: D.MergeLeadDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: lead(await this.merges.merge(ctx, id, dto.otherLeadId, parseIfMatch(ifMatch))) };
+    return { data: lead(await this.merges.merge(ctx, id, dto.otherLeadId, parseIfMatch(ifMatch), dto.ownerId)) };
   }
 
   @Get('pipeline/stages')
