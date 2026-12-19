@@ -11,12 +11,24 @@ import type { Tx } from '../../infrastructure/prisma/prisma.service';
  */
 
 /** Sets (or clears, with null) the lead's automatic follow-up task, then refreshes nextFollowUpAt. */
-export async function setLeadFollowUp(tx: Tx, ctx: Actor, leadId: string, dueAt: Date | null, title: string, assigneeId: string) {
+export async function setLeadFollowUp(
+  tx: Tx,
+  ctx: Actor,
+  leadId: string,
+  dueAt: Date | null,
+  title: string,
+  assigneeId: string,
+  /** Also give an existing open follow-up task this title (a new reason, such as a visit's next step). */
+  retitle = false,
+) {
   const existing = await tx.task.findFirst({
     where: { organizationId: ctx.organizationId, leadId, status: 'OPEN', origin: 'SYSTEM', type: 'FOLLOW_UP' },
   });
   if (dueAt && existing) {
-    await tx.task.update({ where: { id: existing.id }, data: { dueAt, assigneeId, version: { increment: 1 } } });
+    await tx.task.update({
+      where: { id: existing.id },
+      data: { dueAt, assigneeId, ...(retitle ? { title } : {}), version: { increment: 1 } },
+    });
   } else if (dueAt) {
     await tx.task.create({
       data: {

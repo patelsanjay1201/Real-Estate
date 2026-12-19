@@ -217,10 +217,18 @@ describe('Site visits', () => {
       expect(l.lastInteractionAt).not.toBeNull();
       const fu = await ownerTx(t, (tx) => tx.task.findFirst({ where: { leadId: id, type: 'FOLLOW_UP', status: 'OPEN' } }));
       expect(fu?.dueAt.toISOString()).toBe(follow);
-      expect(fu?.title).toMatch(/after the site visit$/);
+      // F-22: the next step written on the visit is the follow-up task.
+      expect(fu?.title).toMatch(/^Visitor \d+: Share the payment plan$/);
       expect((await activities(id)).find((a) => a.type === 'SITE_VISIT_COMPLETED')?.data).toMatchObject({ interest: 'HOT' });
 
       expect((await act(v.id, 'complete', { interest: 'HOT', feedback: 'again' }).expect(422)).body.code).toBe('VISIT_CLOSED');
+      // A next step without a time still becomes a task, due tomorrow.
+      const v2lead = await lead(exec.token, { qualifiedFor: riverside });
+      const v2 = (await schedule(v2lead, { projectId: riverside, scheduledAt: inHours(1) }).expect(201)).body.data;
+      await act(v2.id, 'complete', { interest: 'WARM', feedback: 'ok', nextStep: 'Send the floor plan' }).expect(200);
+      const t2 = await ownerTx(t, (tx) => tx.task.findFirst({ where: { leadId: v2lead, type: 'FOLLOW_UP', status: 'OPEN' } }));
+      expect(t2?.title).toMatch(/: Send the floor plan$/);
+      expect(Math.abs(t2!.dueAt.getTime() - Date.now() - 86_400_000)).toBeLessThan(60_000);
       expect((await act(v.id, 'cancel', { reason: 'late' }).expect(422)).body.code).toBe('VISIT_CLOSED');
     });
 
