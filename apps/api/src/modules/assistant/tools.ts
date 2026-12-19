@@ -342,7 +342,7 @@ export class AssistantTools {
           // A period wins over half-filled dates; with neither, the report covers this month.
           if (typeof period === 'string' && (PERIODS as readonly string[]).includes(period))
             return { ...rest, ...periodRange(period as Period, org.timeZone) };
-          if (period !== undefined) return { ...rest, from: String(period) }; // let validation explain
+          if (period !== undefined) return { ...rest, from: typeof period === 'string' ? period : JSON.stringify(period) }; // let validation explain
           if (!rest.from && !rest.to) return { ...rest, ...periodRange('this_month', org.timeZone) };
           return rest;
         },
