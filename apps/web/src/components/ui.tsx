@@ -111,8 +111,12 @@ export function PageHeader({ title, description, actions }: { title: string; des
   );
 }
 
-export function Card({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cx('rounded-lg border border-slate-200 bg-white p-4 shadow-sm', className)}>{children}</div>;
+export function Card({ children, className, id }: { children: React.ReactNode; className?: string; id?: string }) {
+  return (
+    <div id={id} className={cx('rounded-lg border border-slate-200 bg-white p-4 shadow-sm', className)}>
+      {children}
+    </div>
+  );
 }
 
 export function Badge({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: 'neutral' | 'green' | 'amber' | 'red' }) {

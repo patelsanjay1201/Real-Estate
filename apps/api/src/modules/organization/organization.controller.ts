@@ -28,7 +28,15 @@ const org = (o: Organization) => ({
 const company = (c: Company) => ({ id: c.id, name: c.name, reraNumber: c.reraNumber, version: c.version });
 const branch = (b: Branch) => ({ id: b.id, companyId: b.companyId, name: b.name, city: b.city, version: b.version });
 const department = (d: Department) => ({ id: d.id, branchId: d.branchId, name: d.name, version: d.version });
-const team = (t: Team) => ({ id: t.id, departmentId: t.departmentId, name: t.name, managerId: t.managerId, version: t.version });
+const team = (t: Team & { manager?: { user: { fullName: string } } | null }) => ({
+  id: t.id,
+  departmentId: t.departmentId,
+  name: t.name,
+  managerId: t.managerId,
+  // F-18: the manager decides what a team-scoped role sees, so lists show who it is.
+  ...(t.manager !== undefined ? { managerName: t.manager?.user.fullName ?? null } : {}),
+  version: t.version,
+});
 
 @ApiTags('organization')
 @ApiBearerAuth()

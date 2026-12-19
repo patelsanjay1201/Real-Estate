@@ -325,6 +325,9 @@ describe('Leads and pipeline', () => {
         .expect(201);
       teamId = team.body.data.id;
       await t.http().post(`${api}/teams/${teamId}/members`).auth(tk.owner, bearer).send({ membershipId: mid.execA }).expect(204);
+      // F-18: the team list names the manager.
+      const teams = (await t.http().get(`${api}/teams`).auth(tk.execA, bearer).expect(200)).body.data;
+      expect(teams.find((x: { id: string }) => x.id === teamId)).toMatchObject({ managerId: mid.manager, managerName: expect.any(String) });
     });
 
     it('shows a sales executive only their own leads, and hides others as not found', async () => {

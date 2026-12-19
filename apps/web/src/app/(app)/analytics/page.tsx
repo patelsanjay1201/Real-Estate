@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BarList, Stat } from '@/components/analytics/bar-list';
 import { useProjects } from '@/components/leads/use-projects';
-import { Alert, Card, EmptyState, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
+import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { duration, Money, Overview, pct } from '@/lib/analytics';
 import { SOURCES } from '@/lib/leads';
@@ -98,6 +98,11 @@ export default function AnalyticsPage() {
             ))}
           </Select>
         </div>
+        {data && (
+          <Button variant="secondary" onClick={() => downloadCsv(data, from, to)}>
+            Download CSV
+          </Button>
+        )}
       </div>
       {error && <Alert>{error}</Alert>}
       {loading && !data ? (
@@ -286,4 +291,38 @@ function Table({ caption, head, rows }: { caption: string; head: string[]; rows:
       </table>
     </div>
   );
+}
+
+/** F-26: the report's tables as one CSV file, built from what is on screen (no extra data is fetched). */
+function downloadCsv(d: Overview, from: string, to: string) {
+  const cell = (v: unknown) => {
+    const t = v === null || v === undefined ? '' : String(v);
+    // Quote every cell; a leading = + - @ is prefixed so a spreadsheet never runs it as a formula.
+    return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+  };
+  const rows: unknown[][] = [
+    [`Report ${from} to ${to}`],
+    [],
+    ['Funnel', 'Leads'],
+    ...Object.entries(d.funnel).map(([k, v]) => [k, v]),
+    [],
+    ['Source', 'Leads', 'Qualified', 'Visited', 'Booked'],
+    ...d.sources.map((s) => [SOURCES[s.source] ?? s.source, s.leads, s.qualified, s.visited, s.booked]),
+    [],
+    ['Campaign', 'Source', 'Leads', 'Booked'],
+    ...d.campaigns.map((c) => [c.campaign, SOURCES[c.source] ?? c.source, c.leads, c.booked]),
+    [],
+    ['Open pipeline stage', 'Leads now'],
+    ...d.pipeline.map((p) => [p.name, p.leads]),
+    [],
+    ['Owner', 'Leads', 'Contacted', 'Visited', 'Booked'],
+    ...d.team.map((m) => [m.owner?.fullName ?? 'Unassigned', m.leads, m.contacted, m.visited, m.booked]),
+  ];
+  const csv = rows.map((r) => r.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `analytics-${from}-to-${to}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }

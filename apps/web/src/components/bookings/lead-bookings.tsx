@@ -49,7 +49,7 @@ export function LeadBookings({ lead, open, onChanged }: { lead: LeadDetail; open
 
   return (
     <Card>
-      <section id="bookings" aria-labelledby="bookings-heading">
+      <section id="bookings" aria-labelledby="bookings-heading" className="scroll-mt-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="bookings-heading" className="font-semibold text-slate-900">
             Bookings
