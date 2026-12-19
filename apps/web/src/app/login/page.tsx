@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { Alert, Button, Field, Input } from '@/components/ui';
@@ -45,6 +46,11 @@ function LoginForm() {
       <Button type="submit" busy={busy} className="w-full">
         Sign in
       </Button>
+      <p className="text-center text-sm">
+        <Link href="/forgot-password" className="text-slate-600 underline hover:text-slate-900">
+          Forgot your password?
+        </Link>
+      </p>
     </form>
   );
 }

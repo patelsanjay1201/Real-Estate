@@ -6,8 +6,9 @@ import type { Request, Response } from 'express';
 import { Public, Tenant } from '../../common/decorators';
 import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { LoginDto, SwitchOrganizationDto } from './auth.dto';
+import { ForgotPasswordDto, LoginDto, ResetPasswordDto, SwitchOrganizationDto } from './auth.dto';
 import { AuthService, IssuedSession, RequestMeta } from './auth.service';
+import { PasswordResetService } from './password-reset.service';
 
 export const REFRESH_COOKIE = 'reos_rt';
 const COOKIE_PATH = '/api/v1/auth';
@@ -20,6 +21,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly db: PrismaService,
+    private readonly resets: PasswordResetService,
     config: ConfigService,
   ) {
     this.secureCookie = config.get('NODE_ENV') === 'production';
@@ -47,6 +49,23 @@ export class AuthController {
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(readCookie(req));
     res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
+  }
+
+  /** Always 202 with no body, whether or not the email has an account. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('auth/password/forgot')
+  @HttpCode(202)
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
+    await this.resets.requestReset(dto.email, meta(req));
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('auth/password/reset')
+  @HttpCode(204)
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request) {
+    await this.resets.reset(dto.token, dto.password, meta(req));
   }
 
   @ApiBearerAuth()

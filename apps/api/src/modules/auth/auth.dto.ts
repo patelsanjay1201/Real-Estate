@@ -26,3 +26,12 @@ export interface SessionResponse {
   user: { id: string; email: string; fullName: string };
   organization: { id: string; name: string; slug: string; timezone: string };
 }
+
+export class ForgotPasswordDto {
+  @ApiProperty() @IsEmail() @MaxLength(254) email!: string;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty() @IsString() @MinLength(20) @MaxLength(200) token!: string;
+  @ApiProperty({ minLength: 12 }) @IsString() @MinLength(12) @MaxLength(256) password!: string;
+}

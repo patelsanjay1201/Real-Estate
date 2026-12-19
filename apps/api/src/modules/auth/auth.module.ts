@@ -6,6 +6,7 @@ import { AuthGuard } from '../access/auth.guard';
 import { PermissionsGuard } from '../access/permissions.guard';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { PasswordResetService } from './password-reset.service';
 import { PasswordService } from './password.service';
 
 @Module({
@@ -23,6 +24,7 @@ import { PasswordService } from './password.service';
   providers: [
     AuthService,
     PasswordService,
+    PasswordResetService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
