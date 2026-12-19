@@ -31,7 +31,7 @@ export default function PaymentsPage() {
     <>
       <PageHeader
         title="Payments"
-        description="Payments count once someone other than the person who recorded them confirms them. Plans and payments are managed on each booking, on the lead's page."
+        description="Payments count once someone other than the person who recorded them confirms them. Plans waiting for approval, payments to confirm, refunds and overdue installments are all here; plans are drafted and payments recorded on each booking."
       />
       <div role="tablist" aria-label="Payments view" className="mb-4 flex flex-wrap gap-1">
         {views.map((v) => (

@@ -10,10 +10,11 @@ import * as D from './leads.dto';
 import { PipelineService, StageWithNext } from './pipeline.service';
 import { toE164 } from './phone';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
-import { markResponded, restartSlaOnReassign } from '../sla/sla-clock';
+import { markResponded, restartSlaOnReassign, startResponseSla } from '../sla/sla-clock';
 import { enterLead } from './lead-entry';
 import { cancelLeadTasks, moveLeadTasks, refreshNextFollowUp, setLeadFollowUp } from '../tasks/follow-ups';
 import { emitEvent } from '../workflows/events';
+import { SOURCE_LABELS } from '../assistant/labels';
 
 export { LEAD_INCLUDE, type LeadRow } from './lead-include';
 
@@ -162,8 +163,12 @@ export class LeadsService {
     const result = await this.db.tenant(ctx, async (tx): Promise<LeadRow | DuplicateLead> => {
       const { projectId, preferredUnitTypeId } = await this.checkInterest(tx, ctx, dto.projectId, dto.preferredUnitTypeId);
       this.checkBudget(dto.budgetMinMinor, dto.budgetMaxMinor);
-      let ownerId = ctx.membershipId;
-      if (dto.ownerId && dto.ownerId !== ctx.membershipId) {
+      let ownerId: string | null = ctx.membershipId;
+      if (dto.assignment === 'RULES') {
+        if (dto.ownerId) throw businessRule('OWNER_AND_RULES', 'Choose an owner or the assignment rules, not both');
+        if (!ctx.permissions.has('lead:assign')) throw forbidden('You may only enter leads for yourself');
+        ownerId = null;
+      } else if (dto.ownerId && dto.ownerId !== ctx.membershipId) {
         if (!ctx.permissions.has('lead:assign')) throw forbidden('You may only enter leads for yourself');
         ownerId = await this.checkAssignee(tx, ctx, dto.ownerId);
       }
@@ -185,6 +190,7 @@ export class LeadsService {
           bedrooms: dto.bedrooms,
           requirements: dto.requirements,
           ownerId,
+          fallbackOwnerId: ctx.membershipId,
           origin: 'HUMAN',
         },
       );
@@ -196,6 +202,19 @@ export class LeadsService {
         return new DuplicateLead(entry.leadId, visible);
       }
       const lead = entry.lead;
+      // F-06: a lead entered for someone else gets a response deadline and a first-call task, like a captured one.
+      if (lead.ownerId && lead.ownerId !== ctx.membershipId && !dto.nextFollowUpAt) {
+        const due = (await startResponseSla(tx, ctx.organizationId, lead.id)) ?? new Date(Date.now() + 30 * 60_000);
+        await setLeadFollowUp(
+          tx,
+          ctx,
+          lead.id,
+          due,
+          `Call ${lead.contact.fullName} (new ${SOURCE_LABELS[lead.source] ?? 'manual'} lead)`,
+          lead.ownerId,
+        );
+        return this.reload(tx, lead.id);
+      }
       if (dto.nextFollowUpAt) {
         await this.followUp(tx, ctx, lead, new Date(dto.nextFollowUpAt));
         return this.reload(tx, lead.id);

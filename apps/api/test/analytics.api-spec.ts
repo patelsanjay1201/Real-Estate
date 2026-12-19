@@ -133,11 +133,12 @@ describe('Analytics', () => {
   afterAll(() => t.close());
 
   it('counts the period’s leads by source and campaign, and how far they got', () => {
-    expect(report.funnel).toMatchObject({ created: 6, visitScheduled: 1, visitCompleted: 1, bookingRequested: 1, booked: 1 });
+    // A step counts every lead that reached it or a later one (F-10): the booked lead had no visit but counts as visited.
+    expect(report.funnel).toMatchObject({ created: 6, qualified: 2, visitScheduled: 2, visitCompleted: 2, bookingRequested: 1, booked: 1 });
     expect(report.funnel.contacted).toBeGreaterThanOrEqual(2);
     expect(report.sources).toEqual([
-      { source: 'WEBSITE', leads: 3, qualified: 0, visited: 0, booked: 1 },
-      { source: 'META_ADS', leads: 2, qualified: 0, visited: 1, booked: 0 },
+      { source: 'WEBSITE', leads: 3, qualified: 1, visited: 1, booked: 1 },
+      { source: 'META_ADS', leads: 2, qualified: 1, visited: 1, booked: 0 },
       { source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0 },
     ]);
     expect(report.campaigns).toEqual([

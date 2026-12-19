@@ -93,6 +93,13 @@ export class CreateLeadDto extends LeadFields {
   sourceDetail?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) campaign?: string;
   @ApiPropertyOptional({ description: 'Defaults to the person entering the lead' }) @IsOptional() @IsUUID() ownerId?: string;
+  @ApiPropertyOptional({
+    enum: ['RULES'],
+    description: 'RULES: the lead assignment rules choose the owner (the person entering it if no rule matches). Not with ownerId.',
+  })
+  @IsOptional()
+  @IsIn(['RULES'])
+  assignment?: 'RULES';
 }
 
 export class UpdateLeadDto extends LeadFields {

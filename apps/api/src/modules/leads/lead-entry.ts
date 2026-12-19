@@ -40,6 +40,8 @@ export interface LeadEntry {
   requirements?: string | null;
   /** Null lets the organization's assignment rules choose; it stays unassigned if none match. */
   ownerId: string | null;
+  /** Owner when no assignment rule matches (manual entry routed to the rules); otherwise the lead stays unassigned. */
+  fallbackOwnerId?: string | null;
   origin: DataOrigin;
   /** Extra attribution kept on the CREATED or REPEAT_INQUIRY timeline entry (UTM tags, page, intake id). */
   attribution?: Record<string, string | null>;
@@ -120,7 +122,7 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
   });
   if (!firstStage) throw businessRule('NO_PIPELINE', 'The organization has no pipeline stages configured');
   const byRule = e.ownerId ? null : await assignByRules(tx, org, { source: e.source, projectId: e.projectId });
-  const ownerId = e.ownerId ?? byRule?.memberId ?? null;
+  const ownerId = e.ownerId ?? byRule?.memberId ?? e.fallbackOwnerId ?? null;
   const lead = await tx.lead.create({
     data: {
       organizationId: org,

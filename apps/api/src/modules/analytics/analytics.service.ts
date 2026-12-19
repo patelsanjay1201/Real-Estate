@@ -14,6 +14,24 @@ export const RESPONSE_SAMPLE = 20_000;
 
 const BOOKED: Prisma.BookingWhereInput = { decidedAt: { not: null }, status: { in: ['CONFIRMED', 'CANCELLED'] } };
 
+const reachedBooking: Prisma.LeadWhereInput = { bookings: { some: {} } };
+const reachedVisitScheduled: Prisma.LeadWhereInput = { OR: [{ siteVisits: { some: {} } }, reachedBooking] };
+const reachedQualified: Prisma.LeadWhereInput = {
+  OR: [
+    { qualification: 'QUALIFIED' },
+    { activities: { some: { type: 'STAGE_CHANGED', data: { path: ['to'], equals: 'qualified' } } } },
+    reachedVisitScheduled,
+  ],
+};
+/** A lead counts at a step when it got there or further. */
+const REACHED = {
+  contacted: { OR: [{ respondedAt: { not: null } }, { lastInteractionAt: { not: null } }, reachedQualified] },
+  qualified: reachedQualified,
+  visitScheduled: reachedVisitScheduled,
+  visitCompleted: { OR: [{ siteVisits: { some: { status: 'COMPLETED' } } }, reachedBooking] },
+  bookingRequested: reachedBooking,
+} satisfies Record<string, Prisma.LeadWhereInput>;
+
 /** The value at fraction q (0..1) of sorted numbers, nearest rank. */
 export function percentile(sorted: number[], q: number): number | null {
   if (!sorted.length) return null;
@@ -73,15 +91,19 @@ export class AnalyticsService {
     });
   }
 
+  /**
+   * Each step counts the leads that reached it or any later step (F-10), so a lead that was booked
+   * without anyone setting its qualification still counts as contacted and qualified.
+   */
   private async funnel(tx: Tx, cohort: Prisma.LeadWhereInput) {
     const count = (extra: Prisma.LeadWhereInput) => tx.lead.count({ where: { AND: [cohort, extra] } });
     const [created, contacted, qualified, visitScheduled, visitCompleted, bookingRequested, booked] = await Promise.all([
       count({}),
-      count({ OR: [{ respondedAt: { not: null } }, { lastInteractionAt: { not: null } }] }),
-      count({ qualification: 'QUALIFIED' }),
-      count({ siteVisits: { some: {} } }),
-      count({ siteVisits: { some: { status: 'COMPLETED' } } }),
-      count({ bookings: { some: {} } }),
+      count(REACHED.contacted),
+      count(REACHED.qualified),
+      count(REACHED.visitScheduled),
+      count(REACHED.visitCompleted),
+      count(REACHED.bookingRequested),
       count({ bookings: { some: BOOKED } }),
     ]);
     return { created, contacted, qualified, visitScheduled, visitCompleted, bookingRequested, booked };
@@ -92,8 +114,8 @@ export class AnalyticsService {
       tx.lead.groupBy({ by: ['source'], where: { AND: [cohort, extra] }, _count: { _all: true } });
     const [all, qualified, visited, booked] = await Promise.all([
       group({}),
-      group({ qualification: 'QUALIFIED' }),
-      group({ siteVisits: { some: { status: 'COMPLETED' } } }),
+      group(REACHED.qualified),
+      group(REACHED.visitCompleted),
       group({ bookings: { some: BOOKED } }),
     ]);
     const of = (rows: typeof all, source: string) => rows.find((r) => r.source === source)?._count._all ?? 0;
