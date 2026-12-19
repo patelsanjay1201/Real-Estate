@@ -2,8 +2,8 @@
 
 | Item | Impact | Plan |
 | --- | --- | --- |
-| TOTP MFA not built | Owner, Admin and Finance accounts rely on passwords only | Milestone 1.1b, before any production tenant |
-| Password reset not built | A locked-out user needs an admin to re-invite them | Milestone 1.1b |
+| No administrator reset for two-step sign-in | A person who loses both their phone and their recovery codes cannot sign in; MFA secrets are per person across organizations, so one organization's admin should not clear them | A platform operator clears `mfa_secret`, `mfa_enabled_at` and the person's `mfa_recovery_codes` (audited) after checking identity; add a platform CLI command |
+| Two-step sign-in needs SECRETS_KEY | Without it MFA cannot be set up and the role requirement is not enforced (a warning is logged); production refuses to start with `MFA_REQUIRED_ROLES` set and no key | Set SECRETS_KEY everywhere real people sign in |
 | Access tokens are HS256 (shared secret) | Fine for one API; other services cannot verify tokens without the secret | Move to asymmetric keys (ES256 with `kid` rotation) when a second service verifies tokens |
 | Email has only `log` and `smtp` adapters | Invitations are not delivered unless SMTP is configured | Matches the free-first plan; provider adapters added in Phase 2 |
 | No browser end-to-end tests in CI | UI regressions can slip through | Add Playwright in Milestone 1.3, once lead flows exist |
@@ -76,7 +76,7 @@
 | An approver with company or branch scope but no branch sees only their own leads | They cannot approve bookings on other people's leads | Set the member's branch; this is the existing data-scope rule |
 | Onboarding steps send no reminders | Overdue steps show only on the Onboarding page and the lead | Add step reminders with the notification centre or workflow builder (Phase 5) |
 | Bookings approved before Milestone 4.3 have no checklist | Only affects local demo data | None needed in production; start one by hand if ever required |
-| Uploaded files are not virus-scanned | Only the file type is checked (PDF and images); a malicious PDF could reach staff | Add a ClamAV adapter (free, self-hosted) before production |
+| Virus scanning is off unless `MALWARE_SCAN_PROVIDER=clamav` | With the default `none`, uploads are stored and labelled "Not virus-scanned"; files uploaded before G-47 stay NOT_SCANNED | Run ClamAV (`docker compose --profile scan up -d`) and set the variable before production; add a job that rescans NOT_SCANNED files once a scanner is connected |
 | No document retention policy | Files are kept forever, even archived ones | Decide retention with the owner (legal requirements differ by state) |
 | Files are not moved when STORAGE_PROVIDER changes | Files saved in one store cannot be downloaded after switching to another | Copy files across with a one-off script when switching; the record says where each file is |
 | Taxes and charges are not tracked | Payment plans cover the agreed price only; GST, stamp duty, registration and maintenance deposits are outside the app | Decide with the owner which charges to add and how they are approved |
@@ -105,3 +105,7 @@
 | Built-in automations are separate from workflows | The SLA and follow-up rules are still set on their own pages | Move them into workflows once the builder has the steps they need |
 | Workflow due times are plain minutes | A task due "in 60 minutes" at 9 pm is due at 10 pm, not the next working morning | Add working-hours due times if people ask |
 | A workflow email cut off mid-send is not tried again | If the server stops while sending, the step is marked failed so nobody gets it twice; the email may not have arrived | Press Try again on the run after checking with the recipient |
+| Phone and email masking covers leads, the pipeline board, tasks, call records and the intake log | Booking, site-visit, payment and onboarding lists still show the lead's phone to anyone who can open them. Marketing Manager cannot open them, so nothing leaks today; a custom role without `customer:pii:read` but with those permissions would see the number | Apply the same mapper (`common/pii.ts`) there once the post-booking work in progress on those modules is merged |
+| Masking does not reach free text | A lead named "WhatsApp +91…" or "Caller +91…" (no name given), voice escalation task titles, call transcripts, AI summaries and notes can contain a number or email | Name such leads without the number, and mask phone-like text in these fields for members without `customer:pii:read` |
+| A masked member can search by a full phone number | Marketing Manager can confirm that a number belongs to a lead (the result still shows it masked) | By design for de-duplication checks; restrict search to name for masked members if this matters |
+

@@ -2,7 +2,8 @@ import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, 
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import type { Contact, LeadActivity } from '@reos/db';
 import { RequirePermissions, Tenant } from '../../common/decorators';
-import { businessRule } from '../../common/errors';
+import { businessRule, forbidden } from '../../common/errors';
+import { piiFor } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import { toMinorString } from '../inventory/money';
 import { LeadMergeService } from './lead-merge.service';
@@ -10,12 +11,16 @@ import * as D from './leads.dto';
 import { LeadRow, LeadsService } from './leads.service';
 import { PipelineService, StageWithNext } from './pipeline.service';
 
-const contact = (c: Contact) => ({
+type Pii = ReturnType<typeof piiFor>;
+
+/** Phone numbers and emails are masked for members without customer:pii:read (design section 4). */
+const contact = (c: Contact, pii: Pii) => ({
   id: c.id,
   fullName: c.fullName,
-  phone: c.phone,
-  email: c.email,
-  altPhone: c.altPhone,
+  phone: pii.phone(c.phone),
+  email: pii.email(c.email),
+  altPhone: pii.phone(c.altPhone),
+  masked: pii.masked,
   city: c.city,
   consent: {
     call: c.callOptIn,
@@ -29,9 +34,9 @@ const contact = (c: Contact) => ({
   version: c.version,
 });
 
-const lead = (l: LeadRow) => ({
+const lead = (l: LeadRow, pii: Pii) => ({
   id: l.id,
-  contact: contact(l.contact),
+  contact: contact(l.contact, pii),
   source: l.source,
   sourceDetail: l.sourceDetail,
   campaign: l.campaign,
@@ -109,7 +114,7 @@ export class LeadsController {
   @RequirePermissions('lead:merge')
   async duplicates(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
     const found = await this.merges.duplicates(ctx, id);
-    return { data: found.map((d) => ({ lead: lead(d.lead), reasons: d.reasons })) };
+    return { data: found.map((d) => ({ lead: lead(d.lead, piiFor(ctx)), reasons: d.reasons })) };
   }
 
   /** Merges another lead into this one. This lead keeps its source, owner and stage; the other is closed and kept. */
@@ -123,7 +128,7 @@ export class LeadsController {
     @Body() dto: D.MergeLeadDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: lead(await this.merges.merge(ctx, id, dto.otherLeadId, parseIfMatch(ifMatch), dto.ownerId)) };
+    return { data: lead(await this.merges.merge(ctx, id, dto.otherLeadId, parseIfMatch(ifMatch), dto.ownerId), piiFor(ctx)) };
   }
 
   @Get('pipeline/stages')
@@ -148,14 +153,14 @@ export class LeadsController {
   @RequirePermissions('lead:read')
   async list(@Tenant() ctx: TenantContext, @Query() q: D.LeadQuery) {
     const page = await this.leads.list(ctx, q);
-    return { data: page.data.map(lead), page: page.page };
+    return { data: page.data.map((l) => lead(l, piiFor(ctx))), page: page.page };
   }
 
   @Get('leads/board')
   @RequirePermissions('lead:read')
   async board(@Tenant() ctx: TenantContext, @Query() q: D.BoardQuery) {
     const cols = await this.leads.board(ctx, q);
-    return { data: cols.map((c) => ({ stage: stage(c.stage), count: c.count, leads: c.leads.map(lead) })) };
+    return { data: cols.map((c) => ({ stage: stage(c.stage), count: c.count, leads: c.leads.map((l) => lead(l, piiFor(ctx))) })) };
   }
 
   @Get('leads/assignees')
@@ -168,7 +173,7 @@ export class LeadsController {
   @Post('leads')
   @RequirePermissions('lead:create')
   async create(@Tenant() ctx: TenantContext, @Body() dto: D.CreateLeadDto) {
-    return { data: lead(await this.leads.create(ctx, dto)) };
+    return { data: lead(await this.leads.create(ctx, dto), piiFor(ctx)) };
   }
 
   @Get('leads/:id')
@@ -177,7 +182,7 @@ export class LeadsController {
     const r = await this.leads.get(ctx, id);
     return {
       data: {
-        ...lead(r.lead),
+        ...lead(r.lead, piiFor(ctx)),
         allowedNext: r.stage.next
           .map((k) => r.stages.find((s) => s.key === k)!)
           .filter((s) => s.active && !s.systemControlled)
@@ -203,27 +208,31 @@ export class LeadsController {
     @Body() dto: D.UpdateLeadDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: lead(await this.leads.update(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: lead(await this.leads.update(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Patch('leads/:id/contact')
   @RequirePermissions('lead:update')
   async updateContact(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.UpdateContactDto) {
-    return { data: contact(await this.leads.updateContact(ctx, id, dto)) };
+    // Someone who sees masked values must not overwrite the real ones with them.
+    if (!piiFor(ctx).masked || (dto.phone === undefined && dto.email === undefined && dto.altPhone === undefined)) {
+      return { data: contact(await this.leads.updateContact(ctx, id, dto), piiFor(ctx)) };
+    }
+    throw forbidden('You cannot change phone numbers or emails you cannot see');
   }
 
   @Post('leads/:id/stage')
   @HttpCode(200)
   @RequirePermissions('lead:update')
   async move(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.MoveStageDto) {
-    return { data: lead(await this.leads.moveStage(ctx, id, dto)) };
+    return { data: lead(await this.leads.moveStage(ctx, id, dto), piiFor(ctx)) };
   }
 
   @Post('leads/:id/assign')
   @HttpCode(200)
   @RequirePermissions('lead:assign')
   async assign(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.AssignLeadDto) {
-    return { data: lead(await this.leads.assign(ctx, id, dto)) };
+    return { data: lead(await this.leads.assign(ctx, id, dto), piiFor(ctx)) };
   }
 
   @Post('leads/:id/activities')

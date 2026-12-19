@@ -65,7 +65,9 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     const problem = (await res.json().catch(() => ({ status: res.status, code: 'NETWORK', title: res.statusText }))) as Problem;
     throw new ApiError(problem);
   }
-  return (res.status === 204 ? undefined : await res.json()) as T;
+  // 202 and 204 replies may have no body.
+  const text = res.status === 204 ? '' : await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 /** A file from the API (authorized like any call), saved through the browser's download. */

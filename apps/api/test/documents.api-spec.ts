@@ -261,7 +261,13 @@ describe('Customer documents', () => {
   describe('storage status, scope and isolation', () => {
     it('reports the storage in use', async () => {
       const s = (await t.http().get(`${api}/documents/storage`).auth(exec.token, bearer).expect(200)).body.data;
-      expect(s).toEqual({ provider: 'local', connected: true, maxMegabytes: 2 });
+      expect(s).toEqual({ provider: 'local', connected: true, maxMegabytes: 2, virusScan: { provider: 'none', connected: false } });
+    });
+
+    it('labels files as not scanned when no virus scanner is connected', async () => {
+      const id = await lead();
+      const doc = (await upload(id, PDF).expect(201)).body.data;
+      expect(doc.virusScan).toEqual({ status: 'NOT_SCANNED', scannedAt: null, engine: null });
     });
 
     it("keeps to the lead's data scope; read-only roles cannot upload", async () => {

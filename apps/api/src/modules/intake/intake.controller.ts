@@ -19,6 +19,7 @@ import type { LeadIntake, MetaLeadEvent } from '@reos/db';
 import type { Request, Response } from 'express';
 import { Public, RequirePermissions, Tenant } from '../../common/decorators';
 import { businessRule } from '../../common/errors';
+import { canSeePii } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import { CaptureService, RECEIVED } from './capture.service';
 import { EmailInboxService } from './email/email-inbox.service';
@@ -59,7 +60,7 @@ const source = (s: SourceRow) => ({
  * The intake log shows what arrived and what happened, without the person's details: those live on
  * the lead, where data scope decides who sees them.
  */
-const intake = (i: LeadIntake) => {
+const intake = (i: LeadIntake, showText: boolean) => {
   const p = (i.payload ?? {}) as Record<string, unknown>;
   const phone = typeof p.phone === 'string' ? p.phone.replace(/\D/g, '') : '';
   return {
@@ -79,7 +80,8 @@ const intake = (i: LeadIntake) => {
         ? {
             from: typeof p.email_from === 'string' ? p.email_from : null,
             subject: p.email_subject,
-            text: i.status === 'REJECTED' && typeof p.email_text === 'string' ? p.email_text : null,
+            // The text holds the customer's details, so it is hidden from members who see them masked.
+            text: showText && i.status === 'REJECTED' && typeof p.email_text === 'string' ? p.email_text : null,
           }
         : null,
     attribution: Object.fromEntries(
@@ -250,7 +252,7 @@ export class IntakeSourcesController {
   @RequirePermissions('intake:read')
   async intakes(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Query() q: D.IntakeQuery) {
     const page = await this.sources.intakes(ctx, id, q);
-    return { data: page.data.map(intake), page: page.page };
+    return { data: page.data.map((i) => intake(i, canSeePii(ctx))), page: page.page };
   }
 }
 

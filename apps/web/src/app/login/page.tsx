@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { Alert, Button, Field, Input } from '@/components/ui';
@@ -7,7 +8,8 @@ import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 function LoginForm() {
-  const { login, status } = useAuth();
+  const { login, verifyMfa, status } = useAuth();
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get('next');
@@ -25,12 +27,44 @@ function LoginForm() {
     setBusy(true);
     setError(null);
     try {
-      await login(String(form.get('email')), String(form.get('password')));
+      if (mfaToken) {
+        await verifyMfa(mfaToken, String(form.get('code')).trim());
+      } else {
+        const challenge = await login(String(form.get('email')), String(form.get('password')));
+        if (challenge) setMfaToken(challenge.mfaToken);
+      }
     } catch (err) {
+      if (err instanceof ApiError && err.problem.code === 'MFA_CHALLENGE_INVALID') setMfaToken(null);
       setError(err instanceof ApiError ? err.message : 'Could not reach the server');
     } finally {
       setBusy(false);
     }
+  }
+
+  if (mfaToken) {
+    return (
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        {error && <Alert>{error}</Alert>}
+        <Field label="Authentication code" htmlFor="code" hint="The 6-digit code from your authenticator app, or one of your recovery codes.">
+          <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required maxLength={16} />
+        </Field>
+        <Button type="submit" busy={busy} className="w-full">
+          Verify
+        </Button>
+        <p className="text-center text-sm">
+          <button
+            type="button"
+            className="text-slate-600 underline hover:text-slate-900"
+            onClick={() => {
+              setMfaToken(null);
+              setError(null);
+            }}
+          >
+            Start again
+          </button>
+        </p>
+      </form>
+    );
   }
 
   return (
@@ -45,6 +79,11 @@ function LoginForm() {
       <Button type="submit" busy={busy} className="w-full">
         Sign in
       </Button>
+      <p className="text-center text-sm">
+        <Link href="/forgot-password" className="text-slate-600 underline hover:text-slate-900">
+          Forgot your password?
+        </Link>
+      </p>
     </form>
   );
 }

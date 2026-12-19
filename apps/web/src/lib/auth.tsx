@@ -10,13 +10,25 @@ export interface Me {
   permissions: string[];
   scope: string;
   organizations: { id: string; name: string; slug: string; timezone: string }[];
+  /** required and not enabled: everything except Account security is closed until it is set up. */
+  mfa: { enabled: boolean; required: boolean };
+}
+
+/** The password was right and the account uses two-step sign-in: a code is needed next. */
+interface MfaChallenge {
+  mfaRequired: true;
+  mfaToken: string;
+  expiresIn: number;
 }
 
 interface AuthState {
   status: 'loading' | 'authenticated' | 'anonymous';
   me: Me | null;
   can: (permission: string) => boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Resolves to a challenge token when the account needs a code; then call verifyMfa. */
+  login: (email: string, password: string) => Promise<{ mfaToken: string } | null>;
+  verifyMfa: (mfaToken: string, code: string) => Promise<void>;
+  reload: () => Promise<void>;
   logout: () => Promise<void>;
   switchOrganization: (organizationId: string) => Promise<void>;
 }
@@ -43,10 +55,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       me,
       can: (p) => !!me?.permissions.includes(p),
       login: async (email, password) => {
-        const s = await api<Session>('/auth/login', { method: 'POST', json: { email, password } });
+        const s = await api<Session | MfaChallenge>('/auth/login', { method: 'POST', json: { email, password } });
+        if ('mfaRequired' in s) return { mfaToken: s.mfaToken };
+        setAccessToken(s.accessToken);
+        await loadMe();
+        return null;
+      },
+      verifyMfa: async (mfaToken, code) => {
+        const s = await api<Session>('/auth/mfa/verify', { method: 'POST', json: { mfaToken, code } });
         setAccessToken(s.accessToken);
         await loadMe();
       },
+      reload: loadMe,
       logout: async () => {
         await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
         setAccessToken(null);

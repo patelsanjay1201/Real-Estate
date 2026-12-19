@@ -64,9 +64,13 @@ export function TaskItem({
               </Link>{' '}
               <span className="text-slate-500">
                 ·{' '}
-                <a href={`tel:${task.lead.phone}`} className="hover:underline">
-                  {task.lead.phone}
-                </a>{' '}
+                {task.lead.phone.includes('*') ? (
+                  <span title="Masked for your role">{task.lead.phone}</span>
+                ) : (
+                  <a href={`tel:${task.lead.phone}`} className="hover:underline">
+                    {task.lead.phone}
+                  </a>
+                )}{' '}
                 · {task.lead.stage}
               </span>
             </p>

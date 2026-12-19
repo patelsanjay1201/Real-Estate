@@ -6,6 +6,7 @@ import { forbidden } from '../../common/errors';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { LoginDto, SessionResponse } from './auth.dto';
+import { MfaService } from './mfa/mfa.service';
 import { PasswordService } from './password.service';
 import { AccessClaims, newOpaqueToken, sha256 } from './tokens';
 
@@ -21,6 +22,33 @@ export interface IssuedSession {
   refreshExpiresAt: Date;
 }
 
+/** Second sign-in step: proves the password was right, for five minutes, and is useless as an access token. */
+export const MFA_AUDIENCE = 'reos-mfa';
+const MFA_CHALLENGE_TTL_SECONDS = 300;
+
+interface MfaChallengeClaims {
+  sub: string;
+  oid: string;
+  /** Fingerprint of the password hash, so a challenge dies when the password changes. */
+  pwh: string;
+}
+
+export interface MfaChallenge {
+  mfaRequired: true;
+  mfaToken: string;
+  expiresIn: number;
+}
+
+export type LoginResult = { issued: IssuedSession } | { challenge: MfaChallenge };
+
+const pwFingerprint = (hash: string | null) => sha256(`mfa:${hash ?? ''}`).slice(0, 24);
+const mfaChallengeInvalid = () =>
+  new UnauthorizedException({
+    code: 'MFA_CHALLENGE_INVALID',
+    message: 'The sign-in attempt expired. Enter your email and password again.',
+  });
+const mfaCodeInvalid = () => new UnauthorizedException({ code: 'MFA_CODE_INVALID', message: 'That code is not right' });
+
 const invalidCredentials = () => new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect' });
 const invalidRefresh = (code = 'INVALID_REFRESH') => new UnauthorizedException({ code, message: 'Session expired, sign in again' });
 
@@ -35,6 +63,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
+    private readonly mfa: MfaService,
     config: ConfigService,
   ) {
     this.accessTtl = config.getOrThrow<number>('JWT_ACCESS_TTL_SECONDS');
@@ -42,7 +71,7 @@ export class AuthService {
     this.maxFailures = config.getOrThrow<number>('LOGIN_MAX_FAILURES');
   }
 
-  async login(dto: LoginDto, meta: RequestMeta): Promise<IssuedSession> {
+  async login(dto: LoginDto, meta: RequestMeta): Promise<LoginResult> {
     const email = dto.email.trim().toLowerCase();
     const user = await this.db.global((tx) => tx.user.findUnique({ where: { email } }));
     const now = new Date();
@@ -56,21 +85,66 @@ export class AuthService {
       if (user) await this.registerFailure(user.id, user.failedLogins + 1, meta);
       throw invalidCredentials();
     }
-    if (user.failedLogins > 0 || user.lockedUntil) {
-      await this.db.global((tx) => tx.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } }));
-    }
-
     const memberships = await this.activeMemberships(user.id);
     const chosen = dto.organizationSlug ? memberships.find((m) => m.organization.slug === dto.organizationSlug) : memberships[0];
     if (!chosen) throw forbidden('No active membership for this account');
 
-    return this.db.tenant({ organizationId: chosen.organizationId, userId: user.id }, async (tx) => {
-      const issued = await this.issue(tx, { user, membership: chosen, familyId: randomUUID(), meta });
-      await this.audit.record(
-        tx,
-        { organizationId: chosen.organizationId, userId: user.id, ...meta },
-        { action: 'auth.login', entityType: 'user', entityId: user.id },
-      );
+    if (user.mfaEnabledAt && this.mfa.available) {
+      // Failures are not reset until the code is right too, so the lockout also limits guessing codes.
+      const claims: MfaChallengeClaims = { sub: user.id, oid: chosen.organizationId, pwh: pwFingerprint(user.passwordHash) };
+      const mfaToken = await this.jwt.signAsync(claims, { audience: MFA_AUDIENCE, expiresIn: MFA_CHALLENGE_TTL_SECONDS });
+      return { challenge: { mfaRequired: true, mfaToken, expiresIn: MFA_CHALLENGE_TTL_SECONDS } };
+    }
+
+    if (user.failedLogins > 0 || user.lockedUntil) {
+      await this.db.global((tx) => tx.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } }));
+    }
+    return { issued: await this.startSession(user, chosen, meta) };
+  }
+
+  /** Second sign-in step for accounts with MFA: a current authenticator code or an unused recovery code. */
+  async verifyMfa(mfaToken: string, code: string, meta: RequestMeta): Promise<IssuedSession> {
+    let claims: MfaChallengeClaims;
+    try {
+      claims = await this.jwt.verifyAsync<MfaChallengeClaims>(mfaToken, { audience: MFA_AUDIENCE });
+    } catch {
+      throw mfaChallengeInvalid();
+    }
+    const user = await this.db.global((tx) => tx.user.findUnique({ where: { id: claims.sub } }));
+    if (!user?.mfaEnabledAt || claims.pwh !== pwFingerprint(user.passwordHash)) throw mfaChallengeInvalid();
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw mfaCodeInvalid();
+
+    const method = await this.db.global((tx) => this.mfa.consumeCode(tx, user, code, { allowRecovery: true }));
+    if (!method) {
+      await this.registerFailure(user.id, user.failedLogins + 1, meta);
+      throw mfaCodeInvalid();
+    }
+    if (user.failedLogins > 0 || user.lockedUntil) {
+      await this.db.global((tx) => tx.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } }));
+    }
+    const membership = (await this.activeMemberships(user.id)).find((m) => m.organizationId === claims.oid);
+    if (!membership) throw forbidden('No active membership for this account');
+    return this.startSession(user, membership, meta, method);
+  }
+
+  private startSession(
+    user: { id: string; email: string; fullName: string },
+    membership: Awaited<ReturnType<AuthService['activeMemberships']>>[number],
+    meta: RequestMeta,
+    mfaMethod?: 'totp' | 'recovery_code',
+  ): Promise<IssuedSession> {
+    return this.db.tenant({ organizationId: membership.organizationId, userId: user.id }, async (tx) => {
+      const issued = await this.issue(tx, { user, membership, familyId: randomUUID(), meta });
+      const actor = { organizationId: membership.organizationId, userId: user.id, ...meta };
+      await this.audit.record(tx, actor, {
+        action: 'auth.login',
+        entityType: 'user',
+        entityId: user.id,
+        after: mfaMethod ? { mfa: mfaMethod } : undefined,
+      });
+      if (mfaMethod === 'recovery_code') {
+        await this.audit.record(tx, actor, { action: 'auth.mfa_recovery_code_used', entityType: 'user', entityId: user.id });
+      }
       return issued;
     });
   }

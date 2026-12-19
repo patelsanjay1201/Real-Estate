@@ -69,6 +69,13 @@ export function LeadDocuments({ lead, onChanged }: { lead: LeadDetail; onChanged
             File storage is not connected, so documents cannot be uploaded. An administrator sets STORAGE_PROVIDER on the server.
           </Alert>
         )}
+        {adding && storage && !storage.virusScan.connected && (
+          <Alert tone="info">
+            {storage.virusScan.provider === 'none'
+              ? 'No virus scanner is connected, so this file will be stored and marked "Not virus-scanned". An administrator sets MALWARE_SCAN_PROVIDER on the server.'
+              : 'The virus scanner is not answering right now, so uploads are refused until it is back.'}
+          </Alert>
+        )}
         {adding && storage && <UploadForm leadId={lead.id} maxMegabytes={storage.maxMegabytes} onDone={changed} />}
         {error && <Alert>{error}</Alert>}
         {!docs && !error ? (
@@ -229,7 +236,14 @@ function DocumentItem({ doc: d, onChanged }: { doc: CustomerDocument; onChanged:
           {d.rejectionReason && <p className="mt-1 text-sm text-slate-700">Rejected: {d.rejectionReason}</p>}
           {d.archiveReason && <p className="mt-1 text-sm text-slate-700">Archived: {d.archiveReason}</p>}
         </div>
-        <Badge tone={docTone(d.status)}>{DOC_STATUS[d.status]}</Badge>
+        <div className="flex flex-col items-end gap-1">
+          <Badge tone={docTone(d.status)}>{DOC_STATUS[d.status]}</Badge>
+          {d.virusScan.status === 'NOT_SCANNED' && (
+            <span className="text-xs text-amber-700" title="Stored while no virus scanner was connected">
+              Not virus-scanned
+            </span>
+          )}
+        </div>
       </div>
       {error && (
         <div className="mt-2">

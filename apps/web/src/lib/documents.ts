@@ -12,6 +12,8 @@ export interface CustomerDocument {
   sha256: string;
   note: string | null;
   status: DocumentStatus;
+  /** CLEAN: checked by the virus scanner before it was stored. NOT_SCANNED: no scanner was connected. */
+  virusScan: { status: 'CLEAN' | 'NOT_SCANNED'; scannedAt: string | null; engine: string | null };
   booking: { id: string; number: string } | null;
   onboardingStep: { id: string; name: string } | null;
   uploadedBy: { id: string; fullName: string } | null;
@@ -28,6 +30,7 @@ export interface StorageStatus {
   provider: 'none' | 'local' | 's3';
   connected: boolean;
   maxMegabytes: number;
+  virusScan: { provider: 'none' | 'clamav'; connected: boolean };
 }
 
 export const CATEGORY: Record<DocumentCategory, string> = {

@@ -25,6 +25,7 @@ export const PERMISSIONS = {
   'lead:assign': 'Assign leads to members within your data scope',
   'lead:merge': 'Merge two leads for the same person into one, keeping both histories and sources',
   'lead:import': 'Import leads from a CSV file (past leads, portal exports) and see import reports',
+  'customer:pii:read': "See customers' full phone numbers and email addresses; without it they are masked (for example +91******678)",
   'message:send': 'Send WhatsApp messages to leads you can see (replies within the customer service window)',
   'pipeline:manage': 'Rename pipeline stages and change required fields and allowed moves',
   'task:read': 'View your tasks, and tasks of people within your data scope',
@@ -143,3 +144,13 @@ export const DEFAULT_PIPELINE: StageDef[] = [
   { key: 'closed_lost', name: 'Closed lost', category: 'LOST', requiredFields: ['lostReason'], next: ['contact_pending'] },
   { key: 'cancelled', name: 'Cancelled', category: 'LOST', systemControlled: true },
 ];
+
+/**
+ * Who sees customers' phone numbers and emails unmasked (design section 4): every system role except
+ * Marketing Manager, which works with leads for attribution and sees them masked. Kept apart from the
+ * role list above so each role's line stays as it is. Org Owner already holds every permission.
+ */
+const PII_MASKED_ROLES = new Set(['marketing_manager']);
+for (const role of SYSTEM_ROLES) {
+  if (role.permissions !== ALL_PERMISSIONS && !PII_MASKED_ROLES.has(role.key)) role.permissions.push('customer:pii:read');
+}

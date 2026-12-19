@@ -184,6 +184,24 @@ export class Env {
   @IsIn(['true', 'false'])
   S3_FORCE_PATH_STYLE = 'true';
 
+  /**
+   * none | clamav. Virus scan of every uploaded document before it is stored. clamav is the free,
+   * self-hosted ClamAV daemon (docker compose --profile scan up -d). With none, files are stored
+   * and labelled "not scanned".
+   */
+  @IsIn(['none', 'clamav'])
+  MALWARE_SCAN_PROVIDER = 'none';
+
+  /** clamd address, e.g. tcp://localhost:3310 */
+  @ValidateIf((e: Env) => e.MALWARE_SCAN_PROVIDER === 'clamav')
+  @Matches(/^tcp:\/\/[^\s/:]+(:\d+)?\/?$/, { message: 'CLAMAV_URL must look like tcp://localhost:3310' })
+  CLAMAV_URL = 'tcp://localhost:3310';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  CLAMAV_TIMEOUT_SECONDS = 30;
+
   /** Largest document upload, in megabytes. */
   @Type(() => Number)
   @IsInt()
@@ -215,6 +233,15 @@ export class Env {
   @Matches(/^[A-Za-z0-9+/]{43}=$/, { message: 'SECRETS_KEY must be 32 bytes in base64 (openssl rand -base64 32)' })
   SECRETS_KEY?: string;
 
+  /**
+   * System roles whose members must use an authenticator app (TOTP) before they can work.
+   * Comma-separated role keys; empty turns the requirement off. Needs SECRETS_KEY, which seals the
+   * TOTP secrets; in production the app refuses to start with a requirement and no SECRETS_KEY.
+   */
+  @IsString()
+  @Matches(/^[a-z_]*(,[a-z_]+)*$/, { message: 'MFA_REQUIRED_ROLES must be comma-separated role keys, e.g. org_owner,org_admin,finance' })
+  MFA_REQUIRED_ROLES = 'org_owner,org_admin,finance';
+
   /** false stops background jobs (the SLA sweep) in this process. Tests run with false. */
   @IsIn(['true', 'false'])
   JOBS_ENABLED = 'true';
@@ -226,6 +253,9 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   if (errors.length) {
     const msg = errors.map((e) => `${e.property}: ${Object.values(e.constraints ?? {}).join(', ')}`).join('; ');
     throw new Error(`Invalid environment: ${msg}`);
+  }
+  if (env.NODE_ENV === NodeEnv.production && env.MFA_REQUIRED_ROLES && !env.SECRETS_KEY) {
+    throw new Error('Invalid environment: SECRETS_KEY is required when MFA_REQUIRED_ROLES is set (it seals the authenticator secrets)');
   }
   return env;
 }

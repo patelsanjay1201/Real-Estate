@@ -6,6 +6,7 @@ import { Prisma } from '@reos/db';
 import { businessRule, forbidden, notFound, staleVersion } from '../../common/errors';
 import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
+import { MalwareScannerFactory, ScannerError } from '../../infrastructure/malware/malware-scanner';
 import { StorageError, StorageFactory } from '../../infrastructure/storage/storage';
 import { AuditService } from '../audit/audit.service';
 import { leadScopeWhere } from '../leads/lead-scope';
@@ -39,6 +40,7 @@ export class DocumentsService {
     private readonly audit: AuditService,
     private readonly storages: StorageFactory,
     private readonly config: ConfigService,
+    private readonly scanners: MalwareScannerFactory,
   ) {}
 
   get maxBytes() {
@@ -47,7 +49,13 @@ export class DocumentsService {
 
   async status() {
     const s = this.storages.storage;
-    return { provider: s.provider, connected: s.configured && (await s.check()), maxMegabytes: this.maxBytes / 1024 / 1024 };
+    const scanner = this.scanners.scanner;
+    return {
+      provider: s.provider,
+      connected: s.configured && (await s.check()),
+      maxMegabytes: this.maxBytes / 1024 / 1024,
+      virusScan: { provider: scanner.provider, connected: scanner.configured && (await scanner.check()) },
+    };
   }
 
   forLead(ctx: TenantContext, leadId: string, q: D.DocumentQuery) {
@@ -79,6 +87,7 @@ export class DocumentsService {
     if (!type) throw businessRule('FILE_TYPE_NOT_ALLOWED', 'Upload a PDF, JPEG, PNG or WebP file');
     const fileName = safeFileName(file.originalname, type);
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
+    const scan = await this.scan(ctx, leadId, file, fileName, sha256);
 
     return this.db.tenant(ctx, async (tx) => {
       const lead = await this.visibleLead(tx, ctx, leadId);
@@ -113,6 +122,9 @@ export class DocumentsService {
           storageKey,
           note: dto.note || null,
           uploadedById: ctx.membershipId,
+          scanStatus: scan ? 'CLEAN' : 'NOT_SCANNED',
+          scannedAt: scan ? new Date() : null,
+          scanEngine: scan?.engine ?? null,
         },
         include: DOCUMENT_INCLUDE,
       });
@@ -145,12 +157,49 @@ export class DocumentsService {
           contentType: type,
           sizeBytes: file.size,
           sha256,
+          scanStatus: doc.scanStatus,
           bookingId: doc.bookingId,
           onboardingStepId: doc.onboardingStepId,
         },
       });
       return doc;
     });
+  }
+
+  /**
+   * Scans the bytes before anything is stored (design section 11). Infected: refused, never stored, and
+   * the attempt is audited. A connected scanner that gives no verdict also refuses the upload (fail closed).
+   * No scanner connected: returns null, and the document is stored as NOT_SCANNED.
+   */
+  private async scan(ctx: TenantContext, leadId: string, file: UploadedFile, fileName: string, sha256: string) {
+    const scanner = this.scanners.scanner;
+    if (!scanner.configured) return null;
+    let result;
+    try {
+      result = await scanner.scan(file.buffer);
+    } catch (e) {
+      throw new HttpException(
+        {
+          code: 'VIRUS_SCAN_UNAVAILABLE',
+          message:
+            `The file could not be checked for viruses, so it was not saved. Try again shortly. ${e instanceof ScannerError ? e.message : ''}`.trim(),
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (result.verdict === 'infected') {
+      await this.db.tenant(ctx, async (tx) => {
+        await this.visibleLead(tx, ctx, leadId);
+        await this.audit.record(tx, ctx, {
+          action: 'document.malware_blocked',
+          entityType: 'lead',
+          entityId: leadId,
+          after: { fileName, sizeBytes: file.size, sha256, signature: result.signature, engine: result.engine },
+        });
+      });
+      throw businessRule('FILE_INFECTED', 'This file contains a virus or other malware, so it was not saved.');
+    }
+    return result;
   }
 
   /** The file's bytes. Every download is audited; archived files only reach reviewers. */
