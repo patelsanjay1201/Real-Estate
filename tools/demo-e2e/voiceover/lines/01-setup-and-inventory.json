@@ -1,0 +1,23 @@
+{
+  "Sign in as Sanjay Patel (Org Owner)": "Sanjay Patel, the owner, signs in.",
+  "The owner lands on the overview: tasks, access and data scope": "The overview shows his tasks, his access, and how much data he can see.",
+  "Organization: company, branch, department and team structure (built for the demo)": "The organization page holds the company, branches, departments and teams, set up for this demo.",
+  "Each team has a manager; data scope follows this structure": "Each team has a manager, and who sees what follows this structure.",
+  "Members: one person per role, each invited by email and accepted": "Members: one person for each role, each invited by email.",
+  "Nine system roles with fixed permissions; custom roles can be added": "Nine system roles come with fixed permissions, and custom roles can be added.",
+  "Create the first project: Skyline Residency, Baner, Pune": "Now the first project: Skyline Residency, in Baner, Pune.",
+  "Setup: towers and unit types": "Towers and unit types are set up.",
+  "Import 24 units at once from a spreadsheet (all or nothing)": "Twenty-four units are imported at once from a spreadsheet. If one row is wrong, nothing is saved.",
+  "Units imported": "The units are in.",
+  "Price list: the owner prepares launch prices (maker)": "The owner prepares the launch price list.",
+  "Submitted for approval. The maker cannot approve their own price list": "It goes for approval. Whoever prepares a price list cannot approve it.",
+  "Sign in as Vikram Mehta (Sales Head)": "Vikram Mehta, the sales head, signs in.",
+  "Vikram (Sales Head) reviews the prices and approves (checker)": "Vikram reviews the prices, and approves them.",
+  "Prices are now live on every unit": "Approved prices are now live on every unit.",
+  "Inventory grid: every unit by tower and floor, coloured by status": "The inventory grid shows every unit by tower and floor, coloured by status.",
+  "Unit A-501: area, facing and approved price": "Unit A five-oh-one: its area, facing and approved price.",
+  "Held for 24 hours: nobody else can hold or book it meanwhile": "It is held for twenty-four hours. Nobody else can hold or book it meanwhile.",
+  "Hold released: the unit is available again": "The hold is released, and the unit is available again.",
+  "Audit log: every change above, who did it and when (append-only)": "The audit log records every change above: who did it, and when. Nobody can erase it.",
+  "End of this flow": "So projects, units and prices live in one place, with every change accounted for."
+}

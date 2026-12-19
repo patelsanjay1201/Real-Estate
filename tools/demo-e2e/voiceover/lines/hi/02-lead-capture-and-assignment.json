@@ -1,0 +1,20 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "संस्था की एडमिन, नेहा शर्मा, साइन इन करती हैं।",
+  "Lead assignment: decide who gets leads that arrive without an owner": "लीड असाइनमेंट तय करता है कि जिन लीड्स का कोई ओनर तय नहीं है, वे किसके पास जाएँगी।",
+  "New Skyline leads alternate between Rahul and Pooja": "यहाँ, स्काईलाइन रेज़िडेंसी की नई लीड्स, बारी-बारी से, राहुल और पूजा को मिलेंगी।",
+  "Response SLA: first call within 30 working minutes, then escalate": "रिस्पॉन्स एस एल ए: पहली कॉल तीस वर्किंग मिनट के अंदर होनी चाहिए, वरना लीड मैनेजर तक एस्केलेट हो जाती है।",
+  "Lead sources: every channel that sends leads in automatically": "लीड सोर्सेज़ में वे सभी चैनल दिखते हैं, जिनसे लीड्स अपने-आप आती हैं।",
+  "The app issues a key and a ready-to-paste form for the website": "वेबसाइट के लिए, ऐप एक सीक्रेट की देता है, और वेबसाइट पर लगाने के लिए तैयार फ़ॉर्म भी।",
+  "A sample landing page with that form pasted in, opened from a Google ad": "यह एक सैंपल लैंडिंग पेज है, जिस पर वही फ़ॉर्म लगा है। इसे गूगल ऐड से खोला गया है।",
+  "The visitor sees a thank-you message; the lead is already in the CRM": "विज़िटर को धन्यवाद का संदेश दिखता है, और लीड उसी पल सी आर एम में पहुँच जाती है।",
+  "Every submission is logged with its result": "हर सबमिशन का रिकॉर्ड, उसके नतीजे के साथ, रखा जाता है।",
+  "Lead detail: source, campaign and UTM tags kept, owner chosen by the rule, first-call deadline running": "लीड के पेज पर सोर्स, कैंपेन और यू टी एम टैग सुरक्षित हैं। ओनर नियम से चुना गया है, और पहली कॉल की डेडलाइन शुरू हो चुकी है।",
+  "Timeline: how the lead arrived and who it was given to": "टाइमलाइन बताती है कि लीड कैसे आई, और किसे सौंपी गई।",
+  "Import past leads or a portal export (99acres, MagicBricks, Housing.com)": "पुरानी लीड्स, या नाइंटी-नाइन एकर्स, मैजिकब्रिक्स और हाउसिंग डॉट कॉम का पोर्टल एक्सपोर्ट, सीधे इम्पोर्ट किया जा सकता है।",
+  "Check first: nothing is saved. Bad phone rejected, Amit spotted as a repeat": "पहले जाँच होती है, अभी कुछ भी सेव नहीं होता। गलत फ़ोन नंबर रोक दिया जाता है, और अमित की दोबारा आई इन्क्वायरी पहचान ली जाती है।",
+  "Imported: new leads created, the repeat joined Amit's existing lead": "इम्पोर्ट होते ही नई लीड्स बन जाती हैं, और अमित की इन्क्वायरी उसकी पुरानी लीड में जुड़ जाती है। कोई डुप्लिकेट नहीं बनता।",
+  "A walk-in customer, entered by hand at the site office": "साइट ऑफ़िस पर आए वॉक-इन ग्राहक की एंट्री हाथ से की जाती है।",
+  "Saved": "सेव हो गया।",
+  "All leads in one list: search, filter by stage, source, owner and overdue first calls": "सारी लीड्स एक ही लिस्ट में। सर्च कीजिए, और स्टेज, सोर्स, ओनर, या छूटी हुई पहली कॉल से फ़िल्टर कीजिए।",
+  "End of this flow": "यानी हर इन्क्वायरी एक जगह, सही व्यक्ति के पास, और समय पर।"
+}

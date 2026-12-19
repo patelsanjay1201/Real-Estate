@@ -1,0 +1,12 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "संस्था की एडमिन, नेहा शर्मा, साइन इन करती हैं।",
+  "Workflows: \"when this happens, do that\" automations without code": "वर्कफ़्लो: जब यह हो, तब वह करो। बिना कोड लिखे ऑटोमेशन।",
+  "Three steps: a task, a note and an email, with placeholders filled from the lead": "तीन स्टेप: एक टास्क, एक नोट और एक ईमेल। लीड की जानकारी अपने-आप भर जाती है।",
+  "Switched on": "वर्कफ़्लो चालू।",
+  "SAMPLE: a new customer writes on WhatsApp": "सैंपल: एक नया ग्राहक व्हाट्सऐप पर लिखता है।",
+  "The run, step by step in plain words; failed runs retry and can be tried again": "हर रन, स्टेप-दर-स्टेप, आसान शब्दों में। फ़ेल हुआ रन अपने-आप दोबारा चलता है, और हाथ से भी चलाया जा सकता है।",
+  "On the lead: the workflow's task and note, marked as Workflow entries": "लीड पर वर्कफ़्लो का टास्क और नोट, वर्कफ़्लो के नाम से अलग दिखते हैं।",
+  "Timeline": "टाइमलाइन।",
+  "Audit log: every sensitive change from the whole demo, who and when": "ऑडिट लॉग में पूरे डेमो का हर ज़रूरी बदलाव: किसने किया, और कब।",
+  "End of this flow": "यानी रोज़ के काम अपने-आप, और हर कदम का हिसाब।"
+}

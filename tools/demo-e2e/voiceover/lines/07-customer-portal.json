@@ -1,0 +1,9 @@
+{
+  "Amit opens the link from his welcome email: the customer portal": "Ameet opens the link from his welcome email. This is the customer portal.",
+  "A 6-digit code is emailed (here it lands in the local Mailpit inbox)": "A six-digit code arrives by email. In this demo, it lands in a local test inbox.",
+  "Amit's confirmed bookings": "Ameet's confirmed bookings.",
+  "Booking A-602: agreed price, payment schedule with installment status": "Booking A six-oh-two: the agreed price, and the payment schedule with each installment's status.",
+  "Receipts for confirmed payments, onboarding progress and his documents (read-only)": "Receipts for confirmed payments, onboarding progress, and his documents, to view only.",
+  "Only verified money and his own records are shown": "Only verified money, and only his own records, are shown.",
+  "End of this flow": "So customers stop calling to ask. Everything is in front of them."
+}

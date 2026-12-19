@@ -1,0 +1,28 @@
+{
+  "intro": {
+    "kicker": "Real Estate OS · Demo",
+    "subtitle": "The complete business operating system for real estate developers",
+    "say": "Welcome to Real Estate OS, the complete business operating system for real estate developers. In this video: {say_title}."
+  },
+  "outro": {
+    "kicker": "Real Estate OS",
+    "title": "Book a live demo",
+    "subtitle": "See the whole system working with your own team and projects.",
+    "say": "Real Estate OS brings every lead, every booking and every payment into one place. Book a live demo for your team today."
+  },
+  "flows": {
+    "01-setup-and-inventory": { "title": "Project setup and inventory", "say": "project setup and inventory" },
+    "02-lead-capture-and-assignment": { "title": "Lead capture and assignment", "say": "lead capture and assignment" },
+    "03-whatsapp-voice-google-meta": { "title": "WhatsApp, voice agent, Google and Meta", "say": "leads from WhatsApp, the A I voice agent, Google and Meta" },
+    "04-sales-team-at-work": { "title": "The sales team at work", "say": "the sales team at work" },
+    "05-site-visit-and-booking": { "title": "Site visit and booking", "say": "site visit and booking" },
+    "06-onboarding-documents-payments": { "title": "Onboarding, documents and payments", "say": "onboarding, documents and payments" },
+    "07-customer-portal": { "title": "Customer portal", "say": "the customer portal" },
+    "08-analytics-scoring-assistant": { "title": "Analytics and AI assistant", "say": "analytics, lead scoring and the A I assistant" },
+    "09-workflow-builder-and-audit": { "title": "Workflow builder and audit", "say": "the workflow builder and the audit log" },
+    "10-closed-won": { "title": "Closing the deal", "say": "from agreement to closed won" },
+    "11-security": { "title": "Security and two-step sign-in", "say": "security and two-step sign-in" },
+    "12-exceptions": { "title": "When things go wrong", "say": "what the system does when things go wrong" },
+    "13-settings": { "title": "Company settings", "say": "company settings in the admin's hands" }
+  }
+}

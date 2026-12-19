@@ -1,0 +1,18 @@
+{
+  "Sign in as Anjali Iyer (Sales Manager)": "सेल्स मैनेजर, अंजलि अय्यर, साइन इन करती हैं।",
+  "A-602 is Amit's, so it is not even offered. Two people cannot book one flat": "ए छह सौ दो अमित की है, इसलिए यह लिस्ट में आती ही नहीं। एक फ़्लैट, दो लोग बुक नहीं कर सकते।",
+  "Anjali requests a booking at 8% below the list price": "अंजलि लिस्ट प्राइस से आठ प्रतिशत कम पर बुकिंग की रिक्वेस्ट करती हैं।",
+  "The unit is reserved while it waits, and Anjali cannot approve her own request": "इंतज़ार के दौरान यूनिट रिज़र्व रहती है, और अंजलि अपनी ही रिक्वेस्ट मंज़ूर नहीं कर सकतीं।",
+  "Sign in as Vikram Mehta (Sales Head)": "सेल्स हेड, विक्रम मेहता, साइन इन करते हैं।",
+  "Vikram (Sales Head) sees bookings waiting for approval": "विक्रम को मंज़ूरी का इंतज़ार कर रही बुकिंग्स दिखती हैं।",
+  "Too big a discount: he rejects it, with the reason": "डिस्काउंट बहुत ज़्यादा है। वे कारण लिखकर इसे रिजेक्ट करते हैं।",
+  "Rejected: the reason is on the timeline and the unit is available again": "रिजेक्ट। कारण टाइमलाइन पर है, और यूनिट फिर से उपलब्ध है।",
+  "Sign in as Suresh Patil (CRM Executive)": "सी आर एम एग्ज़िक्यूटिव, सुरेश पाटिल, साइन इन करते हैं।",
+  "Suresh records Amit's cheque for the agreement installment": "सुरेश अमित का चेक, एग्रीमेंट वाली किश्त के लिए, दर्ज करते हैं।",
+  "Sign in as Divya Rao (Finance)": "फ़ाइनेंस से, दिव्या राव, साइन इन करती हैं।",
+  "Divya (Finance) checks the bank statement: the cheque bounced": "दिव्या बैंक स्टेटमेंट देखती हैं: चेक बाउंस हो गया।",
+  "Rejected: it never counts as received, and the installment stays due": "रिजेक्ट। यह पैसा कभी मिला हुआ नहीं गिना जाता, और किश्त बकाया रहती है।",
+  "This customer bought elsewhere: closing a lead as lost needs a reason": "इस ग्राहक ने कहीं और खरीद लिया। लीड को लॉस्ट करने के लिए कारण ज़रूरी है।",
+  "Closed lost: the reason is on the timeline and the lead leaves the open pipeline": "क्लोज़्ड लॉस्ट। कारण टाइमलाइन पर है, और लीड खुली पाइपलाइन से हट जाती है।",
+  "End of this flow": "यानी गलती हो, तो सिस्टम उसे रोकता है, और हर फ़ैसले का कारण दर्ज रहता है।"
+}

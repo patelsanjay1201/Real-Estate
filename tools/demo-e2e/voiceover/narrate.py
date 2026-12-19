@@ -11,6 +11,7 @@ writes an MP4 with the narration plus a script of what is said and when.
     python narrate.py ../out/videos/02-lead-capture-and-assignment.webm
     python narrate.py VIDEO --voice am_michael --speed 1.05
     python narrate.py VIDEO --detect                   # list caption changes found in the video
+    python narrate.py VIDEO --lang hi --speed 0.9 --pause 1.0 --cards   # Hindi, slower, intro and closing card
 
 See README.md in this folder.
 """
@@ -36,6 +37,7 @@ TAIL = 0.5          # silence after each line before the next step starts
 STATIC_MAX = 3.0    # a stretch with nothing moving longer than this is shortened ...
 STATIC_KEEP = 0.6   # ... to this
 SNAP_BEFORE, SNAP_AFTER = 1.5, 1.0   # how far a logged caption time may move to match the video
+HOLD_AFTER = 1.2    # a line longer than its step holds the frame this long after its caption appears
 
 # The caption bar drawn by lib.js: bottom centre of a 1440x900 video.
 BAR = dict(w=1300, h=90, x=70, y=805)
@@ -107,6 +109,8 @@ def snap(captions, changes):
 def spoken(text, lines, words):
     if text in lines:
         return lines[text]
+    if words is None:   # a translated voice-over: every caption needs its own line
+        raise KeyError(text)
     for k, v in words.items():
         text = re.sub(rf'(?<![\w]){re.escape(k)}(?![\w])', v, text)
     return text
@@ -120,6 +124,46 @@ def ensure_models():
             print(f'downloading {f} (once) ...')
             urllib.request.urlretrieve(MODEL_URL + f, p.with_suffix('.part'))
             p.with_suffix('.part').rename(p)
+
+
+def cards_dir(lang):
+    """Intro and closing card wording: lines/en for English voices, lines/<lang> otherwise."""
+    return HERE / 'lines' / ('en' if lang.startswith('en') else lang)
+
+
+def card_clip(png, spec, args, tts, seconds, path):
+    """A still title card with its narration, at least `seconds` long, encoded like the main video."""
+    run(['node', str(HERE / 'card.js'), str(png), json.dumps(spec, ensure_ascii=False)])
+    samples, _ = tts.create(spec['say'], voice=args.voice, speed=args.speed, lang=args.lang)
+    total = max(seconds, LEAD + len(samples) / SR + args.pause)
+    buf = np.zeros(int(round(total * SR)), np.float32)
+    o = int(LEAD * SR)
+    buf[o:o + len(samples)] = samples
+    import soundfile as sf
+    wav = path.with_suffix('.wav')
+    sf.write(wav, buf, SR)
+    run(['ffmpeg', '-v', 'error', '-y', '-loop', '1', '-framerate', '25', '-i', str(png), '-i', str(wav),
+         '-filter_complex', f"[0:v]fade=in:st=0:d=0.5,fade=out:st={total - 0.5:.3f}:d=0.5,format=yuv420p[v];"
+         '[1:a]loudnorm=I=-16:TP=-1.5,aresample=48000[a]',
+         '-map', '[v]', '-map', '[a]', '-t', f'{total:.3f}', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20',
+         '-c:a', 'aac', '-b:a', '160k', str(path)])
+    return total
+
+
+def add_cards(flow, main, out, work, args, tts):
+    """Puts an intro card before the flow and a closing card (call to action) after it."""
+    cards = json.loads((cards_dir(args.lang) / 'cards.json').read_text())
+    meta = cards['flows'].get(flow)
+    if not meta:
+        sys.exit(f'{cards_dir(args.lang)}/cards.json has no title for {flow}')
+    intro = dict(cards['intro'], title=meta['title'], say=cards['intro']['say'].format(say_title=meta['say']))
+    t_in = card_clip(work / 'intro.png', intro, args, tts, args.intro_seconds, work / 'intro.mp4')
+    t_end = card_clip(work / 'outro.png', cards['outro'], args, tts, 6.0, work / 'outro.mp4')
+    run(['ffmpeg', '-v', 'error', '-y', '-i', str(work / 'intro.mp4'), '-i', str(main), '-i', str(work / 'outro.mp4'),
+         '-filter_complex', '[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a]', '-map', '[v]', '-map', '[a]',
+         '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '160k',
+         '-movflags', '+faststart', str(out)])
+    return t_in, t_end, intro['say'], cards['outro']['say']
 
 
 def fmt(t):
@@ -137,9 +181,14 @@ def narrate(video, args, tts):
     duration, width, height = probe(video)
 
     # Lines: per-flow wording (lines/<flow>.json) wins; otherwise the caption with pronunciation fixes.
-    lines_file = HERE / 'lines' / f'{flow}.json'
+    english = args.lang.startswith('en')
+    lines_file = HERE / 'lines' / ('' if english else args.lang) / f'{flow}.json'
     lines = json.loads(lines_file.read_text()) if lines_file.exists() else {}
-    words = json.loads((HERE / 'pronunciations.json').read_text())
+    words = json.loads((HERE / 'pronunciations.json').read_text()) if english else None
+    if not english:
+        missing = sorted({c['text'] for c in captions} - set(lines))
+        if missing:
+            sys.exit(f'{lines_file} has no {args.lang} line for:\n  ' + '\n  '.join(missing))
     captions = snap(captions, caption_changes(video, width, height))
     captions = [c for i, c in enumerate(captions) if i == 0 or c['text'] != captions[i - 1]['text']]
     statics = [] if args.keep_pauses else static_runs(video, duration)
@@ -170,16 +219,26 @@ def narrate(video, args, tts):
         say = spoken(c['text'], lines, words)
         samples, sr = tts.create(say, voice=args.voice, speed=args.speed, lang=args.lang)
         assert sr == SR
-        need = LEAD + len(samples) / SR + TAIL
+        need = LEAD + len(samples) / SR + args.pause
         hold = max(0.0, need - seg)
         total = seg + hold
         buf = np.zeros(int(round(total * SR)), np.float32)
         o = int(LEAD * SR)
         buf[o:o + len(samples)] = samples[:len(buf) - o]
         audio.append(buf)
-        for j, (x, y) in enumerate(keep):
-            pad = f',tpad=stop_mode=clone:stop_duration={hold:.3f}' if j == len(keep) - 1 and hold else ''
-            pieces.append(f'[0:v]trim={x:.3f}:{y:.3f},setpts=PTS-STARTPTS{pad}[v{len(pieces)}]')
+        # Hold the frame shortly after the caption appears: that is the screen the line talks about.
+        # Later in a step the flow is often already moving to the next page.
+        at = min(a + HOLD_AFTER, keep[-1][1]) if hold else None
+        for x, y in keep:
+            if at is not None and at < y:
+                at = max(at, x + 0.05)   # inside this piece, even when the point fell in a shortened still
+                pieces.append(f'[0:v]trim={x:.3f}:{at:.3f},setpts=PTS-STARTPTS,'
+                              f'tpad=stop_mode=clone:stop_duration={hold:.3f}[v{len(pieces)}]')
+                if y - at > 0.04:
+                    pieces.append(f'[0:v]trim={at:.3f}:{y:.3f},setpts=PTS-STARTPTS[v{len(pieces)}]')
+                at = None
+            else:
+                pieces.append(f'[0:v]trim={x:.3f}:{y:.3f},setpts=PTS-STARTPTS[v{len(pieces)}]')
         plan.append({'at': round(t_out, 2), 'caption': c['text'], 'say': say,
                      'held': round(hold, 2), 'cut': round((b - a) - seg, 2)})
         t_out += total
@@ -188,12 +247,20 @@ def narrate(video, args, tts):
     sf.write(work / 'narration.wav', np.concatenate(audio), SR)
     graph = ';'.join(pieces) + ';' + ''.join(f'[v{i}]' for i in range(len(pieces))) + \
         f'concat=n={len(pieces)}:v=1:a=0,fps=25,format=yuv420p[v];[1:a]loudnorm=I=-16:TP=-1.5,aresample=48000[a]'
+    main = work / 'main.mp4' if args.cards else out
     run(['ffmpeg', '-v', 'error', '-y', '-i', str(video), '-i', str(work / 'narration.wav'),
          '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium',
-         '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', str(out)])
+         '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', str(main)])
+    t_in = 0.0
+    if args.cards:
+        t_in, t_end, say_in, say_end = add_cards(flow, main, out, work, args, tts)
+        plan = [{'at': 0.0, 'caption': '(intro card)', 'say': say_in, 'held': 0.0, 'cut': 0.0}] + \
+            [dict(p, at=round(p['at'] + t_in, 2)) for p in plan] + \
+            [{'at': round(t_in + t_out, 2), 'caption': '(closing card)', 'say': say_end, 'held': 0.0, 'cut': 0.0}]
+        t_out += t_in + t_end
 
     md = [f'# Voice-over: {flow}', '',
-          f'Voice `{args.voice}` ({args.lang}), speed {args.speed}. {fmt(duration)} recorded, {fmt(t_out)} narrated.',
+          f'Voice `{args.voice}` ({args.lang}), speed {args.speed}, pause {args.pause}s. {fmt(duration)} recorded, {fmt(t_out)} narrated.',
           '', '| At | Said | Held | Cut |', '| --- | --- | --- | --- |']
     md += [f"| {fmt(p['at'])} | {p['say']} | {p['held']:.1f}s | {p['cut']:.1f}s |" for p in plan]
     out.with_suffix('.script.md').write_text('\n'.join(md) + '\n')
@@ -207,8 +274,13 @@ def main():
     p = argparse.ArgumentParser(description='Add a spoken voice-over to demo flow videos.')
     p.add_argument('videos', nargs='*', help='flow videos (default: every video in out/videos)')
     p.add_argument('--captions', help='caption times file (default: <video>.captions.json)')
-    p.add_argument('--voice', default='af_heart', help='Kokoro voice, e.g. af_heart, af_bella, am_michael, bf_emma, bm_george')
-    p.add_argument('--lang', default=None, help='en-us or en-gb (default: from the voice name)')
+    p.add_argument('--voice', default=None,
+                   help='Kokoro voice, e.g. af_heart, am_michael, bf_emma; Hindi hf_alpha, hf_beta, hm_omega, hm_psi')
+    p.add_argument('--lang', default=None, choices=['en-us', 'en-gb', 'hi'],
+                   help='en-us, en-gb or hi (default: from the voice name). hi reads lines/hi/<flow>.json')
+    p.add_argument('--pause', type=float, default=TAIL, help='silence after each line before the screen moves on, seconds')
+    p.add_argument('--cards', action='store_true', help='add an intro card and a closing call-to-action card (lines/<lang>/cards.json)')
+    p.add_argument('--intro-seconds', type=float, default=10.0, help='shortest intro card, seconds')
     p.add_argument('--speed', type=float, default=1.0)
     p.add_argument('--keep-pauses', action='store_true', help='do not shorten stretches where nothing moves')
     p.add_argument('--detect', action='store_true', help='only list the caption changes found in the video')
@@ -225,7 +297,12 @@ def main():
             _, w, h = probe(v)
             print(v, ' '.join(f'{t:.1f}' for t in caption_changes(v, w, h)))
         return
-    args.lang = args.lang or ('en-gb' if args.voice.startswith('b') else 'en-us')
+    if not args.lang:
+        v = args.voice or 'a'
+        args.lang = 'hi' if v.startswith('h') else 'en-gb' if v.startswith('b') else 'en-us'
+    args.voice = args.voice or {'hi': 'hf_alpha'}.get(args.lang, 'af_heart')
+    if args.cards and not (cards_dir(args.lang) / 'cards.json').exists():
+        sys.exit(f'--cards needs {cards_dir(args.lang)}/cards.json')
 
     ensure_models()
     from kokoro_onnx import Kokoro

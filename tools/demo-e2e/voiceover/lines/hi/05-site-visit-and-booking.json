@@ -1,0 +1,18 @@
+{
+  "Sign in as Rahul Verma (Sales Executive)": "सेल्स एग्ज़िक्यूटिव, राहुल वर्मा, साइन इन करते हैं।",
+  "Schedule a site visit for Amit at Skyline Residency": "अमित के लिए स्काईलाइन रेज़िडेंसी पर साइट विज़िट तय करते हैं।",
+  "Visit booked: Rahul gets a site-visit task and the lead moves to \"Site visit scheduled\"": "विज़िट तय हो गई। राहुल को साइट विज़िट का टास्क मिला, और लीड साइट विज़िट शेड्यूल्ड में आ गई।",
+  "Site visits by day, with host, status and project filters": "साइट विज़िट्स दिन के हिसाब से, होस्ट, स्टेटस और प्रोजेक्ट के फ़िल्टर के साथ।",
+  "After the visit: record the outcome": "विज़िट के बाद, उसका नतीजा दर्ज करते हैं।",
+  "Outcome saved: lead moves to \"Site visit completed\"": "नतीजा सेव हुआ, और लीड साइट विज़िट कम्प्लीटेड में आ गई।",
+  "Negotiation": "अब बातचीत का दौर, यानी नेगोशिएशन।",
+  "Only available units with an approved price can be chosen": "सिर्फ़ वही यूनिट चुनी जा सकती हैं, जो उपलब्ध हैं, और जिनकी कीमत मंज़ूर है।",
+  "Booking requested: A-602 is reserved and the lead moves to \"Booking initiated\"": "बुकिंग की रिक्वेस्ट हो गई। ए छह सौ दो रिज़र्व हो गई, और लीड बुकिंग इनिशिएटेड में आ गई।",
+  "Sign in as Anjali Iyer (Sales Manager)": "सेल्स मैनेजर, अंजलि अय्यर, साइन इन करती हैं।",
+  "Anjali (manager) sees bookings waiting for her decision": "अंजलि को वे बुकिंग्स दिखती हैं, जो उनके फ़ैसले का इंतज़ार कर रही हैं।",
+  "She checks the unit, list price, agreed price and discount, then approves (maker-checker)": "वे यूनिट, लिस्ट प्राइस, तय कीमत और डिस्काउंट जाँचती हैं, फिर मंज़ूरी देती हैं।",
+  "Approved: A-602 is BOOKED, the lead is \"Booked\" and the onboarding checklist starts": "मंज़ूर। ए छह सौ दो बुक हो गई, लीड बुक्ड है, और ऑनबोर्डिंग चेकलिस्ट शुरू हो गई।",
+  "Onboarding checklist inside the confirmed booking": "कन्फ़र्म बुकिंग के अंदर ही ऑनबोर्डिंग चेकलिस्ट।",
+  "Inventory now shows A-602 as booked": "इन्वेंटरी में अब ए छह सौ दो बुक्ड दिखती है।",
+  "End of this flow": "यानी एक फ़्लैट, एक ग्राहक। डबल बुकिंग का सवाल ही नहीं।"
+}

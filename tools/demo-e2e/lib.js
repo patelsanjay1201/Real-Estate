@@ -64,6 +64,22 @@ let current = null;
 let shot = 0;
 let captionText = '';
 
+// CAPTION_LANG=hi shows the captions in Hindi: the flow's lines in voiceover/lines/hi/<flow>.json
+// (the same sentences the voice-over says), with spelled-out terms written back as on screen
+// (voiceover/lines/hi/caption-words.json, e.g. "सी आर एम" -> "CRM"). captions.json keeps the
+// English caption, which is what the voice-over looks lines up by.
+const CAPTION_LANG = process.env.CAPTION_LANG ?? 'en';
+function shownCaption(flowName, text) {
+  if (CAPTION_LANG === 'en') return text;
+  const dir = path.join(__dirname, 'voiceover', 'lines', CAPTION_LANG);
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return {}; } };
+  const line = read(`${flowName}.json`)[text];
+  if (!line) { console.log(`  ! no ${CAPTION_LANG} caption for: ${text}`); return text; }
+  let out = line;
+  for (const [spoken, written] of Object.entries(read('caption-words.json'))) out = out.split(spoken).join(written);
+  return out;
+}
+
 async function start(flowName) {
   const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: Number(process.env.SLOWMO ?? 120) });
   const context = await browser.newContext({
@@ -90,8 +106,8 @@ async function start(flowName) {
 
 async function caption(page, text, holdMs = 1600) {
   console.log(`  • ${text}`);
-  captionText = text;
-  await page.evaluate((t) => window.__demoCaption?.(t), text).catch(() => {});
+  captionText = shownCaption(current?.flowName, text);
+  await page.evaluate((t) => window.__demoCaption?.(t), captionText).catch(() => {});
   current?.captions.push({ t: (Date.now() - current.t0) / 1000, text });
   await page.waitForTimeout(holdMs * Number(process.env.CAPTION_SCALE ?? 1));
   if (process.env.STEP_SHOTS && current) {
@@ -132,7 +148,22 @@ async function login(page, who, { org } = {}) {
   await caption(page, `Sign in as ${u.name} (${u.role})`, 900);
   await page.getByLabel(/email/i).fill(u.email);
   await page.getByLabel(/password/i).fill(PASSWORD);
+  const since = Date.now();
   await page.getByRole('button', { name: /sign in/i }).click();
+  // A member who uses two-step sign-in (flow 11 turns it on for Finance) gets a code by email.
+  const ask = page.getByRole('button', { name: /Email me a code/ });
+  await Promise.race([
+    page.waitForURL((url) => !url.pathname.startsWith('/login')).catch(() => {}),
+    ask.waitFor().catch(() => {}),
+  ]);
+  if (new URL(page.url()).pathname.startsWith('/login') && (await ask.isVisible())) {
+    await ask.click();
+    const code = await mailpitLatest(u.email, (m) =>
+      new Date(m.Date).getTime() >= since - 1000 ? (/(\d{6}) is your Real Estate OS code/.exec(m.Subject)?.[1] ?? null) : null);
+    if (!code) throw new Error(`No sign-in code email for ${u.email}`);
+    await page.getByLabel('Authentication code').fill(code);
+    await page.getByRole('button', { name: 'Verify' }).click();
+  }
   await page.waitForURL((url) => !url.pathname.startsWith('/login'));
   await page.waitForLoadState('networkidle').catch(() => {});
 }
@@ -153,7 +184,13 @@ async function openLead(page, name) {
   await page.waitForLoadState('networkidle').catch(() => {});
   await page.getByPlaceholder('Name, phone or email').fill(name);
   await page.waitForTimeout(800);
-  await page.getByRole('link', { name: new RegExp(name) }).first().click();
+  const link = page.getByRole('link', { name: new RegExp(name) }).first();
+  // The list shows open leads by default; a won or lost lead needs "All".
+  if (!(await shows(link, 2500))) {
+    await page.locator('#status').selectOption('all');
+    await page.waitForTimeout(800);
+  }
+  await link.click();
   await page.waitForURL(/\/leads\/[0-9a-f-]{36}/);
   await page.waitForLoadState('networkidle').catch(() => {});
   return page.url();

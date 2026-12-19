@@ -1,0 +1,16 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "Nayha Sharma, the organization admin, signs in.",
+  "Organization: company, branches, departments and teams. Data scope follows this tree": "The organization: company, branches, departments and teams. Who sees what follows this tree.",
+  "A new site office opens: add it as a branch": "A new site office opens, so she adds it as a branch.",
+  "Branch added": "The branch is added.",
+  "Members: everyone in the company, with their role and status": "Members: everyone in the company, with their role and status.",
+  "Invite a new sales executive; he sets his own password from the email": "She invites a new sales executive. He sets his own password from the email.",
+  "Invitation sent. Nobody can give a role more rights than they hold themselves": "The invitation is sent. Nobody can give anyone more rights than they hold themselves.",
+  "Roles: what each role may do, and how much data it sees (own, team, branch, company)": "Roles: what each role may do, and how much data it sees: its own, the team's, the branch's or the whole company's.",
+  "Only roles with \"customer:pii:read\" see full phone numbers and emails": "Only roles with permission to read customer contact details see full phone numbers and emails.",
+  "The onboarding checklist every confirmed booking starts with": "This is the onboarding checklist every confirmed booking starts with.",
+  "Add a step: home loan sanction letter, due 21 days after the booking": "She adds a step: the home loan sanction letter, due twenty-one days after the booking.",
+  "Saved: bookings approved from now on get the new step; running checklists keep theirs": "Saved. Bookings approved from now on get the new step, and running checklists keep theirs.",
+  "The audit log: who changed what and when, including every setting above": "The audit log shows who changed what, and when, including every setting above.",
+  "End of this flow": "So the company's rules stay in the company's hands, with no developer needed."
+}

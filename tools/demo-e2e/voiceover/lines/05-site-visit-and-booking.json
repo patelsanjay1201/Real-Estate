@@ -1,0 +1,18 @@
+{
+  "Sign in as Rahul Verma (Sales Executive)": "Rahul Verma, a sales executive, signs in.",
+  "Schedule a site visit for Amit at Skyline Residency": "He schedules a site visit for Ameet at Skyline Residency.",
+  "Visit booked: Rahul gets a site-visit task and the lead moves to \"Site visit scheduled\"": "The visit is booked. Rahul gets a site-visit task, and the lead moves to Site visit scheduled.",
+  "Site visits by day, with host, status and project filters": "Site visits are listed by day, with filters for host, status and project.",
+  "After the visit: record the outcome": "After the visit, he records the outcome.",
+  "Outcome saved: lead moves to \"Site visit completed\"": "The outcome is saved, and the lead moves to Site visit completed.",
+  "Negotiation": "Now, the negotiation.",
+  "Only available units with an approved price can be chosen": "Only available units with an approved price can be chosen.",
+  "Booking requested: A-602 is reserved and the lead moves to \"Booking initiated\"": "The booking is requested. A six-oh-two is reserved, and the lead moves to Booking initiated.",
+  "Sign in as Anjali Iyer (Sales Manager)": "Anjali Iyer, the sales manager, signs in.",
+  "Anjali (manager) sees bookings waiting for her decision": "Anjali sees the bookings waiting for her decision.",
+  "She checks the unit, list price, agreed price and discount, then approves (maker-checker)": "She checks the unit, the list price, the agreed price and the discount, then approves.",
+  "Approved: A-602 is BOOKED, the lead is \"Booked\" and the onboarding checklist starts": "Approved. A six-oh-two is booked, the lead is Booked, and the onboarding checklist starts.",
+  "Onboarding checklist inside the confirmed booking": "The onboarding checklist sits inside the confirmed booking.",
+  "Inventory now shows A-602 as booked": "The inventory now shows A six-oh-two as booked.",
+  "End of this flow": "One flat, one customer. Double booking simply cannot happen."
+}

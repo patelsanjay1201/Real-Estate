@@ -1,0 +1,21 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "Nayha Sharma, the organization admin, signs in.",
+  "Connect the paid channels. For the demo, events come from a clearly labelled SAMPLE sender": "Now the paid channels. In this demo, their events come from a clearly labelled sample sender.",
+  "WhatsApp number connected: messages arrive by webhook, replies go out through the Cloud API": "The WhatsApp number is connected. Messages arrive by webhook, and replies go out through the Cloud A P I.",
+  "AI voice agent connected: every finished call is posted back as a structured record": "The A I voice agent is connected. Every finished call comes back as a structured record.",
+  "Google Ads: paste this webhook URL and key into the lead form in Google Ads": "For Google Ads, this webhook address and key go into the lead form in Google Ads.",
+  "Meta lead ads connected to the Facebook Page": "Meta lead ads are connected to the Facebook Page.",
+  "SAMPLE: Priya messages the WhatsApp number about a 3 BHK": "Sample: Priya asks about a three B H K on WhatsApp.",
+  "The app accepted the signed webhook": "The app accepts the signed webhook.",
+  "SAMPLE: the AI voice agent finishes a call with Arjun": "Sample: the A I voice agent finishes a call with Arjun.",
+  "SAMPLE: Rohan fills the lead form on a Google ad": "Sample: Rohan fills in the lead form on a Google ad.",
+  "SAMPLE: Sneha fills an Instagram lead form": "Sample: Sneha fills in an Instagram lead form.",
+  "All four arrive as leads, tagged by source and shared out by the assignment rule": "All four arrive as leads, tagged by source, and shared out by the assignment rule.",
+  "WhatsApp conversation on the lead, with delivery status": "The WhatsApp conversation sits on the lead, with its delivery status.",
+  "Reply sent (the SAMPLE stand-in keeps it; nothing goes to WhatsApp)": "The reply is sent. In this demo, the sample server keeps it, and nothing goes to WhatsApp.",
+  "Voice agent call record: summary, requirements, intent, next action (AI-written parts marked as suggestions)": "The voice agent's call record: summary, requirements, intent and next action. Parts written by A I are marked as suggestions.",
+  "Full transcript kept on the lead": "The full transcript is kept on the lead.",
+  "Meta lead: form answers kept, Page, form and ad ids in the attribution": "The Meta lead keeps the form answers, and the page, form and ad in its attribution.",
+  "Google lead: campaign, ad group and click id kept for reporting": "The Google lead keeps its campaign, ad group and click I D for reporting.",
+  "End of this flow": "So leads from every channel land in one C R M, with no copying and pasting."
+}

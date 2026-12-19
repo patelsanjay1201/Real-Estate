@@ -1,0 +1,21 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "संस्था की एडमिन, नेहा शर्मा, साइन इन करती हैं।",
+  "Connect the paid channels. For the demo, events come from a clearly labelled SAMPLE sender": "अब पेड चैनल जोड़ते हैं। डेमो में ये इवेंट्स एक सैंपल सेंडर से आते हैं, जिस पर साफ़ लिखा है कि यह सैंपल है।",
+  "WhatsApp number connected: messages arrive by webhook, replies go out through the Cloud API": "व्हाट्सऐप नंबर जुड़ गया। मैसेज वेबहुक से आते हैं, और जवाब क्लाउड ए पी आई से जाते हैं।",
+  "AI voice agent connected: every finished call is posted back as a structured record": "ए आई वॉइस एजेंट जुड़ गया। हर पूरी हुई कॉल का पूरा रिकॉर्ड अपने-आप वापस आता है।",
+  "Google Ads: paste this webhook URL and key into the lead form in Google Ads": "गूगल ऐड्स के लिए, यह वेबहुक यू आर एल और की, गूगल ऐड्स के लीड फ़ॉर्म में डालनी होती है।",
+  "Meta lead ads connected to the Facebook Page": "मेटा लीड ऐड्स, फ़ेसबुक पेज से जुड़ गए।",
+  "SAMPLE: Priya messages the WhatsApp number about a 3 BHK": "सैंपल: प्रिया थ्री बी एच के के बारे में व्हाट्सऐप पर मैसेज करती हैं।",
+  "The app accepted the signed webhook": "ऐप ने साइन किया हुआ वेबहुक स्वीकार कर लिया।",
+  "SAMPLE: the AI voice agent finishes a call with Arjun": "सैंपल: ए आई वॉइस एजेंट अर्जुन से कॉल पूरी करता है।",
+  "SAMPLE: Rohan fills the lead form on a Google ad": "सैंपल: रोहन गूगल ऐड पर लीड फ़ॉर्म भरते हैं।",
+  "SAMPLE: Sneha fills an Instagram lead form": "सैंपल: स्नेहा इंस्टाग्राम पर लीड फ़ॉर्म भरती हैं।",
+  "All four arrive as leads, tagged by source and shared out by the assignment rule": "चारों लीड्स बनकर आ गईं, अपने सोर्स के साथ, और नियम के हिसाब से टीम में बँट गईं।",
+  "WhatsApp conversation on the lead, with delivery status": "लीड पर पूरी व्हाट्सऐप बातचीत, डिलीवरी स्टेटस के साथ।",
+  "Reply sent (the SAMPLE stand-in keeps it; nothing goes to WhatsApp)": "जवाब भेज दिया गया। डेमो में यह सैंपल सर्वर पर रुकता है, असली व्हाट्सऐप पर नहीं जाता।",
+  "Voice agent call record: summary, requirements, intent, next action (AI-written parts marked as suggestions)": "वॉइस एजेंट की कॉल का रिकॉर्ड: सारांश, ज़रूरतें, इरादा और अगला कदम। ए आई का लिखा हिस्सा सुझाव के रूप में अलग दिखता है।",
+  "Full transcript kept on the lead": "पूरी बातचीत का ट्रांसक्रिप्ट लीड पर सुरक्षित है।",
+  "Meta lead: form answers kept, Page, form and ad ids in the attribution": "मेटा लीड: फ़ॉर्म के जवाब, और पेज, फ़ॉर्म और ऐड की पहचान, सब दर्ज है।",
+  "Google lead: campaign, ad group and click id kept for reporting": "गूगल लीड: कैंपेन, ऐड ग्रुप और क्लिक आई डी, रिपोर्टिंग के लिए दर्ज हैं।",
+  "End of this flow": "यानी हर चैनल की लीड, एक ही सी आर एम में, बिना कॉपी-पेस्ट के।"
+}

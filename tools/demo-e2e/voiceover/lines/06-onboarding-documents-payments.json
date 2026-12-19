@@ -1,0 +1,23 @@
+{
+  "Sign in as Suresh Patil (CRM Executive)": "Suresh Patil, the C R M executive, signs in.",
+  "Suresh (CRM) sees every onboarding checklist in progress, with overdue steps": "Suresh sees every onboarding checklist in progress, and which steps are late.",
+  "Checklist for booking BK-1, each step due a set number of days after approval": "This is the checklist for booking B K one. Each step is due a set number of days after approval.",
+  "Welcome call done": "The welcome call is done.",
+  "KYC file attached to the step: the file type is checked from its contents": "The K Y C file is attached to its step. Its real file type is checked from its contents.",
+  "Payment plan: installments that must add up exactly to the agreed price": "The payment plan: installments that must add up exactly to the agreed price.",
+  "Total matches the agreed price of ₹1,22,50,000": "The total matches the agreed price of one crore, twenty-two lakh, fifty thousand rupees.",
+  "Sent to Finance for approval": "The plan goes to Finance for approval.",
+  "Give Amit access to the customer portal (sign-in by one-time email code)": "Ameet gets access to the customer portal. He signs in with a one-time code sent by email.",
+  "Welcome email sent with the portal link": "A welcome email goes out with the portal link.",
+  "Sign in as Anjali Iyer (Sales Manager)": "Anjali Iyer, the sales manager, signs in.",
+  "Anjali verifies the KYC document (someone other than the uploader)": "Anjali verifies the K Y C document. The person who uploaded it cannot.",
+  "Verified": "Verified.",
+  "Sign in as Divya Rao (Finance)": "Divya Rao, from Finance, signs in.",
+  "Divya (Finance): payments to confirm, plans to approve, overdue installments, refunds": "Divya sees it all in one place: payments to confirm, plans to approve, overdue installments, and refunds.",
+  "Plans to approve: Amit's plan is waiting for Finance": "Ameet's plan is waiting for Finance.",
+  "Plan approved and locked": "The plan is approved, and locked.",
+  "Booking amount recorded: it counts only after Finance confirms it against the bank statement": "The booking amount is recorded. It counts only after Finance confirms it against the bank statement.",
+  "Divya confirms the payment from the Payments page": "Divya confirms the payment from the Payments page.",
+  "Confirmed: a receipt number is issued and the first installment shows as paid": "Confirmed. A receipt number is issued, and the first installment shows as paid.",
+  "End of this flow": "So documents, plans and money are each checked by two people."
+}

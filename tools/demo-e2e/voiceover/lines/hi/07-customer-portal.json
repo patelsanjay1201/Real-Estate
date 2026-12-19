@@ -1,0 +1,9 @@
+{
+  "Amit opens the link from his welcome email: the customer portal": "अमित वेलकम ईमेल का लिंक खोलते हैं: यह है कस्टमर पोर्टल।",
+  "A 6-digit code is emailed (here it lands in the local Mailpit inbox)": "छह अंकों का कोड ईमेल पर आता है। डेमो में यह लोकल टेस्ट इनबॉक्स में पहुँचता है।",
+  "Amit's confirmed bookings": "अमित की कन्फ़र्म बुकिंग्स।",
+  "Booking A-602: agreed price, payment schedule with installment status": "बुकिंग ए छह सौ दो: तय कीमत, और हर किश्त की स्थिति के साथ पेमेंट शेड्यूल।",
+  "Receipts for confirmed payments, onboarding progress and his documents (read-only)": "कन्फ़र्म पेमेंट्स की रसीदें, ऑनबोर्डिंग की प्रगति, और उनके डॉक्यूमेंट्स। ये सिर्फ़ देखे जा सकते हैं।",
+  "Only verified money and his own records are shown": "सिर्फ़ जाँचा हुआ पैसा, और सिर्फ़ उनके अपने रिकॉर्ड दिखते हैं।",
+  "End of this flow": "यानी ग्राहक को बार-बार फ़ोन करने की ज़रूरत नहीं, सब कुछ उनके सामने है।"
+}

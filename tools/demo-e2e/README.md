@@ -1,6 +1,6 @@
 # Demo end-to-end flows (Playwright)
 
-Nine recorded flows that click through Real Estate OS as real people would, from setting up a
+Thirteen recorded flows that click through Real Estate OS as real people would, from setting up a
 project to a customer signing in to the portal. Each flow opens a browser, shows a caption bar
 that explains each step, saves a video, and logs anything that goes wrong (with a screenshot) to a
 issue list. Use them to rehearse or re-record the demo, and as a smoke test after a change.
@@ -16,6 +16,10 @@ issue list. Use them to rehearse or re-record the demo, and as a smoke test afte
 | 7 | Customer portal sign-in with an emailed code; booking, payments, receipts, documents | Customer |
 | 8 | Analytics, Likely to book, AI assistant | Sales Head |
 | 9 | Workflow builder: build, switch on, triggered by a new lead; audit log | Org Admin |
+| 10 | Agreement sent, signing recorded and confirmed by a second person; the lead moves to Closed won | CRM, Sales Manager, Sales Head |
+| 11 | Two-step sign-in chosen by the owner and turned on by Finance; masked contact details for Marketing; password reset | Owner, Finance, Marketing Manager, Sales Executive |
+| 12 | No double booking, a rejected booking (unit released), a bounced payment rejected, a lead closed as lost | Sales Manager, Sales Head, CRM, Finance |
+| 13 | Settings: new branch, member invitation, roles, onboarding checklist steps, audit log | Org Admin |
 
 The flows build on each other (flow 5 books the lead flow 2 captured), so run them in order on a
 fresh demo organization.
@@ -78,6 +82,8 @@ To add a spoken voice-over to the videos, see [voiceover/README.md](voiceover/RE
 | `SAMPLE_URL` | `http://localhost:4100` | SAMPLE event sender |
 | `MAILPIT_URL` | `http://localhost:8025` | Mailpit |
 | `HEADED` | off | `1` opens a visible browser |
+| `CAPTION_LANG` | `en` | `hi` shows the captions in Hindi (from `voiceover/lines/hi/`); `captions.json` keeps the English caption for the voice-over |
+| `OUT_DIR` | `out` | Where videos, captions and issues go |
 | `SLOWMO` | `120` | Milliseconds between actions |
 | `CAPTION_SCALE` | `1` | Multiplies how long each caption stays |
 | `STEP_SHOTS` | off | Set to `1` to save a full-page screenshot at every caption in `out/steps/` |

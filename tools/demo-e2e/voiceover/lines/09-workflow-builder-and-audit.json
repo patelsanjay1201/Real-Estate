@@ -1,0 +1,12 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "Nayha Sharma, the organization admin, signs in.",
+  "Workflows: \"when this happens, do that\" automations without code": "Workflows: when this happens, do that. Automation without code.",
+  "Three steps: a task, a note and an email, with placeholders filled from the lead": "Three steps: a task, a note and an email, filled in from the lead's details.",
+  "Switched on": "Switched on.",
+  "SAMPLE: a new customer writes on WhatsApp": "Sample: a new customer writes on WhatsApp.",
+  "The run, step by step in plain words; failed runs retry and can be tried again": "Each run, step by step, in plain words. A failed run retries by itself, and can be run again.",
+  "On the lead: the workflow's task and note, marked as Workflow entries": "On the lead, the workflow's task and note are marked as workflow entries.",
+  "Timeline": "The timeline.",
+  "Audit log: every sensitive change from the whole demo, who and when": "The audit log holds every sensitive change from the whole demo: who, and when.",
+  "End of this flow": "So routine work runs by itself, with every step on record."
+}
