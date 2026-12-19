@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { Public, RequirePermissions, Tenant } from '../../common/decorators';
+import { businessRule } from '../../common/errors';
+import { piiFor } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import * as D from './portal.dto';
 import { Customer, type CustomerContext, PortalGuard } from './portal.guard';
@@ -38,14 +40,16 @@ export class PortalAccessController {
   @RequirePermissions('lead:read')
   async get(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
     const r = await this.portal.access(ctx, id);
+    const pii = piiFor(ctx);
     return {
       data: {
         eligible: r.eligible,
-        contactEmail: r.contactEmail,
+        contactEmail: pii.email(r.contactEmail),
+        masked: pii.masked,
         account: r.account
           ? {
               id: r.account.id,
-              email: r.account.email,
+              email: pii.email(r.account.email),
               status: r.account.status,
               invitedBy: r.account.invitedBy.user.fullName,
               createdAt: r.account.createdAt,
@@ -60,8 +64,14 @@ export class PortalAccessController {
   @Post()
   @RequirePermissions('portal:manage')
   async grant(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.GrantPortalDto) {
+    // A member who sees the masked email must not save the mask as the sign-in address; leaving it out uses the real one.
+    if (piiFor(ctx).masked && dto.email?.includes('***')) {
+      throw businessRule('EMAIL_MASKED', "Leave the email empty to use the customer's email on file, or type the full address");
+    }
     const r = await this.portal.grant(ctx, id, dto);
-    return { data: { id: r.account.id, email: r.account.email, status: r.account.status, emailDelivered: r.emailDelivered } };
+    return {
+      data: { id: r.account.id, email: piiFor(ctx).email(r.account.email), status: r.account.status, emailDelivered: r.emailDelivered },
+    };
   }
 
   @Post('revoke')
@@ -69,7 +79,7 @@ export class PortalAccessController {
   @RequirePermissions('portal:manage')
   async revoke(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
     const a = await this.portal.revoke(ctx, id);
-    return { data: { id: a.id, email: a.email, status: a.status } };
+    return { data: { id: a.id, email: piiFor(ctx).email(a.email), status: a.status } };
   }
 }
 

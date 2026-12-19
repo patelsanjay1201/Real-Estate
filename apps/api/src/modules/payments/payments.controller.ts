@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, P
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, Tenant } from '../../common/decorators';
 import { businessRule } from '../../common/errors';
+import { piiFor } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import * as D from './payments.dto';
 import { type PaymentRow, PaymentsService, type RefundRow } from './payments.service';
@@ -204,6 +205,7 @@ export class PaymentsController {
   @RequirePermissions('payment:read')
   async dues(@Tenant() ctx: TenantContext) {
     const rows = await this.payments.overdue(ctx);
+    const pii = piiFor(ctx);
     return {
       data: rows.map((r) => ({
         installment: {
@@ -220,7 +222,7 @@ export class PaymentsController {
           currency: r.booking.currency,
           project: r.booking.project.name,
           unitNumber: r.booking.unit.unitNumber,
-          lead: { id: r.booking.lead.id, name: r.booking.lead.contact.fullName, phone: r.booking.lead.contact.phone },
+          lead: { id: r.booking.lead.id, name: r.booking.lead.contact.fullName, phone: pii.phone(r.booking.lead.contact.phone) },
         },
       })),
     };

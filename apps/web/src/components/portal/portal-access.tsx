@@ -10,6 +10,8 @@ import { useOrgTime } from '@/lib/time';
 interface Access {
   eligible: boolean;
   contactEmail: string | null;
+  /** True when this member sees phone numbers and emails masked. */
+  masked?: boolean;
   account: {
     id: string;
     email: string;
@@ -118,7 +120,11 @@ export function PortalAccess({ lead, onChanged }: { lead: LeadDetail; onChanged:
                 }}
               >
                 <Field label="Customer's email" htmlFor="portal-email">
-                  <Input id="portal-email" name="email" type="email" required defaultValue={a?.email ?? data.contactEmail ?? ''} />
+                  {data.masked ? (
+                    <Input id="portal-email" name="email" type="email" placeholder="Leave empty to use the email on file" />
+                  ) : (
+                    <Input id="portal-email" name="email" type="email" required defaultValue={a?.email ?? data.contactEmail ?? ''} />
+                  )}
                 </Field>
                 <Button type="submit" disabled={busy}>
                   {a ? 'Give access again' : 'Give portal access'}
