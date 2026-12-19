@@ -82,9 +82,13 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
         <div>
           <h1 className="text-xl font-semibold text-slate-900">{lead.contact.fullName}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            <a href={`tel:${lead.contact.phone}`} className="hover:underline">
-              {lead.contact.phone}
-            </a>
+            {lead.contact.masked ? (
+              <span title="Masked: your role does not show customers' full phone numbers and emails">{lead.contact.phone}</span>
+            ) : (
+              <a href={`tel:${lead.contact.phone}`} className="hover:underline">
+                {lead.contact.phone}
+              </a>
+            )}
             {lead.contact.email && <> · {lead.contact.email}</>} · {SOURCES[lead.source] ?? lead.source}
             {lead.campaign && <> · {lead.campaign}</>} · came in {ago(lead.createdAt)} ago
           </p>

@@ -2,11 +2,12 @@ import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, 
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, Tenant } from '../../common/decorators';
 import { businessRule } from '../../common/errors';
+import { piiFor } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import * as D from './tasks.dto';
 import { TaskRow, TasksService } from './tasks.service';
 
-const task = (t: TaskRow) => ({
+const task = (t: TaskRow, pii: ReturnType<typeof piiFor>) => ({
   id: t.id,
   title: t.title,
   description: t.description,
@@ -16,7 +17,7 @@ const task = (t: TaskRow) => ({
   dueAt: t.dueAt,
   origin: t.origin,
   assignee: { id: t.assignee.id, fullName: t.assignee.user.fullName },
-  lead: t.lead ? { id: t.lead.id, name: t.lead.contact.fullName, phone: t.lead.contact.phone, stage: t.lead.stage.name } : null,
+  lead: t.lead ? { id: t.lead.id, name: t.lead.contact.fullName, phone: pii.phone(t.lead.contact.phone), stage: t.lead.stage.name } : null,
   createdById: t.createdById,
   completedAt: t.completedAt,
   completedById: t.completedById,
@@ -43,7 +44,7 @@ export class TasksController {
   @RequirePermissions('task:read')
   async list(@Tenant() ctx: TenantContext, @Query() q: D.TaskQuery) {
     const page = await this.tasks.list(ctx, q);
-    return { data: page.data.map(task), page: page.page };
+    return { data: page.data.map((x) => task(x, piiFor(ctx))), page: page.page };
   }
 
   @Get('summary')
@@ -61,13 +62,13 @@ export class TasksController {
   @Get(':id')
   @RequirePermissions('task:read')
   async get(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
-    return { data: task(await this.tasks.get(ctx, id)) };
+    return { data: task(await this.tasks.get(ctx, id), piiFor(ctx)) };
   }
 
   @Post()
   @RequirePermissions('task:create')
   async create(@Tenant() ctx: TenantContext, @Body() dto: D.CreateTaskDto) {
-    return { data: task(await this.tasks.create(ctx, dto)) };
+    return { data: task(await this.tasks.create(ctx, dto), piiFor(ctx)) };
   }
 
   @Patch(':id')
@@ -79,27 +80,27 @@ export class TasksController {
     @Body() dto: D.UpdateTaskDto,
     @Headers('if-match') ifMatch?: string,
   ) {
-    return { data: task(await this.tasks.update(ctx, id, dto, parseIfMatch(ifMatch))) };
+    return { data: task(await this.tasks.update(ctx, id, dto, parseIfMatch(ifMatch)), piiFor(ctx)) };
   }
 
   @Post(':id/complete')
   @HttpCode(200)
   @RequirePermissions('task:update')
   async complete(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.CompleteTaskDto) {
-    return { data: task(await this.tasks.complete(ctx, id, dto)) };
+    return { data: task(await this.tasks.complete(ctx, id, dto), piiFor(ctx)) };
   }
 
   @Post(':id/cancel')
   @HttpCode(200)
   @RequirePermissions('task:update')
   async cancel(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: D.CancelTaskDto) {
-    return { data: task(await this.tasks.cancel(ctx, id, dto)) };
+    return { data: task(await this.tasks.cancel(ctx, id, dto), piiFor(ctx)) };
   }
 
   @Post(':id/reopen')
   @HttpCode(200)
   @RequirePermissions('task:update')
   async reopen(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
-    return { data: task(await this.tasks.reopen(ctx, id)) };
+    return { data: task(await this.tasks.reopen(ctx, id), piiFor(ctx)) };
   }
 }

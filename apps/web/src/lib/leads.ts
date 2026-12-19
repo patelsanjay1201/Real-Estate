@@ -17,6 +17,8 @@ export interface Contact {
   email: string | null;
   altPhone: string | null;
   city: string | null;
+  /** true when the member lacks customer:pii:read: phone and email arrive masked (+91*******678). */
+  masked?: boolean;
   consent: { call: boolean; whatsapp: boolean; sms: boolean; email: boolean; dnd: boolean; source: string | null; at: string | null };
   version: number;
 }

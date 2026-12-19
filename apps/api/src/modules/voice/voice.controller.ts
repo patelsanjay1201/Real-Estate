@@ -4,16 +4,17 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Public, RequirePermissions, Tenant } from '../../common/decorators';
 import { PageQuery } from '../../common/pagination';
+import { piiFor } from '../../common/pii';
 import type { TenantContext } from '../../common/tenant-context';
 import { SecretBox } from '../../infrastructure/secrets/secret-box';
 import { type CallRow, VoiceService } from './voice.service';
 
 /** A call record. Fields written by the AI are grouped under `ai` and marked as suggestions. */
-const call = (c: CallRow) => ({
+const call = (c: CallRow, pii: ReturnType<typeof piiFor>) => ({
   id: c.id,
   direction: c.direction,
   outcome: c.outcome,
-  customerNumber: c.customerNumber,
+  customerNumber: pii.phone(c.customerNumber),
   agentNumber: c.agentNumber,
   startedAt: c.startedAt,
   durationSeconds: c.durationSeconds,
@@ -46,7 +47,7 @@ export class VoiceController {
   @RequirePermissions('lead:read')
   async list(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Query() q: PageQuery) {
     const r = await this.voice.list(ctx, id, q);
-    return { ...r, data: r.data.map(call) };
+    return { ...r, data: r.data.map((c) => call(c, piiFor(ctx))) };
   }
 
   @Get('voice/status')
