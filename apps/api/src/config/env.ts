@@ -242,6 +242,52 @@ export class Env {
   @Matches(/^[a-z_]*(,[a-z_]+)*$/, { message: 'MFA_REQUIRED_ROLES must be comma-separated role keys, e.g. org_owner,org_admin,finance' })
   MFA_REQUIRED_ROLES = 'org_owner,org_admin,finance';
 
+  /**
+   * none | log | twilio | whatsapp. Sends two-step sign-in codes by text. log prints them (development
+   * only; treated as none in production). twilio sends SMS; whatsapp sends an approved authentication template.
+   */
+  @IsIn(['none', 'log', 'twilio', 'whatsapp'])
+  SMS_PROVIDER = 'none';
+
+  @ValidateIf((e: Env) => e.SMS_PROVIDER === 'twilio')
+  @IsString()
+  @MinLength(10)
+  TWILIO_ACCOUNT_SID?: string;
+
+  @ValidateIf((e: Env) => e.SMS_PROVIDER === 'twilio')
+  @IsString()
+  @MinLength(16)
+  TWILIO_AUTH_TOKEN?: string;
+
+  /** The sending number (E.164) or messaging service id. */
+  @ValidateIf((e: Env) => e.SMS_PROVIDER === 'twilio')
+  @IsString()
+  @MinLength(3)
+  TWILIO_FROM?: string;
+
+  @IsOptional()
+  @IsString()
+  TWILIO_API_URL?: string;
+
+  @ValidateIf((e: Env) => e.SMS_PROVIDER === 'whatsapp')
+  @IsString()
+  @MinLength(5)
+  WHATSAPP_OTP_PHONE_NUMBER_ID?: string;
+
+  @ValidateIf((e: Env) => e.SMS_PROVIDER === 'whatsapp')
+  @IsString()
+  @MinLength(20)
+  WHATSAPP_OTP_ACCESS_TOKEN?: string;
+
+  /** Name of an approved WhatsApp authentication template with a copy-code button. */
+  @ValidateIf((e: Env) => e.SMS_PROVIDER === 'whatsapp')
+  @IsString()
+  @MinLength(1)
+  WHATSAPP_OTP_TEMPLATE?: string;
+
+  @IsString()
+  WHATSAPP_OTP_LANGUAGE = 'en';
+
   /** false stops background jobs (the SLA sweep) in this process. Tests run with false. */
   @IsIn(['true', 'false'])
   JOBS_ENABLED = 'true';

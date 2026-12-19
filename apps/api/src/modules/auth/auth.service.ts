@@ -6,7 +6,7 @@ import { forbidden } from '../../common/errors';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { LoginDto, SessionResponse } from './auth.dto';
-import { MfaService } from './mfa/mfa.service';
+import { type MfaChannel, MfaService, type MfaUsed } from './mfa/mfa.service';
 import { PasswordService } from './password.service';
 import { AccessClaims, newOpaqueToken, sha256 } from './tokens';
 
@@ -37,6 +37,8 @@ export interface MfaChallenge {
   mfaRequired: true;
   mfaToken: string;
   expiresIn: number;
+  /** The methods this account can use here, with where codes go (masked). Recovery codes always work too. */
+  methods: { method: MfaChannel; to: string | null }[];
 }
 
 export type LoginResult = { issued: IssuedSession } | { challenge: MfaChallenge };
@@ -89,11 +91,19 @@ export class AuthService {
     const chosen = dto.organizationSlug ? memberships.find((m) => m.organization.slug === dto.organizationSlug) : memberships[0];
     if (!chosen) throw forbidden('No active membership for this account');
 
-    if (user.mfaEnabledAt && this.mfa.available) {
+    const methods = this.mfa.challengeMethods(user, await this.mfa.orgPolicy(chosen.organizationId, user.id));
+    if (methods.length) {
       // Failures are not reset until the code is right too, so the lockout also limits guessing codes.
       const claims: MfaChallengeClaims = { sub: user.id, oid: chosen.organizationId, pwh: pwFingerprint(user.passwordHash) };
       const mfaToken = await this.jwt.signAsync(claims, { audience: MFA_AUDIENCE, expiresIn: MFA_CHALLENGE_TTL_SECONDS });
-      return { challenge: { mfaRequired: true, mfaToken, expiresIn: MFA_CHALLENGE_TTL_SECONDS } };
+      return {
+        challenge: {
+          mfaRequired: true,
+          mfaToken,
+          expiresIn: MFA_CHALLENGE_TTL_SECONDS,
+          methods: methods.map((m) => this.mfa.describe(user, m)),
+        },
+      };
     }
 
     if (user.failedLogins > 0 || user.lockedUntil) {
@@ -102,8 +112,7 @@ export class AuthService {
     return { issued: await this.startSession(user, chosen, meta) };
   }
 
-  /** Second sign-in step for accounts with MFA: a current authenticator code or an unused recovery code. */
-  async verifyMfa(mfaToken: string, code: string, meta: RequestMeta): Promise<IssuedSession> {
+  private async challengeUser(mfaToken: string) {
     let claims: MfaChallengeClaims;
     try {
       claims = await this.jwt.verifyAsync<MfaChallengeClaims>(mfaToken, { audience: MFA_AUDIENCE });
@@ -111,10 +120,26 @@ export class AuthService {
       throw mfaChallengeInvalid();
     }
     const user = await this.db.global((tx) => tx.user.findUnique({ where: { id: claims.sub } }));
-    if (!user?.mfaEnabledAt || claims.pwh !== pwFingerprint(user.passwordHash)) throw mfaChallengeInvalid();
+    if (!user || claims.pwh !== pwFingerprint(user.passwordHash)) throw mfaChallengeInvalid();
+    const org = await this.mfa.orgPolicy(claims.oid, user.id);
+    const methods = this.mfa.challengeMethods(user, org);
+    if (!methods.length) throw mfaChallengeInvalid();
+    return { claims, user, org, methods };
+  }
+
+  /** Sends the sign-in code by email or SMS for a pending challenge. */
+  async sendMfaCode(mfaToken: string, method: 'email' | 'sms') {
+    const { user, org } = await this.challengeUser(mfaToken);
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw mfaCodeInvalid();
+    return this.mfa.sendLoginCode(user, org, method);
+  }
+
+  /** Second sign-in step: a current authenticator code, an emailed or texted code, or an unused recovery code. */
+  async verifyMfa(mfaToken: string, code: string, meta: RequestMeta): Promise<IssuedSession> {
+    const { claims, user, methods } = await this.challengeUser(mfaToken);
     if (user.lockedUntil && user.lockedUntil > new Date()) throw mfaCodeInvalid();
 
-    const method = await this.db.global((tx) => this.mfa.consumeCode(tx, user, code, { allowRecovery: true }));
+    const method = await this.db.global((tx) => this.mfa.consumeCode(tx, user, code, { allowRecovery: true, channels: methods }));
     if (!method) {
       await this.registerFailure(user.id, user.failedLogins + 1, meta);
       throw mfaCodeInvalid();
@@ -131,7 +156,7 @@ export class AuthService {
     user: { id: string; email: string; fullName: string },
     membership: Awaited<ReturnType<AuthService['activeMemberships']>>[number],
     meta: RequestMeta,
-    mfaMethod?: 'totp' | 'recovery_code',
+    mfaMethod?: MfaUsed,
   ): Promise<IssuedSession> {
     return this.db.tenant({ organizationId: membership.organizationId, userId: user.id }, async (tx) => {
       const issued = await this.issue(tx, { user, membership, familyId: randomUUID(), meta });

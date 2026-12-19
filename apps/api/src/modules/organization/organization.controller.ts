@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Branch, Company, Department, Organization, Team } from '@reos/db';
 import { RequirePermissions, Tenant } from '../../common/decorators';
 import type { TenantContext } from '../../common/tenant-context';
+import { MfaService } from '../auth/mfa/mfa.service';
 import * as D from './organization.dto';
 import { OrganizationService } from './organization.service';
 
@@ -42,7 +43,10 @@ const team = (t: Team & { manager?: { user: { fullName: string } } | null }) => 
 @ApiBearerAuth()
 @Controller()
 export class OrganizationController {
-  constructor(private readonly svc: OrganizationService) {}
+  constructor(
+    private readonly svc: OrganizationService,
+    private readonly mfa: MfaService,
+  ) {}
 
   @Get('organization')
   @RequirePermissions('org:read')
@@ -53,6 +57,18 @@ export class OrganizationController {
   @RequirePermissions('org:update')
   async update(@Tenant() ctx: TenantContext, @Body() dto: D.UpdateOrganizationDto) {
     return { data: org(await this.svc.updateOrganization(ctx, dto)) };
+  }
+
+  /** Two-step sign-in: which methods members may use and which roles must use one. */
+  @Get('organization/security')
+  @RequirePermissions('org:read')
+  async security(@Tenant() ctx: TenantContext) {
+    return { data: await this.mfa.orgSettings(ctx) };
+  }
+  @Patch('organization/security')
+  @RequirePermissions('org:update')
+  async updateSecurity(@Tenant() ctx: TenantContext, @Body() dto: D.UpdateSecuritySettingsDto) {
+    return { data: await this.mfa.updateOrgSettings(ctx, dto) };
   }
 
   @Get('companies')

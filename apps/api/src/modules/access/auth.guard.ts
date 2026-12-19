@@ -48,7 +48,8 @@ export class AuthGuard implements CanActivate {
         where: { id: claims.mid, userId: claims.sub, organizationId: claims.oid, status: 'ACTIVE', organization: { status: 'ACTIVE' } },
         include: {
           roles: { include: { role: { include: { permissions: true } } } },
-          user: { select: { mfaEnabledAt: true } },
+          user: { select: { mfaEnabledAt: true, mfaSecret: true, mfaEmailEnabledAt: true, mfaPhone: true, mfaPhoneEnabledAt: true } },
+          organization: { select: { mfaMethods: true, mfaPolicyCustomized: true, mfaRequiredRoles: true } },
         },
       });
       return membership;
@@ -56,7 +57,7 @@ export class AuthGuard implements CanActivate {
     if (!loaded) throw unauthenticated();
 
     const roles = loaded.roles.map((r) => r.role);
-    const mfa: MfaState = { enabled: !!loaded.user.mfaEnabledAt, required: this.mfa.requiredFor(roles) };
+    const mfa: MfaState = this.mfa.state(loaded.user, roles, loaded.organization);
     req.mfa = mfa;
     if (
       mfa.required &&

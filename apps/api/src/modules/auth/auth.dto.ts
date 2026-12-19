@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty() @IsEmail() @MaxLength(254) email!: string;
@@ -54,7 +54,24 @@ export class MfaCodeDto {
   code!: string;
 }
 
+export class MfaSendDto {
+  @ApiProperty() @IsString() @MinLength(20) @MaxLength(2048) mfaToken!: string;
+  @ApiProperty({ enum: ['email', 'sms'] }) @IsIn(['email', 'sms']) method!: 'email' | 'sms';
+}
+
+export class MfaChannelDto {
+  @ApiProperty({ enum: ['email', 'sms'] }) @IsIn(['email', 'sms']) method!: 'email' | 'sms';
+}
+
+export class MfaSmsSetupDto {
+  @ApiProperty({ example: '+919812345678' }) @IsString() @MinLength(6) @MaxLength(25) phone!: string;
+}
+
 export class MfaDisableDto {
+  @ApiPropertyOptional({ enum: ['totp', 'email', 'sms'], description: 'The method to turn off; all of them when left out' })
+  @IsOptional()
+  @IsIn(['totp', 'email', 'sms'])
+  method?: 'totp' | 'email' | 'sms';
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(256) password!: string;
   @ApiProperty() @IsString() @Matches(CODE, { message: 'code must be a 6-digit code or a recovery code' }) code!: string;
 }

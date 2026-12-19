@@ -6,7 +6,18 @@ import type { Request, Response } from 'express';
 import { AllowWithoutMfa, Public, Tenant } from '../../common/decorators';
 import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { ForgotPasswordDto, LoginDto, MfaCodeDto, MfaDisableDto, MfaVerifyDto, ResetPasswordDto, SwitchOrganizationDto } from './auth.dto';
+import {
+  ForgotPasswordDto,
+  LoginDto,
+  MfaChannelDto,
+  MfaCodeDto,
+  MfaDisableDto,
+  MfaSendDto,
+  MfaSmsSetupDto,
+  MfaVerifyDto,
+  ResetPasswordDto,
+  SwitchOrganizationDto,
+} from './auth.dto';
 import { AuthService, IssuedSession, RequestMeta } from './auth.service';
 import type { MfaState } from './mfa/mfa.service';
 import { MfaService } from './mfa/mfa.service';
@@ -39,6 +50,15 @@ export class AuthController {
     // Accounts with MFA get a short-lived challenge instead of a session: no cookie, no access token.
     if ('challenge' in result) return result.challenge;
     return this.withCookie(res, result.issued);
+  }
+
+  /** Sends the sign-in code by email or SMS/WhatsApp for a challenge from /auth/login. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('auth/mfa/send')
+  @HttpCode(200)
+  sendMfaCode(@Body() dto: MfaSendDto) {
+    return this.auth.sendMfaCode(dto.mfaToken, dto.method);
   }
 
   /** Second step for accounts with two-step sign-in: the challenge from /auth/login plus a code. */
@@ -104,7 +124,7 @@ export class AuthController {
   @AllowWithoutMfa()
   @Get('me/mfa')
   mfaStatus(@Tenant() ctx: TenantContext, @Req() req: Request & { mfa?: MfaState }) {
-    return this.mfa.status(ctx.userId, !!req.mfa?.required);
+    return this.mfa.status(ctx, !!req.mfa?.required);
   }
 
   /** Returns a new secret and otpauth URL for the authenticator app; nothing changes until /me/mfa/enable. */
@@ -127,6 +147,53 @@ export class AuthController {
     return this.mfa.enable(ctx, dto.code);
   }
 
+  /** Email: sends a code to the account email. Confirm it with /me/mfa/email/enable. */
+  @ApiBearerAuth()
+  @AllowWithoutMfa()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('me/mfa/email/setup')
+  @HttpCode(200)
+  setupEmail(@Tenant() ctx: TenantContext) {
+    return this.mfa.sendSetupCode(ctx, 'email');
+  }
+
+  @ApiBearerAuth()
+  @AllowWithoutMfa()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('me/mfa/email/enable')
+  @HttpCode(200)
+  enableEmail(@Tenant() ctx: TenantContext, @Body() dto: MfaCodeDto) {
+    return this.mfa.enableCodeMethod(ctx, 'email', dto.code);
+  }
+
+  /** SMS or WhatsApp: sends a code to the number given. Confirm it with /me/mfa/sms/enable. */
+  @ApiBearerAuth()
+  @AllowWithoutMfa()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('me/mfa/sms/setup')
+  @HttpCode(200)
+  setupSms(@Tenant() ctx: TenantContext, @Body() dto: MfaSmsSetupDto) {
+    return this.mfa.sendSetupCode(ctx, 'sms', dto.phone);
+  }
+
+  @ApiBearerAuth()
+  @AllowWithoutMfa()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('me/mfa/sms/enable')
+  @HttpCode(200)
+  enableSms(@Tenant() ctx: TenantContext, @Body() dto: MfaCodeDto) {
+    return this.mfa.enableCodeMethod(ctx, 'sms', dto.code);
+  }
+
+  /** Sends a code by email or SMS to confirm a change here (new recovery codes, turning a method off). */
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('me/mfa/send-code')
+  @HttpCode(200)
+  sendConfirmCode(@Tenant() ctx: TenantContext, @Body() dto: MfaChannelDto) {
+    return this.mfa.sendConfirmCode(ctx, dto.method);
+  }
+
   @ApiBearerAuth()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('me/mfa/recovery-codes')
@@ -140,7 +207,7 @@ export class AuthController {
   @Post('me/mfa/disable')
   @HttpCode(204)
   async disableMfa(@Tenant() ctx: TenantContext, @Body() dto: MfaDisableDto, @Req() req: Request & { mfa?: MfaState }) {
-    await this.mfa.disable(ctx, !!req.mfa?.required, dto.password, dto.code);
+    await this.mfa.disable(ctx, !!req.mfa?.required, dto.password, dto.code, dto.method);
   }
 
   @ApiBearerAuth()

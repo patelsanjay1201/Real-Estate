@@ -44,27 +44,33 @@ enum ActorType {
 }
 
 model Organization {
-  id                   String    @id @default(uuid(7)) @db.Uuid
+  id                   String      @id @default(uuid(7)) @db.Uuid
   name                 String
-  slug                 String    @unique
-  timezone             String    @default("Asia/Kolkata")
-  currency             String    @default("INR") @db.Char(3)
-  status               OrgStatus @default(ACTIVE)
+  slug                 String      @unique
+  timezone             String      @default("Asia/Kolkata")
+  currency             String      @default("INR") @db.Char(3)
+  status               OrgStatus   @default(ACTIVE)
   /// Minutes a new lead's owner has to make first contact; 0 switches response SLAs off.
-  slaResponseMinutes   Int       @default(30) @map("sla_response_minutes")
+  slaResponseMinutes   Int         @default(30) @map("sla_response_minutes")
   /// Minutes between escalation steps once the deadline has passed.
-  slaEscalateMinutes   Int       @default(30) @map("sla_escalate_minutes")
+  slaEscalateMinutes   Int         @default(30) @map("sla_escalate_minutes")
   /// Whether the last escalation step hands the lead to someone else through the assignment rules.
-  slaAutoReassign      Boolean   @default(false) @map("sla_auto_reassign")
+  slaAutoReassign      Boolean     @default(false) @map("sla_auto_reassign")
   /// Working hours in the organization's timezone, as minutes after midnight. SLA clocks only run inside them.
-  workdayStartMinute   Int       @default(540) @map("workday_start_minute")
-  workdayEndMinute     Int       @default(1200) @map("workday_end_minute")
+  workdayStartMinute   Int         @default(540) @map("workday_start_minute")
+  workdayEndMinute     Int         @default(1200) @map("workday_end_minute")
   /// Working minutes the lead's owner has to answer a customer's WhatsApp message; 0 switches the automatic reply task off.
-  followUpReplyMinutes Int       @default(60) @map("follow_up_reply_minutes")
+  followUpReplyMinutes Int         @default(60) @map("follow_up_reply_minutes")
   /// Working minutes after an answered voice agent call before the owner's follow-up call is due; 0 switches it off.
-  followUpCallMinutes  Int       @default(240) @map("follow_up_call_minutes")
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  followUpCallMinutes  Int         @default(240) @map("follow_up_call_minutes")
+  /// Two-step sign-in methods members may set up in this organization (at least one).
+  mfaMethods           MfaMethod[] @default([TOTP, EMAIL]) @map("mfa_methods")
+  /// false: the roles in MFA_REQUIRED_ROLES must use two-step sign-in; true: mfaRequiredRoles decides.
+  mfaPolicyCustomized  Boolean     @default(false) @map("mfa_policy_customized")
+  /// Role keys (system or custom) whose members must use two-step sign-in, once customized.
+  mfaRequiredRoles     String[]    @default([]) @map("mfa_required_roles")
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   companies      Company[]
   memberships    Membership[]
@@ -151,27 +157,33 @@ model Team {
 
 /// A login identity. Global (not tenant-owned): one person can work for several organizations.
 model User {
-  id               String    @id @default(uuid(7)) @db.Uuid
-  email            String    @unique
-  fullName         String    @map("full_name")
-  passwordHash     String?   @map("password_hash")
-  failedLogins     Int       @default(0) @map("failed_logins")
-  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
-  isPlatformAdmin  Boolean   @default(false) @map("is_platform_admin")
+  id                String    @id @default(uuid(7)) @db.Uuid
+  email             String    @unique
+  fullName          String    @map("full_name")
+  passwordHash      String?   @map("password_hash")
+  failedLogins      Int       @default(0) @map("failed_logins")
+  lockedUntil       DateTime? @map("locked_until") @db.Timestamptz(3)
+  isPlatformAdmin   Boolean   @default(false) @map("is_platform_admin")
   /// TOTP secret sealed with SECRETS_KEY (AES-256-GCM, bound to the user); null until MFA is switched on.
-  mfaSecret        String?   @map("mfa_secret")
+  mfaSecret         String?   @map("mfa_secret")
   /// Secret shown during setup, kept until the first code proves the authenticator app has it.
-  mfaPendingSecret String?   @map("mfa_pending_secret")
-  mfaEnabledAt     DateTime? @map("mfa_enabled_at") @db.Timestamptz(3)
+  mfaPendingSecret  String?   @map("mfa_pending_secret")
+  mfaEnabledAt      DateTime? @map("mfa_enabled_at") @db.Timestamptz(3)
   /// Last 30-second time step accepted, so a code cannot be used twice.
-  mfaLastStep      Int?      @map("mfa_last_step")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mfaLastStep       Int?      @map("mfa_last_step")
+  /// Codes by email switched on (the account email).
+  mfaEmailEnabledAt DateTime? @map("mfa_email_enabled_at") @db.Timestamptz(3)
+  /// Verified number (E.164) for codes by SMS or WhatsApp, and when it was switched on.
+  mfaPhone          String?   @map("mfa_phone")
+  mfaPhoneEnabledAt DateTime? @map("mfa_phone_enabled_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships         Membership[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   mfaRecoveryCodes    MfaRecoveryCode[]
+  mfaCodes            MfaCode[]
 
   @@map("users")
 }
@@ -350,6 +362,40 @@ model MfaRecoveryCode {
 
   @@unique([userId, codeHash])
   @@map("mfa_recovery_codes")
+}
+
+/// Two-step sign-in methods. TOTP is an authenticator app; EMAIL and SMS send a one-time code.
+enum MfaMethod {
+  TOTP
+  EMAIL
+  SMS
+}
+
+enum MfaCodePurpose {
+  /// Second sign-in step.
+  LOGIN
+  /// Proving the address or number while switching the method on.
+  SETUP
+}
+
+/// A one-time code sent by email or SMS/WhatsApp. Global, like users; only a hash is stored. 10 minutes, 5 tries.
+model MfaCode {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  channel   MfaMethod
+  purpose   MfaCodePurpose
+  /// Where it went: the email or E.164 number. For SETUP, the number being proved.
+  target    String
+  codeHash  String         @map("code_hash")
+  attempts  Int            @default(0)
+  expiresAt DateTime       @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?      @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("mfa_codes")
 }
 
 /// Append-only. The application role has no UPDATE or DELETE grant on this table.
