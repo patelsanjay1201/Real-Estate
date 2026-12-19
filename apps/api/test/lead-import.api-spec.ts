@@ -112,6 +112,34 @@ describe('CSV lead import', () => {
     expect(audit.body.data[0]).toMatchObject({ action: 'lead.imported' });
   });
 
+  it('reads budget and unit type columns, keeping what it cannot read in the requirement (F-07)', async () => {
+    const ut = (
+      await t
+        .http()
+        .post(`${api}/projects/${riverside}/unit-types`)
+        .auth(tk.owner, bearer)
+        .send({ name: '3 BHK', category: 'APARTMENT' })
+        .expect(201)
+    ).body.data.id;
+    const rows = [
+      { name: 'Chetan Iyer', phone: phone(), budget: '1.1 - 1.25 Cr', unitType: '3 bhk' },
+      { name: 'Divya Menon', phone: phone(), budget: '85 L', unitType: '2 BHK', project: 'Green Valley Villas' },
+      { name: 'Esha Kapoor', phone: phone(), budget: 'flexible', unitType: 'Penthouse', message: 'Sea view' },
+    ];
+    const res = await run(tk.marketing, rows, { fileName: 'budget-export.csv' }).expect(200);
+    expect(res.body.data).toMatchObject({ created: 3, rejected: 0 });
+    const get = async (i: number) =>
+      (await t.http().get(`${api}/leads/${res.body.data.results[i].leadId}`).auth(tk.owner, bearer).expect(200)).body.data;
+    expect(await get(0)).toMatchObject({ budgetMinMinor: '1100000000', budgetMaxMinor: '1250000000', preferredUnitType: { id: ut } });
+    // No "2 BHK" unit type in Green Valley: read as bedrooms.
+    expect(await get(1)).toMatchObject({ budgetMinMinor: null, budgetMaxMinor: '850000000', preferredUnitType: null, bedrooms: 2 });
+    expect(await get(2)).toMatchObject({
+      budgetMaxMinor: null,
+      bedrooms: null,
+      requirements: 'Sea view\nBudget: flexible\nUnit type: Penthouse',
+    });
+  });
+
   it('reports bad rows and still imports the good ones', async () => {
     const good = phone();
     const res = await run(tk.marketing, [
