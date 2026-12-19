@@ -1,0 +1,14 @@
+{
+  "name": "reos-demo-e2e",
+  "private": true,
+  "description": "Recorded end-to-end demo flows for Real Estate OS (Playwright). Not part of the pnpm workspace.",
+  "scripts": {
+    "sample-events": "node sample-events/server.mjs",
+    "seed-team": "node sample-events/seed-team.mjs",
+    "demo": "node run-all.js",
+    "demo:watch": "HEADED=1 SLOWMO=350 CAPTION_SCALE=1.5 node run-all.js"
+  },
+  "dependencies": {
+    "playwright": "^1.55.0"
+  }
+}
