@@ -121,13 +121,43 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
         <div className="space-y-6">
           {canUpdate && <StageMover lead={lead} onDone={reload} />}
           {canUpdate && <LogActivity leadId={lead.id} onDone={reload} />}
-          {can('visit:read') && <LeadVisits lead={lead} open={open} onChanged={reload} />}
+          <nav aria-label="Jump to a section of this lead" className="flex flex-wrap gap-2 text-sm">
+            {(
+              [
+                [can('visit:read'), 'lead-visits', 'Site visits'],
+                [can('booking:read'), 'bookings', 'Bookings, agreement, onboarding and payments'],
+                [can('portal:manage'), 'lead-portal', 'Customer portal'],
+                [can('document:read'), 'lead-documents', 'Documents'],
+                [true, 'lead-messages', 'WhatsApp and calls'],
+                [true, 'lead-timeline', 'Timeline'],
+              ] as const
+            )
+              .filter(([show]) => show)
+              .map(([, id, text]) => (
+                <a key={id} href={`#${id}`} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-700 hover:bg-slate-50">
+                  {text}
+                </a>
+              ))}
+          </nav>
+          {can('visit:read') && (
+            <div id="lead-visits" className="scroll-mt-4">
+              <LeadVisits lead={lead} open={open} onChanged={reload} />
+            </div>
+          )}
           {can('booking:read') && <LeadBookings lead={lead} open={open} onChanged={reload} />}
-          <PortalAccess lead={lead} onChanged={reload} />
-          {can('document:read') && <LeadDocuments lead={lead} onChanged={reload} />}
-          <WhatsAppConversation leadId={lead.id} onSent={reload} />
-          <AgentCalls leadId={lead.id} />
-          <Card>
+          <div id="lead-portal" className="scroll-mt-4">
+            <PortalAccess lead={lead} onChanged={reload} />
+          </div>
+          {can('document:read') && (
+            <div id="lead-documents" className="scroll-mt-4">
+              <LeadDocuments lead={lead} onChanged={reload} />
+            </div>
+          )}
+          <div id="lead-messages" className="scroll-mt-4 space-y-6">
+            <WhatsAppConversation leadId={lead.id} onSent={reload} />
+            <AgentCalls leadId={lead.id} />
+          </div>
+          <Card id="lead-timeline" className="scroll-mt-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold text-slate-900">Timeline</h2>
               <div role="radiogroup" aria-label="Show in the timeline" className="flex gap-1">
@@ -282,6 +312,14 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Document verified: ${d.fileName}`;
     case 'DOCUMENT_REJECTED':
       return `Document rejected: ${d.fileName}`;
+    case 'AGREEMENT_SENT':
+      return `Agreement for sale sent to the customer for booking ${d.number}`;
+    case 'AGREEMENT_SIGNED':
+      return `Agreement signing recorded for booking ${d.number} (signed on ${d.signedOn}${d.registrationRef ? `, ${d.registrationRef}` : ''}), waiting for confirmation`;
+    case 'AGREEMENT_CONFIRMED':
+      return `Signed agreement confirmed for booking ${d.number}`;
+    case 'AGREEMENT_RETURNED':
+      return `Agreement signing sent back for booking ${d.number}`;
     case 'PAYMENT_PLAN_APPROVED':
       return `Payment plan approved for booking ${d.number}`;
     case 'PAYMENT_RECEIVED':

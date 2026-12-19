@@ -93,6 +93,7 @@ export class OnboardingService {
       let data: Prisma.OnboardingStepUncheckedUpdateInput;
       if (action === 'done') {
         if (step.status !== 'PENDING') throw businessRule('STEP_NOT_PENDING', 'This step is already finished');
+        await this.assertRequirement(tx, ctx, step, checklist.bookingId);
         data = { status: 'DONE', note: text ?? null, doneById: ctx.membershipId, doneAt: now };
       } else if (action === 'skip') {
         if (step.status !== 'PENDING') throw businessRule('STEP_NOT_PENDING', 'This step is already finished');
@@ -145,6 +146,7 @@ export class OnboardingService {
           name: s.name,
           description: s.description || null,
           required: s.required,
+          requirement: s.requirement ?? 'NONE',
           dueDays: s.dueDays,
         })),
       });
@@ -152,7 +154,8 @@ export class OnboardingService {
         where: { organizationId: ctx.organizationId },
         orderBy: { position: 'asc' },
       });
-      const view = (rows: typeof after) => rows.map((r) => ({ name: r.name, required: r.required, dueDays: r.dueDays }));
+      const view = (rows: typeof after) =>
+        rows.map((r) => ({ name: r.name, required: r.required, dueDays: r.dueDays, requirement: r.requirement }));
       await this.audit.record(tx, ctx, {
         action: 'onboarding.template_changed',
         entityType: 'organization',
@@ -165,6 +168,28 @@ export class OnboardingService {
   }
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
+
+  /** F-11, F-23: a document step closes only with verified documents; the plan step only with an approved plan. */
+  private async assertRequirement(tx: Tx, ctx: TenantContext, step: { id: string; requirement: string }, bookingId: string) {
+    if (step.requirement === 'VERIFIED_DOCUMENT') {
+      const docs = await tx.document.findMany({
+        where: { organizationId: ctx.organizationId, onboardingStepId: step.id, status: { in: ['UPLOADED', 'VERIFIED'] } },
+        select: { fileName: true, status: true },
+      });
+      if (!docs.length) throw businessRule('STEP_NEEDS_DOCUMENT', 'Attach the document to this step first');
+      const unchecked = docs.filter((d) => d.status !== 'VERIFIED');
+      if (unchecked.length)
+        throw businessRule(
+          'STEP_DOCUMENT_UNVERIFIED',
+          `Waiting for verification: ${unchecked.map((d) => d.fileName).join(', ')} must be verified by someone else first`,
+        );
+    }
+    if (step.requirement === 'APPROVED_PAYMENT_PLAN') {
+      const plan = await tx.paymentPlan.findFirst({ where: { organizationId: ctx.organizationId, bookingId }, select: { status: true } });
+      if (plan?.status !== 'APPROVED')
+        throw businessRule('STEP_NEEDS_APPROVED_PLAN', 'The payment plan must be approved before it is shared with the customer');
+    }
+  }
 
   /** Complete when every required step is done; back in progress when one is reopened. */
   private async settle(tx: Tx, ctx: TenantContext, id: string, leadId: string, status: 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED') {

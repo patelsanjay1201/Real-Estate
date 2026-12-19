@@ -115,6 +115,7 @@ export class VoiceService {
         name,
         phone,
         message: fields?.requirements ?? undefined,
+        messageFromAi: true,
         // Calling the business asks for a call back; it is not consent to marketing messages.
         whatsappEmailSmsConsent: false,
         consentSource: `Called the voice agent ("${source.name}")`,

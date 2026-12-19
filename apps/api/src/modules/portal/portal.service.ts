@@ -1,4 +1,5 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { loadReceipt } from '../payments/receipt';
 import type { Readable } from 'node:stream';
 import { HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -327,6 +328,11 @@ export class PortalService {
       const allocation = plan ? allocate(plan.installments, confirmed, today(org.timezone)) : [];
       return { booking: b, plan, allocation, payments, refunds, checklist, documents, confirmed };
     });
+  }
+
+  /** The receipt for a confirmed payment on one of the customer's bookings. */
+  receipt(c: CustomerContext, id: string) {
+    return this.db.tenant(c, (tx) => loadReceipt(tx, c.organizationId, { id, booking: this.mine(c) }, false));
   }
 
   /** A document on one of the customer's booked leads. Every download is audited. */

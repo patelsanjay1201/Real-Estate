@@ -45,6 +45,19 @@ const booking = (b: BookingRow) => ({
       }
     : null,
   withdrawReason: b.status === 'WITHDRAWN' ? b.cancelReason : null,
+  agreement: {
+    // NOT_SENT → SENT → SIGNED (waiting for a second person) → CONFIRMED
+    status: b.agreementConfirmedAt ? 'CONFIRMED' : b.agreementSignedAt ? 'SIGNED' : b.agreementSentAt ? 'SENT' : 'NOT_SENT',
+    sentAt: b.agreementSentAt,
+    sentBy: person(b.agreementSentBy),
+    signedOn: b.agreementSignedOn ? b.agreementSignedOn.toISOString().slice(0, 10) : null,
+    registrationRef: b.agreementRegistrationRef,
+    signedRecordedBy: person(b.agreementSignedBy),
+    signedRecordedAt: b.agreementSignedAt,
+    confirmedBy: person(b.agreementConfirmedBy),
+    confirmedAt: b.agreementConfirmedAt,
+    returnReason: b.agreementReturnReason,
+  },
   version: b.version,
 });
 
@@ -152,5 +165,52 @@ export class BookingsController {
     @Headers('if-match') ifMatch?: string,
   ) {
     return { data: booking(await this.bookings.rejectCancellation(ctx, id, dto, parseIfMatch(ifMatch))) };
+  }
+
+  @Post('bookings/:id/agreement/sent')
+  @HttpCode(200)
+  @RequirePermissions('agreement:manage')
+  @ApiHeader({ name: 'If-Match', required: false })
+  async agreementSent(
+    @Tenant() ctx: TenantContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: D.AgreementSentDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: booking(await this.bookings.agreementSent(ctx, id, dto, parseIfMatch(ifMatch))) };
+  }
+
+  @Post('bookings/:id/agreement/signed')
+  @HttpCode(200)
+  @RequirePermissions('agreement:manage')
+  @ApiHeader({ name: 'If-Match', required: false })
+  async agreementSigned(
+    @Tenant() ctx: TenantContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: D.AgreementSignedDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: booking(await this.bookings.agreementSigned(ctx, id, dto, parseIfMatch(ifMatch))) };
+  }
+
+  @Post('bookings/:id/agreement/confirm')
+  @HttpCode(200)
+  @RequirePermissions('booking:approve')
+  @ApiHeader({ name: 'If-Match', required: false })
+  async agreementConfirm(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch?: string) {
+    return { data: booking(await this.bookings.agreementConfirm(ctx, id, parseIfMatch(ifMatch))) };
+  }
+
+  @Post('bookings/:id/agreement/return')
+  @HttpCode(200)
+  @RequirePermissions('booking:approve')
+  @ApiHeader({ name: 'If-Match', required: false })
+  async agreementReturn(
+    @Tenant() ctx: TenantContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: D.ReasonDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: booking(await this.bookings.agreementReturn(ctx, id, dto, parseIfMatch(ifMatch))) };
   }
 }

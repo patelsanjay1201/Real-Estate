@@ -6,6 +6,7 @@ import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { markResponded } from '../sla/sla-clock';
 import { refreshNextFollowUp } from '../tasks/follow-ups';
+import { emitEvent } from '../workflows/events';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 import { leadScopeWhere } from './lead-scope';
 
@@ -88,10 +89,11 @@ export class LeadMergeService {
 
   /**
    * Merges `otherId` into `survivorId`. Both must be open, visible to the caller and for the same
-   * project (or one without a project). The survivor keeps its own source, owner and stage and fills
-   * in what it lacks; the other lead is cancelled and points at the survivor.
+   * project (or one without a project). The survivor keeps its own source and stage and fills in what
+   * it lacks; the other lead is cancelled and points at the survivor. The owner is `ownerId` when given
+   * (one of the two leads' owners), otherwise the owner of the lead that came in first (F-08).
    */
-  merge(ctx: TenantContext, survivorId: string, otherId: string, expectedVersion?: number): Promise<LeadRow> {
+  merge(ctx: TenantContext, survivorId: string, otherId: string, expectedVersion?: number, ownerId?: string): Promise<LeadRow> {
     return this.db.tenant(ctx, async (tx) => {
       if (survivorId === otherId) throw businessRule('SAME_LEAD', 'Choose a different lead to merge');
       // Lock both rows in a fixed order so two opposite merges cannot deadlock.
@@ -122,6 +124,8 @@ export class LeadMergeService {
         throw businessRule('LEAD_HAS_BOOKING', `${other.contact.fullName}'s lead has a booking; merge the other lead into it instead`);
       }
 
+      const newOwner = await this.pickOwner(tx, ctx, keep, other, ownerId);
+
       const cancelled = await tx.pipelineStage.findFirst({ where: { organizationId: ctx.organizationId, key: 'cancelled' } });
       if (!cancelled) throw businessRule('NO_CANCELLED_STAGE', 'The pipeline has no Cancelled stage to close the merged lead');
       const now = new Date();
@@ -144,7 +148,7 @@ export class LeadMergeService {
           requirements,
           score: keep.score ?? other.score,
           scoreOrigin: keep.score === null ? other.scoreOrigin : undefined,
-          ownerId: keep.ownerId ?? other.ownerId,
+          ownerId: newOwner,
           lastInteractionAt:
             [keep.lastInteractionAt, other.lastInteractionAt].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0] ??
             null,
@@ -170,7 +174,6 @@ export class LeadMergeService {
       await tx.lead.updateMany({ where: { organizationId: ctx.organizationId, mergedIntoId: other.id }, data: { mergedIntoId: keep.id } });
 
       // Open tasks follow the person; the other owner's tasks go to the survivor's owner.
-      const newOwner = keep.ownerId ?? other.ownerId;
       const tasks = await tx.task.findMany({
         where: { organizationId: ctx.organizationId, leadId: other.id, status: 'OPEN' },
         select: { id: true, assigneeId: true },
@@ -185,10 +188,25 @@ export class LeadMergeService {
           },
         });
       }
-      // Site visits follow the person too; scheduled ones hosted by the other owner go to the survivor's owner.
-      if (newOwner && other.ownerId && newOwner !== other.ownerId) {
+      // When the survivor changes hands, its own open tasks for the old owner go to the new one.
+      const ownerChanged = !!newOwner && newOwner !== keep.ownerId;
+      if (ownerChanged && keep.ownerId) {
+        await tx.task.updateMany({
+          where: {
+            organizationId: ctx.organizationId,
+            leadId: keep.id,
+            status: 'OPEN',
+            assigneeId: keep.ownerId,
+            id: { notIn: tasks.map((x) => x.id) },
+          },
+          data: { assigneeId: newOwner, version: { increment: 1 } },
+        });
+      }
+      // Site visits follow the person too; scheduled ones hosted by an owner who lost the lead go to the new owner.
+      const losers = [keep.ownerId, other.ownerId].filter((o): o is string => !!o && o !== newOwner);
+      if (newOwner && losers.length) {
         await tx.siteVisit.updateMany({
-          where: { organizationId: ctx.organizationId, leadId: other.id, status: 'SCHEDULED', hostId: other.ownerId },
+          where: { organizationId: ctx.organizationId, leadId: { in: [keep.id, other.id] }, status: 'SCHEDULED', hostId: { in: losers } },
           data: { hostId: newOwner, version: { increment: 1 } },
         });
       }
@@ -242,6 +260,28 @@ export class LeadMergeService {
       await tx.leadActivity.create({
         data: { organizationId: ctx.organizationId, leadId: keep.id, type: 'MERGED', actorId: ctx.membershipId, data: summary },
       });
+      if (ownerChanged) {
+        const names = new Map([keep.owner, other.owner].filter((o) => !!o).map((o) => [o.id, o.user.fullName]));
+        await tx.leadActivity.create({
+          data: {
+            organizationId: ctx.organizationId,
+            leadId: keep.id,
+            type: 'ASSIGNED',
+            actorId: ctx.membershipId,
+            body: 'Owner chosen when the leads were merged',
+            data: { from: keep.ownerId, to: newOwner, fromName: keep.owner?.user.fullName ?? null, toName: names.get(newOwner) ?? null },
+          },
+        });
+        await emitEvent(tx, {
+          organizationId: ctx.organizationId,
+          type: 'lead.assigned',
+          leadId: keep.id,
+          entityType: 'lead',
+          entityId: keep.id,
+          data: { from: keep.ownerId, to: newOwner },
+          actorId: ctx.membershipId,
+        });
+      }
       await tx.leadActivity.create({
         data: {
           organizationId: ctx.organizationId,
@@ -259,10 +299,36 @@ export class LeadMergeService {
           survivor: { ownerId: keep.ownerId, projectId: keep.projectId },
           merged: { id: other.id, ownerId: other.ownerId, contactId: other.contactId },
         },
-        after: { mergedLeadId: other.id, tasksMoved: tasks.length, ...contactChanges },
+        after: { mergedLeadId: other.id, ownerId: newOwner, tasksMoved: tasks.length, ...contactChanges },
       });
       return tx.lead.findUniqueOrThrow({ where: { id: keep.id }, include: LEAD_INCLUDE });
     });
+  }
+
+  /**
+   * The merged lead's owner: the one asked for, which must own one of the two leads and be active, or
+   * else the active owner of the lead that came in first, so whoever was working the person keeps them.
+   */
+  private async pickOwner(tx: Tx, ctx: TenantContext, keep: LeadRow, other: LeadRow, asked?: string): Promise<string | null> {
+    const owners = [keep.ownerId, other.ownerId].filter((o): o is string => !!o);
+    if (asked !== undefined && !owners.includes(asked)) {
+      throw businessRule('OWNER_NOT_IN_MERGE', 'Choose the owner of one of the two leads being merged');
+    }
+    const active = new Set(
+      (
+        await tx.membership.findMany({
+          where: { organizationId: ctx.organizationId, id: { in: owners }, status: 'ACTIVE' },
+          select: { id: true },
+        })
+      ).map((m) => m.id),
+    );
+    if (asked !== undefined) {
+      if (!active.has(asked)) throw businessRule('OWNER_INACTIVE', 'That person is no longer active; choose the other owner');
+      return asked;
+    }
+    const [first, second] = keep.createdAt <= other.createdAt ? [keep, other] : [other, keep];
+    for (const o of [first.ownerId, second.ownerId]) if (o && active.has(o)) return o;
+    return keep.ownerId ?? other.ownerId;
   }
 
   private async visible(tx: Tx, ctx: TenantContext, scope: Prisma.LeadWhereInput, id: string): Promise<LeadRow> {

@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { Card, PageHeader } from '@/components/ui';
+import { api } from '@/lib/api';
 import { useTaskSummary } from '@/components/tasks/use-task-summary';
 import { useAuth } from '@/lib/auth';
 
@@ -9,6 +11,7 @@ export default function OverviewPage() {
   const { me, can } = useAuth();
   const tasks = useTaskSummary(can('task:read'));
   const org = me?.organizations.find((o) => o.id === me.activeOrganizationId);
+  const setup = useSetupSteps(can('org:update'), can('member:manage'));
   return (
     <>
       <PageHeader title={`Welcome, ${me?.user.fullName ?? ''}`} description={org ? `You are working in ${org.name}.` : undefined} />
@@ -44,22 +47,48 @@ export default function OverviewPage() {
           <p className="mt-1 text-sm text-slate-600">Data scope: {me?.scope.toLowerCase()}</p>
           <p className="mt-1 text-sm text-slate-600">{me?.permissions.length} permissions</p>
         </Card>
-        <Card>
-          <h2 className="font-medium">Set up</h2>
-          <ul className="mt-2 space-y-1 text-sm">
-            {can('org:update') && (
-              <li>
-                <Link className="text-slate-900 underline" href="/organization">Build your company, branch and team structure</Link>
-              </li>
-            )}
-            {can('member:manage') && (
-              <li>
-                <Link className="text-slate-900 underline" href="/members">Invite your team</Link>
-              </li>
-            )}
-          </ul>
-        </Card>
+        {setup && setup.length > 0 && (
+          <Card>
+            <h2 className="font-medium">Set up</h2>
+            <ul className="mt-2 space-y-1 text-sm">
+              {setup.map((s) => (
+                <li key={s.href}>
+                  <Link className="text-slate-900 underline" href={s.href}>
+                    {s.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </div>
     </>
   );
+}
+
+/**
+ * Set-up steps still to do (F-17): only for people who can do them, and only while they are not done.
+ * A team means the structure exists; a second member means someone was invited.
+ */
+function useSetupSteps(canStructure: boolean, canInvite: boolean) {
+  const [steps, setSteps] = useState<{ href: string; label: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const out: { href: string; label: string }[] = [];
+      if (canStructure) {
+        const teams = await api<{ data: unknown[] }>('/teams').catch(() => null);
+        if (teams && teams.data.length === 0) out.push({ href: '/organization', label: 'Build your company, branch and team structure' });
+      }
+      if (canInvite) {
+        const members = await api<{ data: unknown[] }>('/members?limit=2').catch(() => null);
+        if (members && members.data.length < 2) out.push({ href: '/members', label: 'Invite your team' });
+      }
+      if (live) setSteps(out);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [canStructure, canInvite]);
+  return steps;
 }

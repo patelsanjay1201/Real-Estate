@@ -10,7 +10,8 @@ A phone number identifies a person when a lead comes in (ADR 0006), so the same 
 
 1. **Suggestions, not automatic merges.** `GET /leads/:id/duplicates` lists open leads in the caller's data scope that look like the same person: the same email (case-insensitive), a shared number (either one's phone or second phone), or the same name (spacing and case ignored) together with the same project or city. A name alone is never enough. A person decides; nothing merges by itself.
 2. **What a merge does** (`POST /leads/:id/merge`; this lead survives):
-   - The survivor keeps its own source, campaign, owner, stage and values. It only fills what it lacks: project, budget, bedrooms, unit type, score, owner. Both sets of requirements are kept.
+   - The survivor keeps its own source, campaign, stage and values. It only fills what it lacks: project, budget, bedrooms, unit type, score. Both sets of requirements are kept.
+   - Owner (amended for fix F-08): the person merging picks either lead's owner. By default it is the active owner of the lead that came in first, so whoever was already working the person keeps them. A change of owner is written to the timeline (`ASSIGNED`) and emits `lead.assigned`; the survivor's open tasks and scheduled visits for the old owner move to the new one.
    - The other lead is moved to Cancelled, closed and marked `merged_into_id`. Its own source and campaign stay on it, so attribution survives. Earlier merges into it are repointed.
    - The survivor's timeline shows its own entries plus those of every lead merged into it (each tagged with its lead id), plus a `MERGED` entry summarising the other lead's source, campaign, number and owner.
    - The other lead's open tasks move to the survivor; tasks of its owner go to the survivor's owner.

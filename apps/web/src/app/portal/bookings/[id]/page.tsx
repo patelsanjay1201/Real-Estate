@@ -117,7 +117,10 @@ function Detail({ id, me }: { id: string; me: PortalMe }) {
             {d.payments.map((p) => (
               <li key={p.receipt} className="flex justify-between gap-2 border-t border-slate-100 pt-1">
                 <span>
-                  {p.receipt} · {day(p.receivedOn)} · {METHOD[p.method as PaymentMethod] ?? p.method}
+                  <Link href={`/portal/receipts/${p.id}`} className="underline">
+                    {p.receipt}
+                  </Link>{' '}
+                  · {day(p.receivedOn)} · {METHOD[p.method as PaymentMethod] ?? p.method}
                 </span>
                 <span className="font-medium">{formatMoney(p.amountMinor, c)}</span>
               </li>

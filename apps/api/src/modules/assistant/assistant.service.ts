@@ -180,6 +180,10 @@ export class AssistantService {
           messages.push({ role: 'user', content: 'Answer now from the tool results above; no more tools are available.' });
       }
       if (!answer) failure = 'The model returned an empty answer';
+      // F-29: when the model tried to read data and every attempt failed, its answer cannot rest on
+      // anything it found, so it is not shown; the person is told the data could not be read.
+      else if (calls.length && calls.every((c) => !c.ok))
+        failure = `No data could be read: ${[...new Set(calls.map((c) => errorCode(c.result)))].join(', ')}`;
     } catch (e) {
       if (!(e instanceof LlmError)) throw e;
       failure = e.message;
@@ -272,7 +276,15 @@ export class AssistantService {
 }
 
 /** What a person sees when there is no answer. The technical reason goes to the log and the audit record. */
+function errorCode(result: unknown) {
+  return result && typeof result === 'object' && typeof (result as { error?: unknown }).error === 'string'
+    ? (result as { error: string }).error
+    : 'ERROR';
+}
+
 export function plainFailure(reason: string): string {
+  if (/^No data could be read/.test(reason))
+    return 'I could not read the data needed to answer this, so I will not guess. Please ask again more simply, for example "How many new leads came in this week?" or "Leads by source this month".';
   if (/not connected/i.test(reason)) return 'The assistant is not connected to an AI model yet. Please ask your admin to connect one.';
   if (/empty answer|no answer/i.test(reason)) return 'The assistant did not come up with an answer. Please try asking in a different way.';
   return 'The assistant could not answer just now. Please try again in a minute.';

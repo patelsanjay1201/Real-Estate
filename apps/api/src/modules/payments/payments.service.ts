@@ -7,6 +7,9 @@ import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { leadScopeWhere } from '../leads/lead-scope';
 import * as D from './payments.dto';
+import { allocate, today, ymd } from './allocate';
+import { loadReceipt } from './receipt';
+import { syncDealStage } from '../bookings/deal-stage';
 
 const person = { select: { id: true, user: { select: { fullName: true } } } } as const;
 
@@ -26,34 +29,7 @@ export type PlanRow = Prisma.PaymentPlanGetPayload<{ include: typeof PLAN_INCLUD
 export type PaymentRow = Prisma.PaymentGetPayload<{ include: typeof PAYMENT_INCLUDE }>;
 export type RefundRow = Prisma.RefundGetPayload<{ include: typeof REFUND_INC }>;
 
-export type InstallmentState = 'PAID' | 'PART_PAID' | 'DUE' | 'OVERDUE';
-
-/** Today's date (YYYY-MM-DD) in the organization's timezone. */
-export function today(timeZone: string, now = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-}
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
-
-/**
- * Confirmed money is applied to installments in order of their due date (then position). Pure, so the
- * same numbers come out every time; nothing is stored, so a correction never leaves stale allocations.
- */
-export function allocate(
-  installments: { id: string; dueDate: Date; position: number; amountMinor: bigint }[],
-  paidMinor: bigint,
-  todayYmd: string,
-) {
-  let left = paidMinor;
-  return [...installments]
-    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime() || a.position - b.position)
-    .map((i) => {
-      const paid = left >= i.amountMinor ? i.amountMinor : left > 0n ? left : 0n;
-      left -= paid;
-      const state: InstallmentState =
-        paid === i.amountMinor ? 'PAID' : ymd(i.dueDate) < todayYmd ? 'OVERDUE' : paid > 0n ? 'PART_PAID' : 'DUE';
-      return { id: i.id, paidMinor: paid, outstandingMinor: i.amountMinor - paid, state };
-    });
-}
+export { allocate, today, type InstallmentState } from './allocate';
 
 @Injectable()
 export class PaymentsService {
@@ -167,6 +143,7 @@ export class PaymentsService {
         before: { status: 'PENDING_APPROVAL' },
         after: { status: approve ? 'APPROVED' : 'DRAFT', ...(reason ? { reason } : {}) },
       });
+      if (approve) await this.syncDeal(tx, ctx, bookingId, 'Payment plan approved');
       return this.load(tx, ctx, bookingId);
     });
   }
@@ -242,6 +219,7 @@ export class PaymentsService {
         before: { status: 'RECORDED' },
         after: { status: 'CONFIRMED', receiptNumber },
       });
+      await this.syncDeal(tx, ctx, p.bookingId, `Payment RCPT-${receiptNumber} confirmed`);
       return after;
     });
   }
@@ -518,6 +496,12 @@ export class PaymentsService {
     return a._sum.amountMinor ?? 0n;
   }
 
+  /** Moves the lead on (Payment pending, Closed won) when money or the plan changes (F-02). */
+  private async syncDeal(tx: Tx, ctx: TenantContext, bookingId: string, note: string) {
+    const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { leadId: true } });
+    await syncDealStage(tx, ctx, this.audit, b.leadId, note);
+  }
+
   private async timezone(tx: Tx, ctx: TenantContext) {
     const org = await tx.organization.findUniqueOrThrow({ where: { id: ctx.organizationId }, select: { timezone: true } });
     return org.timezone;
@@ -526,6 +510,11 @@ export class PaymentsService {
   private assertChecker(ctx: TenantContext, makerId: string, what: string) {
     if (!ctx.permissions.has('payment:approve')) throw forbidden('You cannot approve payments');
     if (makerId === ctx.membershipId) throw forbidden(`Someone else must do this: you cannot ${what}`);
+  }
+
+  /** A confirmed payment's receipt, for a booking in the caller's scope. */
+  receipt(ctx: TenantContext, id: string) {
+    return this.db.tenant(ctx, async (tx) => loadReceipt(tx, ctx.organizationId, { id, booking: await this.bookingScope(tx, ctx) }, true));
   }
 
   private async bookingScope(tx: Tx, ctx: TenantContext): Promise<Prisma.BookingWhereInput> {

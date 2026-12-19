@@ -1,5 +1,6 @@
 import type { TenantContext } from '../../common/tenant-context';
 import type { Tx } from '../../infrastructure/prisma/prisma.service';
+import type { StepRequirement } from '@reos/db';
 import type { AuditService } from '../audit/audit.service';
 
 const DAY = 24 * 60 * 60_000;
@@ -8,7 +9,13 @@ const DAY = 24 * 60 * 60_000;
  * The checklist an organization starts with. A safe, general default for residential sales;
  * each organization changes it under Organization settings (`onboarding:configure`).
  */
-export const DEFAULT_ONBOARDING_STEPS: { name: string; description: string; required: boolean; dueDays: number }[] = [
+export const DEFAULT_ONBOARDING_STEPS: {
+  name: string;
+  description: string;
+  required: boolean;
+  dueDays: number;
+  requirement?: StepRequirement;
+}[] = [
   {
     name: 'Welcome call to the customer',
     description: 'Thank them, confirm the unit and price, and explain the next steps.',
@@ -20,14 +27,28 @@ export const DEFAULT_ONBOARDING_STEPS: { name: string; description: string; requ
     description: 'Identity and address proof, and the tax ID (PAN) of every applicant.',
     required: true,
     dueDays: 3,
+    requirement: 'VERIFIED_DOCUMENT',
   },
-  { name: 'Collect photographs of the applicants', description: 'Recent passport-size photographs.', required: true, dueDays: 3 },
-  { name: 'Booking application form signed', description: 'Every applicant signs the booking form.', required: true, dueDays: 3 },
+  {
+    name: 'Collect photographs of the applicants',
+    description: 'Recent passport-size photographs.',
+    required: true,
+    dueDays: 3,
+    requirement: 'VERIFIED_DOCUMENT',
+  },
+  {
+    name: 'Booking application form signed',
+    description: 'Every applicant signs the booking form.',
+    required: true,
+    dueDays: 3,
+    requirement: 'VERIFIED_DOCUMENT',
+  },
   {
     name: 'Share the payment plan',
     description: 'The agreed payment schedule and the bank details for payments.',
     required: true,
     dueDays: 2,
+    requirement: 'APPROVED_PAYMENT_PLAN',
   },
   {
     name: 'Home loan details',
@@ -74,6 +95,7 @@ export async function startOnboarding(
       name: t.name,
       description: t.description,
       required: t.required,
+      requirement: t.requirement,
       dueAt: new Date(confirmedAt.getTime() + t.dueDays * DAY),
     })),
   });

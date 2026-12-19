@@ -502,10 +502,13 @@ export function PaymentItem({
   payment: p,
   onChanged,
   showBooking,
+  onConfirmed,
 }: {
   payment: Payment;
   onChanged: () => Promise<void>;
   showBooking?: boolean;
+  /** Told about a confirmation before the list reloads, so a list that drops the payment can still show its receipt. */
+  onConfirmed?: (p: Payment) => void;
 }) {
   const { can, me } = useAuth();
   const time = useOrgTime();
@@ -519,7 +522,8 @@ export function PaymentItem({
     setBusy(true);
     setError(null);
     try {
-      await send(`/payments/${p.id}/${path}`, p.version, json);
+      const res = (await send(`/payments/${p.id}/${path}`, p.version, json)) as { data: Payment };
+      if (path === 'confirm') onConfirmed?.(res.data);
       setRejecting(false);
       await onChanged();
     } catch (e) {
@@ -535,7 +539,14 @@ export function PaymentItem({
         <div>
           <div className="font-medium text-slate-900">
             {formatMoney(p.amountMinor, p.currency)} · {METHOD[p.method]}
-            {p.receipt && ` · ${p.receipt}`}
+            {p.receipt && (
+              <>
+                {' · '}
+                <Link href={`/payments/${p.id}/receipt`} className="underline">
+                  {p.receipt}
+                </Link>
+              </>
+            )}
           </div>
           {showBooking && (
             <div className="text-xs text-slate-700">

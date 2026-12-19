@@ -205,3 +205,23 @@ export function evaluate(c: Condition, facts: Facts): boolean {
 export function fill(template: string, values: Record<string, string>): string {
   return template.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in values ? values[k] : m));
 }
+
+/**
+ * Steps that repeat something the app already does on its own (fix list F-14). These are warnings,
+ * not errors: the workflow still saves, and the builder shows them so nobody gets two tasks for one job.
+ */
+export function builtInOverlaps(def: Definition): string[] {
+  const warnings: string[] = [];
+  if (def.trigger !== 'lead.created') return warnings;
+  let waited = false;
+  def.steps.forEach((s, i) => {
+    if (s.type === 'delay') waited = true;
+    if (s.type === 'create_task' && !waited && (s.taskType === 'CALL' || s.taskType === 'FOLLOW_UP') && s.assignTo.to === 'owner') {
+      warnings.push(
+        `Step ${i + 1}: every new lead already gets a first-call task for its owner, due at the response deadline. ` +
+          'This step gives the owner a second call task for the same lead. Remove it, or add a wait before it so it becomes a later follow-up.',
+      );
+    }
+  });
+  return warnings;
+}

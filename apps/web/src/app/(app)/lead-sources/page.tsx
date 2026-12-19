@@ -144,7 +144,16 @@ export default function LeadSourcesPage() {
                 </dl>
                 <p className="mt-2 text-xs text-slate-500">
                   Last 30 days · leads go to{' '}
-                  {s.owner ? s.owner.fullName + (s.owner.active ? '' : ' (inactive: leads arrive unassigned)') : 'nobody (unassigned)'} ·{' '}
+                  {s.owner ? (
+                    s.owner.fullName + (s.owner.active ? '' : ' (inactive: leads arrive unassigned)')
+                  ) : can('assignment:read') ? (
+                    <Link href="/assignment-rules" className="underline">
+                      the person your lead assignment rules pick
+                    </Link>
+                  ) : (
+                    'the person your lead assignment rules pick'
+                  )}{' '}
+                  ·{' '}
                   {s.lastUsedAt ? `last lead ${ago(s.lastUsedAt)} ago` : 'no leads yet'}
                 </p>
               </Card>

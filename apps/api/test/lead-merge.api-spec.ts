@@ -177,6 +177,37 @@ describe('Duplicate leads and merging', () => {
       expect((await merge(b, a).expect(422)).body.code).toBe('LEAD_ALREADY_MERGED');
     });
 
+    it('gives the merged lead to the first lead’s owner, or to the owner the manager picks (F-08)', async () => {
+      // The Meta lead came in first (exec1); a phone-call entry for the same person followed (exec2).
+      const first = await newLead(tk.exec1, { fullName: 'Sneha Kulkarni', email: 'sneha@example.com' }, { source: 'META_ADS' });
+      const later = await newLead(tk.exec2, { fullName: 'Sneha K', email: 'sneha@example.com' }, { source: 'INCOMING_CALL' });
+      await t
+        .http()
+        .post(`${api}/leads/${later}/activities`)
+        .auth(tk.exec2, bearer)
+        .send({ type: 'NOTE', body: 'Call back', nextFollowUpAt: new Date(Date.now() + 86_400_000).toISOString() })
+        .expect(201);
+      const merged = (await merge(later, first).expect(200)).body.data;
+      expect(merged.owner).toMatchObject({ id: mid.exec1 });
+      // The survivor's open task follows it to the new owner.
+      const task = await ownerTx(t, (tx) =>
+        tx.task.findFirstOrThrow({ where: { leadId: later, status: 'OPEN', title: { contains: 'Sneha K' } } }),
+      );
+      expect(task.assigneeId).toBe(mid.exec1);
+      const timeline = (await t.http().get(`${api}/leads/${later}/activities`).auth(tk.owner, bearer).expect(200)).body.data;
+      expect(timeline.find((x: { type: string }) => x.type === 'ASSIGNED')).toMatchObject({
+        body: 'Owner chosen when the leads were merged',
+        data: { from: mid.exec2, to: mid.exec1 },
+      });
+
+      // A manager can keep the later lead's owner instead, but only one of the two owners.
+      const x = await newLead(tk.exec1, { fullName: 'Arjun Rao', email: 'arjun@example.com' });
+      const y = await newLead(tk.exec2, { fullName: 'Arjun R', email: 'arjun@example.com' });
+      const send = (ownerId: string) => t.http().post(`${api}/leads/${y}/merge`).auth(tk.owner, bearer).send({ otherLeadId: x, ownerId });
+      expect((await send(mid.manager).expect(422)).body.code).toBe('OWNER_NOT_IN_MERGE');
+      expect((await send(mid.exec2).expect(200)).body.data.owner).toMatchObject({ id: mid.exec2 });
+    });
+
     it('refuses merges that would lose meaning', async () => {
       const a = await newLead(tk.exec1, { fullName: 'Asha' }, { projectId: p1 });
       const b = await newLead(tk.exec1, { fullName: 'Asha' }, { projectId: p2 });

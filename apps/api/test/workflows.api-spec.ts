@@ -154,6 +154,8 @@ describe('Workflow builder and engine', () => {
       definitionVersion: 1,
       version: 0,
     });
+    // F-14: a new-lead call task for the owner repeats the built-in first-call task; it saves, with a warning.
+    expect(r.body.data.warnings).toEqual([expect.stringContaining('already gets a first-call task')]);
     await create(org.token, { name: 'Draft one', definition: { trigger: 'lead.created', steps: [taskStep()] } }).expect(409);
     const lead = await newLead(org.token);
     await tick();

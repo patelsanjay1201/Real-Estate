@@ -105,7 +105,11 @@ export class OrganizationService {
   // Teams
   listTeams(ctx: TenantContext, departmentId?: string) {
     return this.db.tenant(ctx, (tx) =>
-      tx.team.findMany({ where: { organizationId: ctx.organizationId, departmentId }, orderBy: { name: 'asc' } }),
+      tx.team.findMany({
+        where: { organizationId: ctx.organizationId, departmentId },
+        orderBy: { name: 'asc' },
+        include: { manager: { select: { user: { select: { fullName: true } } } } },
+      }),
     );
   }
   createTeam(ctx: TenantContext, dto: D.CreateTeamDto) {

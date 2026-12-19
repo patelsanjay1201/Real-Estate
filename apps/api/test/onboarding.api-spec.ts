@@ -139,6 +139,8 @@ describe('Customer onboarding', () => {
   describe('working through the steps', () => {
     it('marks steps done with a note; the checklist completes when every required step is done, and reopening undoes that', async () => {
       const { leadId, checklist } = await confirmed();
+      // This test is about completion; the document and plan requirements have their own test below.
+      await ownerTx(t, (tx) => tx.onboardingStep.updateMany({ where: { checklistId: checklist.id }, data: { requirement: 'NONE' } }));
       let c = checklist;
       const required = c.steps.filter((s: Step) => s.required) as Step[];
       for (const s of required.slice(0, -1)) {
@@ -188,6 +190,67 @@ describe('Customer onboarding', () => {
           ).expect(422)
         ).body.code,
       ).toBe('STEP_NOT_FINISHED');
+    });
+
+    it('a document step closes only once its document is verified; the plan step only once the plan is approved (F-11, F-23)', async () => {
+      const { booking, leadId, checklist: c } = await confirmed();
+      const by = (name: string) => c.steps.find((s: Step) => s.name === name) as Step & { requirement: string };
+      const kyc = by('Collect KYC documents');
+      const photos = by('Collect photographs of the applicants');
+      const plan = by('Share the payment plan');
+      expect([kyc.requirement, photos.requirement, plan.requirement, by('Welcome call to the customer').requirement]).toEqual([
+        'VERIFIED_DOCUMENT',
+        'VERIFIED_DOCUMENT',
+        'APPROVED_PAYMENT_PLAN',
+        'NONE',
+      ]);
+      expect((await step(c.id, photos, 'done').expect(422)).body.code).toBe('STEP_NEEDS_DOCUMENT');
+      const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.from('1 0 obj << >> endobj\n%%EOF\n')]);
+      const doc = (
+        await t
+          .http()
+          .post(`${api}/leads/${leadId}/documents`)
+          .auth(exec.token, bearer)
+          .field('category', 'ID_PROOF')
+          .field('onboardingStepId', kyc.id)
+          .attach('file', PDF, 'pan.pdf')
+          .expect(201)
+      ).body.data;
+      const refused = (await step(c.id, kyc, 'done').expect(422)).body;
+      expect(refused.code).toBe('STEP_DOCUMENT_UNVERIFIED');
+      expect(refused.detail).toMatch(/pan\.pdf/);
+      await t.http().post(`${api}/documents/${doc.id}/verify`).auth(org.token, bearer).expect(200);
+      await step(c.id, kyc, 'done').expect(200);
+
+      expect((await step(c.id, plan, 'done').expect(422)).body.code).toBe('STEP_NEEDS_APPROVED_PLAN');
+      await t
+        .http()
+        .put(`${api}/bookings/${booking.id}/payment-plan`)
+        .auth(exec.token, bearer)
+        .send({ installments: [{ name: 'On booking', dueDate: new Date().toISOString().slice(0, 10), amountMinor: PRICE }] })
+        .expect(200);
+      await t.http().post(`${api}/bookings/${booking.id}/payment-plan/submit`).auth(exec.token, bearer).expect(200);
+      expect((await step(c.id, plan, 'done').expect(422)).body.code).toBe('STEP_NEEDS_APPROVED_PLAN');
+      await t.http().post(`${api}/bookings/${booking.id}/payment-plan/approve`).auth(org.token, bearer).expect(200);
+      await step(c.id, plan, 'done').expect(200);
+    });
+
+    it('keeps the requirement when the organization changes its steps, and refuses an unknown one', async () => {
+      const steps = [
+        { name: 'Welcome call', required: true, dueDays: 1 },
+        { name: 'Collect KYC', required: true, dueDays: 3, requirement: 'VERIFIED_DOCUMENT' },
+      ];
+      const put = (body: unknown) =>
+        t
+          .http()
+          .put(`${api}/onboarding-template`)
+          .auth(org.token, bearer)
+          .send(body as object);
+      const saved = (await put({ steps }).expect(200)).body.data;
+      expect(saved.map((x: { requirement: string }) => x.requirement)).toEqual(['NONE', 'VERIFIED_DOCUMENT']);
+      await put({ steps: [{ name: 'X step', required: true, dueDays: 1, requirement: 'SIGNED_IN_BLOOD' }] }).expect(400);
+      // Back to the default steps for the other tests.
+      await put({ steps: DEFAULT_ONBOARDING_STEPS }).expect(200);
     });
 
     it('skips only optional steps, with a reason; the database refuses a skipped required step', async () => {
