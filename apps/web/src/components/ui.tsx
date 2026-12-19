@@ -64,7 +64,7 @@ export function Field({ label, htmlFor, hint, children }: { label: string; htmlF
   );
 }
 
-export function Alert({ tone = 'error', children }: { tone?: 'error' | 'success' | 'info'; children: React.ReactNode }) {
+export function Alert({ tone = 'error', children }: { tone?: 'error' | 'success' | 'info' | 'warning'; children: React.ReactNode }) {
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
@@ -73,6 +73,7 @@ export function Alert({ tone = 'error', children }: { tone?: 'error' | 'success'
         tone === 'error' && 'border-red-200 bg-red-50 text-red-800',
         tone === 'success' && 'border-green-200 bg-green-50 text-green-800',
         tone === 'info' && 'border-slate-200 bg-slate-50 text-slate-700',
+        tone === 'warning' && 'border-amber-200 bg-amber-50 text-amber-900',
       )}
     >
       {children}
