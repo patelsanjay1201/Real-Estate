@@ -277,6 +277,22 @@ describe('Response SLAs', () => {
     expect(audit).toBeGreaterThan(0);
   });
 
+  it('sends the person asking a test of the escalation emails, changing no lead (F-21)', async () => {
+    await resetRateLimits();
+    const before = t.mail.sent.length;
+    const leadsBefore = await ownerTx(t, (tx) => tx.leadActivity.count({ where: { type: 'SLA_ESCALATED' } }));
+    const r = (await t.http().post(`${api}/sla/test-escalation`).auth(tk.owner, bearer).expect(200)).body.data;
+    expect(r).toMatchObject({ delivered: true, managers: expect.any(Array), escalateMinutes: expect.any(Number) });
+    const sent = mailsSince(before);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: r.sentTo, subject: expect.stringMatching(/^\[Test\]/) });
+    expect(sent[0].text).toContain('This is a test');
+    expect(await ownerTx(t, (tx) => tx.leadActivity.count({ where: { type: 'SLA_ESCALATED' } }))).toBe(leadsBefore);
+    expect(await ownerTx(t, (tx) => tx.auditLog.count({ where: { action: 'sla.test_sent' } }))).toBeGreaterThan(0);
+    // Only people who manage the organization's settings can send one.
+    await t.http().post(`${api}/sla/test-escalation`).auth(tk.exec1, bearer).expect(403);
+  });
+
   describe('tenant isolation', () => {
     it('escalates each organization’s leads only to its own people', async () => {
       await resetRateLimits();

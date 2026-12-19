@@ -20,6 +20,11 @@ const calls: Call[] = [
     run: async (t, tk) => (await t.http().get('/api/v1/organization').auth(tk, bearer)).status,
   },
   {
+    name: 'POST /sla/test-escalation',
+    perm: 'org:update',
+    run: async (t, tk) => (await t.http().post('/api/v1/sla/test-escalation').auth(tk, bearer)).status,
+  },
+  {
     name: 'PATCH /organization',
     perm: 'org:update',
     run: async (t, tk) => (await t.http().patch('/api/v1/organization').auth(tk, bearer).send({ timezone: 'Asia/Kolkata' })).status,
