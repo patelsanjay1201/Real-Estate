@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useState } from 'react';
+import { SignInSecurity } from '@/components/sign-in-security';
 import { TeamPeople } from '@/components/team-people';
 import { Alert, Button, Card, EmptyState, Input, PageHeader, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -86,6 +87,9 @@ export default function OrganizationPage() {
           {editable && <AddInline label="company" onAdd={(name) => create('/companies', { name })} />}
         </div>
       )}
+      <div className="mt-6">
+        <SignInSecurity editable={editable} />
+      </div>
     </>
   );
 }
