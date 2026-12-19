@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { leadScopeWhere } from '../leads/lead-scope';
 import * as D from './payments.dto';
 import { allocate, today, ymd } from './allocate';
+import { loadReceipt } from './receipt';
 import { syncDealStage } from '../bookings/deal-stage';
 
 const person = { select: { id: true, user: { select: { fullName: true } } } } as const;
@@ -509,6 +510,11 @@ export class PaymentsService {
   private assertChecker(ctx: TenantContext, makerId: string, what: string) {
     if (!ctx.permissions.has('payment:approve')) throw forbidden('You cannot approve payments');
     if (makerId === ctx.membershipId) throw forbidden(`Someone else must do this: you cannot ${what}`);
+  }
+
+  /** A confirmed payment's receipt, for a booking in the caller's scope. */
+  receipt(ctx: TenantContext, id: string) {
+    return this.db.tenant(ctx, async (tx) => loadReceipt(tx, ctx.organizationId, { id, booking: await this.bookingScope(tx, ctx) }, true));
   }
 
   private async bookingScope(tx: Tx, ctx: TenantContext): Promise<Prisma.BookingWhereInput> {

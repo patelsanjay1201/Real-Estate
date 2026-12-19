@@ -150,6 +150,7 @@ export class PortalController {
           };
         }),
         payments: r.payments.map((p) => ({
+          id: p.id,
           receipt: `RCPT-${p.receiptNumber}`,
           amountMinor: money(p.amountMinor),
           receivedOn: ymd(p.receivedOn),
@@ -172,6 +173,11 @@ export class PortalController {
         })),
       },
     };
+  }
+
+  @Get('payments/:id/receipt')
+  async receipt(@Customer() c: CustomerContext, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.portal.receipt(c, id) };
   }
 
   @Get('documents/:id/content')

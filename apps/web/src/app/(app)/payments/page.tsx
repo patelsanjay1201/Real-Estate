@@ -106,8 +106,20 @@ function Payments({ waiting }: { waiting: boolean }) {
   const [status, setStatus] = useState<PaymentStatus | ''>('');
   const params: Record<string, string> = waiting ? { awaitingMyDecision: 'yes' } : status ? { status } : {};
   const { rows, cursor, loading, error, load } = usePaged<Payment>('/payments', params);
+  const [confirmed, setConfirmed] = useState<Payment | null>(null);
   return (
     <>
+      {confirmed && (
+        <div className="mb-4" role="status">
+          <Alert tone="success">
+            Confirmed {confirmed.booking.customer}&apos;s payment. Receipt{' '}
+            <Link href={`/payments/${confirmed.id}/receipt`} className="font-medium underline">
+              {confirmed.receipt}
+            </Link>{' '}
+            is ready to print or share.
+          </Alert>
+        </div>
+      )}
       {!waiting && (
         <div className="mb-4 w-60">
           <Select value={status} onChange={(e) => setStatus(e.target.value as PaymentStatus | '')} aria-label="Status">
@@ -132,7 +144,7 @@ function Payments({ waiting }: { waiting: boolean }) {
       ) : (
         <ul className="space-y-2">
           {rows.map((p) => (
-            <PaymentItem key={p.id} payment={p} showBooking onChanged={() => load()} />
+            <PaymentItem key={p.id} payment={p} showBooking onChanged={() => load()} onConfirmed={setConfirmed} />
           ))}
         </ul>
       )}

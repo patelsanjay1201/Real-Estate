@@ -220,6 +220,21 @@ describe('Payments', () => {
       const c1 = (await post(`/payments/${p1.id}/confirm`, accounts.token).expect(200)).body.data;
       expect(c1).toMatchObject({ status: 'CONFIRMED', decidedBy: { id: accounts.membershipId } });
       expect(c1.receipt).toMatch(/^RCPT-\d+$/);
+      // F-12: the receipt, from the payment record, ready to print.
+      const r1 = (await t.http().get(`${api}/payments/${p1.id}/receipt`).auth(exec.token, bearer).expect(200)).body.data;
+      expect(r1).toMatchObject({
+        receipt: c1.receipt,
+        receivedFrom: expect.any(String),
+        amountMinor: '85000000',
+        currency: 'INR',
+        method: 'CHEQUE',
+        reference: '000123',
+        booking: { id: b.id },
+        issuer: { name: expect.any(String) },
+        project: { name: expect.any(String) },
+        unit: expect.any(String),
+        confirmedBy: expect.any(String),
+      });
       expect((await post(`/payments/${p1.id}/confirm`, accounts2.token).expect(422)).body.code).toBe('PAYMENT_DECIDED');
       // A part payment of the second installment.
       const p2 = (await pay(b.id, '100000000').expect(201)).body.data;
@@ -405,6 +420,11 @@ describe('Payments', () => {
       const b = await withPlan();
       const p = (await pay(b.id, '1000').expect(201)).body.data;
       await t.http().get(`${api}/bookings/${b.id}/payments`).auth(exec2.token, bearer).expect(404);
+      // No receipt before confirmation, and none outside the booking's scope.
+      await t.http().get(`${api}/payments/${p.id}/receipt`).auth(exec.token, bearer).expect(404);
+      await post(`/payments/${p.id}/confirm`, accounts.token).expect(200);
+      await t.http().get(`${api}/payments/${p.id}/receipt`).auth(exec.token, bearer).expect(200);
+      await t.http().get(`${api}/payments/${p.id}/receipt`).auth(exec2.token, bearer).expect(404);
       await pay(b.id, '1000', exec2.token).expect(404);
       await plan(b.id, PLAN(), exec2.token).expect(404);
       const list = (await t.http().get(`${api}/payments`).query({ limit: 200 }).auth(exec2.token, bearer).expect(200)).body.data;
@@ -420,6 +440,7 @@ describe('Payments', () => {
       const p = (await pay(b.id, '1000').expect(201)).body.data;
       await t.http().get(`${api}/bookings/${b.id}/payments`).auth(other.token, bearer).expect(404);
       await post(`/payments/${p.id}/confirm`, other.token).expect(404);
+      await t.http().get(`${api}/payments/${p.id}/receipt`).auth(other.token, bearer).expect(404);
       await post(`/payments/${p.id}/reject`, other.token, { reason: 'Not mine' }).expect(404);
       await pay(b.id, '1000', other.token).expect(404);
       await plan(b.id, PLAN(), other.token).expect(404);
@@ -471,6 +492,11 @@ describe('Payment authorization matrix', () => {
     },
     { name: 'POST /bookings/:id/payments', perm: 'payment:record', run: post(() => `/bookings/${bookingId}/payments`) },
     { name: 'GET /payments', perm: 'payment:read', run: (tk) => status(t.http().get(`${api}/payments`).auth(tk, bearer)) },
+    {
+      name: 'GET /payments/:id/receipt',
+      perm: 'payment:read',
+      run: (tk) => status(t.http().get(`${api}/payments/${paymentId}/receipt`).auth(tk, bearer)),
+    },
     { name: 'POST /payments/:id/confirm', perm: 'payment:approve', run: post(() => `/payments/${paymentId}/confirm`) },
     { name: 'POST /payments/:id/reject', perm: 'payment:approve', run: post(() => `/payments/${paymentId}/reject`) },
     { name: 'GET /dues', perm: 'payment:read', run: (tk) => status(t.http().get(`${api}/dues`).auth(tk, bearer)) },
