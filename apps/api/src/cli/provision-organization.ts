@@ -3,6 +3,7 @@
  *   pnpm --filter @reos/api provision -- --name "Acme Developers" --slug acme --owner-email a@b.com --owner-name "A B"
  * The owner password is read from OWNER_PASSWORD (never from argv, which shows in process lists).
  */
+import '../load-env'; // must stay first: see load-env.ts
 import { NestFactory } from '@nestjs/core';
 import { parseArgs } from 'node:util';
 import { AppModule } from '../app.module';
@@ -10,6 +11,8 @@ import { ProvisioningService } from '../modules/platform/provisioning.service';
 
 async function run() {
   const { values } = parseArgs({
+    // pnpm passes a literal "--" through (`pnpm --filter @reos/api provision -- --name ...`)
+    args: process.argv.slice(2).filter((a) => a !== '--'),
     options: {
       name: { type: 'string' },
       slug: { type: 'string' },

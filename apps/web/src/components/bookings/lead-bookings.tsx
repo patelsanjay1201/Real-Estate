@@ -146,8 +146,12 @@ function RequestForm({ lead, onDone }: { lead: LeadDetail; onDone: () => Promise
             required
             value={projectId}
             onChange={(e) => {
+              // Choosing the same project again must not clear the list: the loader runs only on a change (F-28).
+              const next = e.target.value;
+              if (next === projectId) return;
               setUnits(null);
-              setProjectId(e.target.value);
+              setUnitId('');
+              setProjectId(next);
             }}
           >
             <option value="" disabled>
