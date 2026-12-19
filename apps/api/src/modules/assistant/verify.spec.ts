@@ -44,6 +44,25 @@ describe('count claims', () => {
     expect(wrongCounts('There are 2 new leads this month.', counts)).toEqual(['2 new leads']);
     expect(wrongCounts('12 leads came in.', counts)).toEqual(['12 leads']);
   });
+  it('reads "8 units and Tower B" as units, not towers (a real llama3.2 answer)', () => {
+    const inventory = [
+      { noun: 'towers', n: 2 },
+      { noun: 'units', n: 16 },
+      { noun: 'units', n: 16, label: 'Available' },
+      { noun: 'units', n: 8, label: 'Tower A' },
+      { noun: 'units', n: 8, label: 'Tower B' },
+    ];
+    const answer = 'Skyline Residency has 2 towers, Tower A with 8 units and Tower B with 8 units, for a total of 16 units, all available.';
+    expect(wrongCounts(answer, inventory)).toEqual([]);
+    // A wrong number next to the same words is still caught.
+    expect(wrongCounts('Skyline Residency has 3 towers, Tower A with 9 units and Tower B with 8 units.', inventory)).toEqual([
+      '3 towers',
+      '9 units',
+    ]);
+    // Joining words never stand in for the thing counted.
+    expect(wrongCounts('8 units in Tower A.', inventory)).toEqual([]);
+    expect(wrongCounts('2 available towers.', inventory)).toEqual([]);
+  });
   it('leaves kinds of things the tools did not count to the general check', () => {
     expect(wrongCounts('You have 3 tasks.', counts)).toEqual([]);
   });
