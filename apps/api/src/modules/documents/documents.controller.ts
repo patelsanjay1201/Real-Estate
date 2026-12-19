@@ -33,6 +33,8 @@ const document = (d: DocumentRow) => ({
   sha256: d.sha256,
   note: d.note,
   status: d.status,
+  /** CLEAN: checked by the virus scanner. NOT_SCANNED: stored while no scanner was connected. */
+  virusScan: { status: d.scanStatus, scannedAt: d.scannedAt, engine: d.scanEngine },
   booking: d.booking ? { id: d.booking.id, number: `BK-${d.booking.number}` } : null,
   onboardingStep: d.onboardingStep,
   uploadedBy: person(d.uploadedBy),

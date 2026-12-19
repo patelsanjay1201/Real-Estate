@@ -1544,32 +1544,43 @@ enum DocumentStatus {
   ARCHIVED
 }
 
+/// Virus scan result. Infected files are refused and never stored, so there is no INFECTED state.
+enum DocumentScanStatus {
+  /// The scanner (MALWARE_SCAN_PROVIDER) found nothing.
+  CLEAN
+  /// Stored while no scanner was connected, or before scanning existed.
+  NOT_SCANNED
+}
+
 /// A customer's file. The bytes live in object storage (STORAGE_PROVIDER); this row is the only way to reach them.
 model Document {
-  id               String           @id @default(uuid(7)) @db.Uuid
-  organizationId   String           @map("organization_id") @db.Uuid
-  leadId           String           @map("lead_id") @db.Uuid
-  bookingId        String?          @map("booking_id") @db.Uuid
-  onboardingStepId String?          @map("onboarding_step_id") @db.Uuid
+  id               String             @id @default(uuid(7)) @db.Uuid
+  organizationId   String             @map("organization_id") @db.Uuid
+  leadId           String             @map("lead_id") @db.Uuid
+  bookingId        String?            @map("booking_id") @db.Uuid
+  onboardingStepId String?            @map("onboarding_step_id") @db.Uuid
   category         DocumentCategory
-  fileName         String           @map("file_name")
-  contentType      String           @map("content_type")
-  sizeBytes        Int              @map("size_bytes")
-  sha256           String           @db.Char(64)
+  fileName         String             @map("file_name")
+  contentType      String             @map("content_type")
+  sizeBytes        Int                @map("size_bytes")
+  sha256           String             @db.Char(64)
   /// Where the bytes are: the adapter that stored them and its key. Never shown to users.
-  storageProvider  String           @map("storage_provider")
-  storageKey       String           @map("storage_key")
+  storageProvider  String             @map("storage_provider")
+  storageKey       String             @map("storage_key")
   note             String?
-  status           DocumentStatus   @default(UPLOADED)
-  uploadedById     String           @map("uploaded_by_id") @db.Uuid
-  reviewedById     String?          @map("reviewed_by_id") @db.Uuid
-  reviewedAt       DateTime?        @map("reviewed_at") @db.Timestamptz(3)
-  rejectionReason  String?          @map("rejection_reason")
-  archivedAt       DateTime?        @map("archived_at") @db.Timestamptz(3)
-  archiveReason    String?          @map("archive_reason")
-  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version          Int              @default(0)
+  status           DocumentStatus     @default(UPLOADED)
+  scanStatus       DocumentScanStatus @default(NOT_SCANNED) @map("scan_status")
+  scannedAt        DateTime?          @map("scanned_at") @db.Timestamptz(3)
+  scanEngine       String?            @map("scan_engine")
+  uploadedById     String             @map("uploaded_by_id") @db.Uuid
+  reviewedById     String?            @map("reviewed_by_id") @db.Uuid
+  reviewedAt       DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+  rejectionReason  String?            @map("rejection_reason")
+  archivedAt       DateTime?          @map("archived_at") @db.Timestamptz(3)
+  archiveReason    String?            @map("archive_reason")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version          Int                @default(0)
 
   lead           Lead            @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   booking        Booking?        @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)

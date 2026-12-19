@@ -76,7 +76,7 @@
 | An approver with company or branch scope but no branch sees only their own leads | They cannot approve bookings on other people's leads | Set the member's branch; this is the existing data-scope rule |
 | Onboarding steps send no reminders | Overdue steps show only on the Onboarding page and the lead | Add step reminders with the notification centre or workflow builder (Phase 5) |
 | Bookings approved before Milestone 4.3 have no checklist | Only affects local demo data | None needed in production; start one by hand if ever required |
-| Uploaded files are not virus-scanned | Only the file type is checked (PDF and images); a malicious PDF could reach staff | Add a ClamAV adapter (free, self-hosted) before production |
+| Virus scanning is off unless `MALWARE_SCAN_PROVIDER=clamav` | With the default `none`, uploads are stored and labelled "Not virus-scanned"; files uploaded before G-47 stay NOT_SCANNED | Run ClamAV (`docker compose --profile scan up -d`) and set the variable before production; add a job that rescans NOT_SCANNED files once a scanner is connected |
 | No document retention policy | Files are kept forever, even archived ones | Decide retention with the owner (legal requirements differ by state) |
 | Files are not moved when STORAGE_PROVIDER changes | Files saved in one store cannot be downloaded after switching to another | Copy files across with a one-off script when switching; the record says where each file is |
 | Taxes and charges are not tracked | Payment plans cover the agreed price only; GST, stamp duty, registration and maintenance deposits are outside the app | Decide with the owner which charges to add and how they are approved |

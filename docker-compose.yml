@@ -23,5 +23,15 @@ services:
     image: axllent/mailpit:latest
     ports: ["1025:1025", "8025:8025"]
 
+  # Virus scanner for uploaded documents (MALWARE_SCAN_PROVIDER=clamav). Optional and heavier (about 1 GB of
+  # memory; the first start downloads signatures), so it runs only with: docker compose --profile scan up -d
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["scan"]
+    ports: ["3310:3310"]
+    volumes:
+      - clamav:/var/lib/clamav
+
 volumes:
   pgdata:
+  clamav:

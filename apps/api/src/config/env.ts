@@ -184,6 +184,24 @@ export class Env {
   @IsIn(['true', 'false'])
   S3_FORCE_PATH_STYLE = 'true';
 
+  /**
+   * none | clamav. Virus scan of every uploaded document before it is stored. clamav is the free,
+   * self-hosted ClamAV daemon (docker compose --profile scan up -d). With none, files are stored
+   * and labelled "not scanned".
+   */
+  @IsIn(['none', 'clamav'])
+  MALWARE_SCAN_PROVIDER = 'none';
+
+  /** clamd address, e.g. tcp://localhost:3310 */
+  @ValidateIf((e: Env) => e.MALWARE_SCAN_PROVIDER === 'clamav')
+  @Matches(/^tcp:\/\/[^\s/:]+(:\d+)?\/?$/, { message: 'CLAMAV_URL must look like tcp://localhost:3310' })
+  CLAMAV_URL = 'tcp://localhost:3310';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  CLAMAV_TIMEOUT_SECONDS = 30;
+
   /** Largest document upload, in megabytes. */
   @Type(() => Number)
   @IsInt()
