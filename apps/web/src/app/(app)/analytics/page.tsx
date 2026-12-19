@@ -177,6 +177,10 @@ function Report({ data: d, busy }: { data: Overview; busy: boolean }) {
               ])}
             />
           )}
+          <p className="mt-2 text-xs text-slate-500">
+            Every inquiry counts under the source it came from, including leads later merged into another lead, so these totals can be higher
+            than the funnel.
+          </p>
         </Card>
         <Card>
           <h2 className="mb-3 font-semibold text-slate-900">Campaigns</h2>

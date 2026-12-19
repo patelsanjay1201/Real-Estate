@@ -32,6 +32,11 @@ const REACHED = {
   bookingRequested: reachedBooking,
 } satisfies Record<string, Prisma.LeadWhereInput>;
 
+/** A lead reached `cond` itself or, once merged, through the lead it was merged into. */
+const viaSurvivor = (cond: Prisma.LeadWhereInput): Prisma.LeadWhereInput => ({
+  OR: [{ AND: [{ mergedIntoId: null }, cond] }, { mergedIntoId: { not: null }, mergedInto: cond }],
+});
+
 /** The value at fraction q (0..1) of sorted numbers, nearest rank. */
 export function percentile(sorted: number[], q: number): number | null {
   if (!sorted.length) return null;
@@ -63,12 +68,22 @@ export class AnalyticsService {
       const visible: Prisma.LeadWhereInput = { AND: [{ organizationId: ctx.organizationId, mergedIntoId: null }, scope] };
       const leads: Prisma.LeadWhereInput = q.projectId ? { AND: [visible, { projectId: q.projectId }] } : visible;
       const cohort: Prisma.LeadWhereInput = { AND: [leads, { createdAt: { gte: start, lt: end } }] };
+      // Sources and campaigns count every inquiry, including leads later merged into another (F-09):
+      // a merged lead is visible when its survivor is, and is credited with how far its survivor got.
+      const survivor: Prisma.LeadWhereInput = { AND: [{ mergedIntoId: null }, scope] };
+      const inquiries: Prisma.LeadWhereInput = {
+        AND: [
+          { organizationId: ctx.organizationId, createdAt: { gte: start, lt: end } },
+          { OR: [survivor, { mergedIntoId: { not: null }, mergedInto: survivor }] },
+          ...(q.projectId ? [{ OR: [{ projectId: q.projectId }, { projectId: null, mergedInto: { projectId: q.projectId } }] }] : []),
+        ],
+      };
       const inPeriod = { gte: start, lt: end };
 
       const [funnel, sources, campaigns, response, pipeline, team, sales, visits] = await Promise.all([
         this.funnel(tx, cohort),
-        this.bySource(tx, cohort),
-        this.byCampaign(tx, cohort),
+        this.bySource(tx, inquiries),
+        this.byCampaign(tx, inquiries),
         this.response(tx, cohort),
         this.pipeline(tx, ctx, leads),
         this.team(tx, ctx, cohort),
@@ -111,7 +126,7 @@ export class AnalyticsService {
 
   private async bySource(tx: Tx, cohort: Prisma.LeadWhereInput) {
     const group = (extra: Prisma.LeadWhereInput) =>
-      tx.lead.groupBy({ by: ['source'], where: { AND: [cohort, extra] }, _count: { _all: true } });
+      tx.lead.groupBy({ by: ['source'], where: { AND: [cohort, viaSurvivor(extra)] }, _count: { _all: true } });
     const [all, qualified, visited, booked] = await Promise.all([
       group({}),
       group(REACHED.qualified),
@@ -134,7 +149,11 @@ export class AnalyticsService {
     const where: Prisma.LeadWhereInput = { AND: [cohort, { campaign: { not: null } }] };
     const [all, booked] = await Promise.all([
       tx.lead.groupBy({ by: ['campaign', 'source'], where, _count: { _all: true } }),
-      tx.lead.groupBy({ by: ['campaign', 'source'], where: { AND: [where, { bookings: { some: BOOKED } }] }, _count: { _all: true } }),
+      tx.lead.groupBy({
+        by: ['campaign', 'source'],
+        where: { AND: [where, viaSurvivor({ bookings: { some: BOOKED } })] },
+        _count: { _all: true },
+      }),
     ]);
     return all
       .map((r) => ({

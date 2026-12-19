@@ -227,6 +227,28 @@ describe('Analytics', () => {
     expect(withOurProject.sales.booked).toBe(0);
     expect(withOurProject.visits.completed).toBe(0);
   });
+
+  it('keeps a merged-away lead in source and campaign reports, credited with its survivor’s progress (F-09)', async () => {
+    const before = (await overview(org.token).expect(200)).body.data;
+    const meta = await lead(exec2.token, 'META_ADS', 'Retarget');
+    const call = await lead(exec.token, 'INCOMING_CALL');
+    await ownerTx(t, (tx) => tx.lead.update({ where: { id: call }, data: { qualification: 'QUALIFIED' } }));
+    await t.http().post(`${api}/leads/${call}/merge`).auth(org.token, bearer).send({ otherLeadId: meta }).expect(200);
+
+    const r = (await overview(org.token).expect(200)).body.data;
+    // One person: the funnel counts them once; each source that brought them in still counts its inquiry.
+    expect(r.funnel.created).toBe(before.funnel.created + 1);
+    expect(r.sources).toEqual(
+      expect.arrayContaining([
+        { source: 'META_ADS', leads: 3, qualified: 2, visited: 1, booked: 0 },
+        { source: 'INCOMING_CALL', leads: 1, qualified: 1, visited: 0, booked: 0 },
+      ]),
+    );
+    expect(r.campaigns).toContainEqual({ campaign: 'Retarget', source: 'META_ADS', leads: 1, booked: 0 });
+    // A member who cannot see the surviving lead does not see the merged one either.
+    const mine = (await overview(analystOwn.token).expect(200)).body.data;
+    expect(mine.sources).toEqual([{ source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0 }]);
+  });
 });
 
 describe('Analytics authorization matrix', () => {
