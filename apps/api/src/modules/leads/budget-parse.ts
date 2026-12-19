@@ -70,3 +70,25 @@ export function parseBedrooms(text: string | null | undefined): number | null {
   const n = Number(m[1]);
   return n >= 1 && n <= 20 ? n : null;
 }
+
+/**
+ * Reads a budget out of free text a buyer wrote, such as a website form message or a lead form
+ * answer (fix list F-19). Stricter than parseBudget: an amount counts only on a line about the
+ * budget, or when it carries lakh or crore, so phone numbers and areas are never read as money.
+ */
+export function budgetFromMessage(text: string | null | undefined): { minMinor: bigint | null; maxMinor: bigint } | null {
+  if (!text) return null;
+  for (const line of text.split(/\r?\n/)) {
+    const m = /budget(.*)$/i.exec(line);
+    // Only the phrase right after "budget", so a phone number later in the line is never read as money.
+    const phrase = m?.[1].replace(/^[\s?:–-]+/, '').split(/[,;](?!\d)|\.\s/)[0];
+    const found = phrase ? parseBudget(phrase) : null;
+    if (found) return found;
+  }
+  const t = text.toLowerCase().replace(/(\d),(?=\d)/g, '$1');
+  const unit = String.raw`(?:lakhs?|lacs?|l|crores?|crs?|cr)\b`;
+  const num = String.raw`\d+(?:\.\d+)?`;
+  const re = new RegExp(String.raw`${num}\s*(?:${unit})?\s*(?:-|–|to)\s*${num}\s*${unit}|${num}\s*${unit}`);
+  const hit = re.exec(t);
+  return hit ? parseBudget(hit[0]) : null;
+}

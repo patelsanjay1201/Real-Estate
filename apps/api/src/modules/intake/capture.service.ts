@@ -9,6 +9,7 @@ import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { REDIS } from '../../infrastructure/redis/redis.module';
 import { AuditService } from '../audit/audit.service';
 import { enterLead, type EntryActor } from '../leads/lead-entry';
+import { budgetFromMessage, parseBedrooms } from '../leads/budget-parse';
 import { startResponseSla } from '../sla/sla-clock';
 import { toE164 } from '../leads/phone';
 import { setLeadFollowUp } from '../tasks/follow-ups';
@@ -38,6 +39,12 @@ export interface AdmitSource {
   owner: { id: string; status: MemberStatus } | null;
 }
 
+/** Budget and bedrooms read from what a buyer wrote. Nothing is filled in when it cannot be read. */
+function fromMessage(message: string | undefined) {
+  const budget = budgetFromMessage(message);
+  return { budgetMinMinor: budget?.minMinor ?? null, budgetMaxMinor: budget?.maxMinor ?? null, bedrooms: parseBedrooms(message) };
+}
+
 export interface AdmitInput {
   name: string;
   /** Already in E.164. */
@@ -45,6 +52,8 @@ export interface AdmitInput {
   email?: string;
   city?: string;
   message?: string;
+  /** The message was written by an AI (a voice agent's summary), not the buyer: budget and bedrooms are not read from it. */
+  messageFromAi?: boolean;
   /** The person agreed to WhatsApp, SMS and email. Calling back is always allowed: they asked to be contacted. */
   whatsappEmailSmsConsent: boolean;
   consentSource: string;
@@ -216,6 +225,8 @@ export class CaptureService {
             campaign: a.campaign,
             projectId: source.projectId,
             requirements: a.message ?? null,
+            // F-19: budget and bedrooms the buyer wrote are filled in; the message itself is kept as written.
+            ...(a.messageFromAi ? {} : fromMessage(a.message)),
             ownerId,
             origin: 'SYSTEM',
             attribution: a.attribution,
