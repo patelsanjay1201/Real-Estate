@@ -1,5 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class UpdateOrganizationDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 120) name?: string;
@@ -94,4 +110,22 @@ export class TeamMemberDto {
 
 export class ParentFilter {
   @ApiPropertyOptional() @IsOptional() @IsUUID() parentId?: string;
+}
+
+export class UpdateSecuritySettingsDto {
+  @ApiProperty({ description: 'Two-step sign-in methods members may use', enum: ['totp', 'email', 'sms'], isArray: true })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(3)
+  @ArrayUnique()
+  @IsIn(['totp', 'email', 'sms'], { each: true })
+  methods!: ('totp' | 'email' | 'sms')[];
+
+  @ApiProperty({ description: 'Keys of the roles whose members must use two-step sign-in', type: [String] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  requiredRoleKeys!: string[];
 }

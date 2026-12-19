@@ -15,10 +15,12 @@ export interface Me {
 }
 
 /** The password was right and the account uses two-step sign-in: a code is needed next. */
-interface MfaChallenge {
+export interface MfaChallenge {
   mfaRequired: true;
   mfaToken: string;
   expiresIn: number;
+  /** The methods this account can use here; `to` is a masked email or phone for code methods. */
+  methods: { method: 'totp' | 'email' | 'sms'; to: string | null }[];
 }
 
 interface AuthState {
@@ -26,7 +28,7 @@ interface AuthState {
   me: Me | null;
   can: (permission: string) => boolean;
   /** Resolves to a challenge token when the account needs a code; then call verifyMfa. */
-  login: (email: string, password: string) => Promise<{ mfaToken: string } | null>;
+  login: (email: string, password: string) => Promise<MfaChallenge | null>;
   verifyMfa: (mfaToken: string, code: string) => Promise<void>;
   reload: () => Promise<void>;
   logout: () => Promise<void>;
@@ -56,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       can: (p) => !!me?.permissions.includes(p),
       login: async (email, password) => {
         const s = await api<Session | MfaChallenge>('/auth/login', { method: 'POST', json: { email, password } });
-        if ('mfaRequired' in s) return { mfaToken: s.mfaToken };
+        if ('mfaRequired' in s) return s;
         setAccessToken(s.accessToken);
         await loadMe();
         return null;

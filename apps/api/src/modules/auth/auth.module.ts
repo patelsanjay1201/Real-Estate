@@ -7,6 +7,7 @@ import { PermissionsGuard } from '../access/permissions.guard';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { SecretBox } from '../../infrastructure/secrets/secret-box';
+import { SmsFactory } from '../../infrastructure/sms/sms-sender';
 import { MfaService } from './mfa/mfa.service';
 import { PasswordResetService } from './password-reset.service';
 import { PasswordService } from './password.service';
@@ -29,6 +30,7 @@ import { PasswordService } from './password.service';
     PasswordResetService,
     MfaService,
     SecretBox,
+    SmsFactory,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
