@@ -27,8 +27,28 @@ export interface Booking {
     pending: boolean;
   } | null;
   withdrawReason: string | null;
+  agreement: {
+    status: AgreementStatus;
+    sentAt: string | null;
+    sentBy: { id: string; fullName: string } | null;
+    signedOn: string | null;
+    registrationRef: string | null;
+    signedRecordedBy: { id: string; fullName: string } | null;
+    signedRecordedAt: string | null;
+    confirmedBy: { id: string; fullName: string } | null;
+    confirmedAt: string | null;
+    returnReason: string | null;
+  };
   version: number;
 }
+
+export type AgreementStatus = 'NOT_SENT' | 'SENT' | 'SIGNED' | 'CONFIRMED';
+export const AGREEMENT_STATUS: Record<AgreementStatus, string> = {
+  NOT_SENT: 'Not sent',
+  SENT: 'Sent, waiting for signature',
+  SIGNED: 'Signed, waiting for confirmation',
+  CONFIRMED: 'Signed and confirmed',
+};
 
 export const BOOKING_STATUS: Record<BookingStatus, string> = {
   PENDING_APPROVAL: 'Waiting for approval',

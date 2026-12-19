@@ -281,8 +281,29 @@ describe('Customer portal', () => {
       });
       expect(d.installments.map((i: { state: string }) => i.state)).toEqual(['OVERDUE', 'DUE']);
       expect(d.payments).toEqual([
-        { receipt: expect.stringMatching(/^RCPT-\d+$/), amountMinor: '50000000', receivedOn: day(0), method: 'BANK_TRANSFER' },
+        {
+          id: expect.any(String),
+          receipt: expect.stringMatching(/^RCPT-\d+$/),
+          amountMinor: '50000000',
+          receivedOn: day(0),
+          method: 'BANK_TRANSFER',
+        },
       ]);
+      // F-12: the receipt for their payment, without staff names or bank references; never someone else's.
+      const r = (await t.http().get(`${api}/portal/payments/${d.payments[0].id}/receipt`).auth(token, bearer).expect(200)).body.data;
+      expect(r).toMatchObject({ receipt: d.payments[0].receipt, amountMinor: '50000000', booking: { id: c.bookingId } });
+      expect(r).not.toHaveProperty('confirmedBy');
+      expect(r).not.toHaveProperty('reference');
+      const theirs = (
+        await t
+          .http()
+          .get(`${api}/portal/bookings`)
+          .auth(await signIn(someoneElse.email), bearer)
+          .expect(200)
+      ).body.data;
+      expect(theirs).toHaveLength(1);
+      const otherPay = await ownerTx(t, (tx) => tx.payment.findFirstOrThrow({ where: { bookingId: someoneElse.bookingId } }));
+      await t.http().get(`${api}/portal/payments/${otherPay.id}/receipt`).auth(token, bearer).expect(404);
       expect(d.onboarding.steps.length).toBeGreaterThan(0);
       expect(Object.keys(d.onboarding.steps[0]).sort()).toEqual(['dueAt', 'name', 'required', 'status']);
       expect(d.documents.map((x: { id: string }) => x.id)).toEqual([c.docId]);

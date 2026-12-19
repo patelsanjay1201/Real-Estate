@@ -549,6 +549,44 @@ describe('AI business assistant', () => {
       expect(a.toolCalls).toHaveLength(4);
     });
 
+    it('does not show an answer when every tool call failed, so no numbers are made up (F-29)', async () => {
+      // What llama3.2 did on the Mac run: bad arguments, then an answer with numbers anyway.
+      ollama.replies.push(
+        { toolCalls: [{ name: 'analytics_overview', arguments: { from: 'this week', to: 'today' } }] },
+        { content: '5 new inquiries this week, mostly from MagicBricks and Website, and Skyline Residency has the most.' },
+      );
+      const r = await ask(org.token, 'How many leads came in this week, from which sources?').expect(201);
+      const a = answerOf(r);
+      expect(a.status).toBe('FAILED');
+      expect(a.content).toMatch(/^I could not read the data needed to answer this, so I will not guess/);
+      expect(a.content).not.toMatch(/5|MagicBricks/);
+      const audit = await ownerTx(t, (tx) =>
+        tx.auditLog.findFirst({ where: { action: 'assistant.asked', entityId: r.body.data.id }, orderBy: { id: 'desc' } }),
+      );
+      expect((audit!.after as { failure: string }).failure).toBe('No data could be read: INVALID_ARGUMENTS');
+      // One good call among failed ones is enough to answer.
+      ollama.replies.push(
+        {
+          toolCalls: [
+            { name: 'analytics_overview', arguments: { from: 'this week' } },
+            { name: 'find_leads', arguments: { limit: 5 } },
+          ],
+        },
+        { content: 'Here are your leads.' },
+      );
+      expect(answerOf(await ask(org.token, 'Show leads').expect(201)).status).toBe('ANSWERED');
+    });
+
+    it('takes a period name instead of dates for the report (F-29)', async () => {
+      ollama.replies.push({ toolCalls: [{ name: 'analytics_overview', arguments: { period: 'this_month' } }] }, { content: 'Here it is.' });
+      const a = answerOf(await ask(org.token, 'How was this month?').expect(201));
+      expect(a.toolCalls[0].ok).toBe(true);
+      expect(JSON.stringify(a.toolCalls[0].result)).toMatch(/came in from/);
+      ollama.replies.push({ toolCalls: [{ name: 'analytics_overview', arguments: { period: 'fortnight' } }] }, { content: 'x' });
+      const b = answerOf(await ask(org.token, 'And the fortnight?').expect(201));
+      expect(b.toolCalls[0]).toMatchObject({ ok: false, result: { error: 'INVALID_ARGUMENTS' } });
+    });
+
     it('stores a failed answer when the model fails, without inventing one', async () => {
       ollama.replies.push({ status: 404 });
       const r = await ask(org.token, 'Anything?').expect(201);

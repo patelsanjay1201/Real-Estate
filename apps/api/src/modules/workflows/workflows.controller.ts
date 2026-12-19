@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Que
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, Tenant } from '../../common/decorators';
 import type { TenantContext } from '../../common/tenant-context';
+import { builtInOverlaps, type Definition } from './definition';
 import { TRIGGERS, type TriggerType } from './events';
 import { CreateWorkflowDto, RunQuery, UpdateWorkflowDto, WorkflowListQuery, WorkflowStatusDto } from './workflows.dto';
 import { WorkflowsService, type RunRow, type WorkflowRow } from './workflows.service';
@@ -15,6 +16,8 @@ const workflow = (w: WorkflowRow, runs?: Record<string, number>) => ({
   status: w.status,
   definition: w.versions[0]?.definition ?? null,
   definitionVersion: w.versions[0]?.number ?? null,
+  /** Steps that repeat a built-in automation (F-14); the workflow still runs. */
+  warnings: w.versions[0]?.definition ? builtInOverlaps(w.versions[0].definition as unknown as Definition) : [],
   createdBy: { fullName: w.createdBy.user.fullName },
   createdAt: w.createdAt,
   updatedAt: w.updatedAt,

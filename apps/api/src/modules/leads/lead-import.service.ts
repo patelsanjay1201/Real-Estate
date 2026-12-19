@@ -8,6 +8,7 @@ import type { TenantContext } from '../../common/tenant-context';
 import { uuidv7 } from '../../common/uuid';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { parseBedrooms, parseBudget } from './budget-parse';
 import { enterLead } from './lead-entry';
 import type { ImportLeadRow, ImportLeadsDto } from './lead-import.dto';
 import { toE164 } from './phone';
@@ -127,6 +128,10 @@ export class LeadImportService {
             campaign: parsed.campaign,
             projectId: parsed.projectId,
             requirements: parsed.message,
+            budgetMinMinor: parsed.budgetMinMinor,
+            budgetMaxMinor: parsed.budgetMaxMinor,
+            preferredUnitTypeId: parsed.preferredUnitTypeId,
+            bedrooms: parsed.bedrooms,
             ownerId: parsed.ownerId,
             origin: 'HUMAN',
             attribution: { importId, importRow: String(row) },
@@ -227,6 +232,10 @@ export class LeadImportService {
   /** Projects by name and members by email, loaded once per file; checks the defaults. */
   private async lookups(tx: Tx, ctx: TenantContext, dto: ImportLeadsDto) {
     const projects = await tx.project.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true } });
+    const unitTypes = await tx.unitType.findMany({
+      where: { organizationId: ctx.organizationId },
+      select: { id: true, name: true, projectId: true },
+    });
     const owners = await tx.membership.findMany({
       where: {
         organizationId: ctx.organizationId,
@@ -244,6 +253,7 @@ export class LeadImportService {
     return {
       projectByName: new Map(projects.map((p) => [squash(p.name), p.id])),
       ownerByEmail: new Map(owners.map((o) => [o.user.email.toLowerCase(), o.id])),
+      unitTypeByProjectAndName: new Map(unitTypes.map((u) => [`${u.projectId}:${squash(u.name)}`, u.id])),
     };
   }
 
@@ -279,6 +289,18 @@ export class LeadImportService {
       else if (!NO.has(c)) problems.push(`consent "${r.consent}" should be yes or no`);
     }
     if (problems.length) return { reason: problems.join('; ') };
+    // F-07: budget and unit type from portal exports. What cannot be read stays in the requirement text.
+    const notes: string[] = [];
+    const budget = parseBudget(r.budget);
+    if (r.budget && !budget) notes.push(`Budget: ${r.budget}`);
+    let preferredUnitTypeId: string | null = null;
+    let bedrooms: number | null = null;
+    if (r.unitType) {
+      preferredUnitTypeId = projectId ? (l.unitTypeByProjectAndName.get(`${projectId}:${squash(r.unitType)}`) ?? null) : null;
+      if (!preferredUnitTypeId) bedrooms = parseBedrooms(r.unitType);
+      if (!preferredUnitTypeId && bedrooms === null) notes.push(`Unit type: ${r.unitType}`);
+    }
+    const message = [r.message, ...notes].filter(Boolean).join('\n') || null;
     return {
       name: r.name!,
       phone: phone!,
@@ -287,7 +309,11 @@ export class LeadImportService {
       source,
       campaign: r.campaign ?? dto.defaults.campaign ?? null,
       projectId,
-      message: r.message ?? null,
+      message,
+      budgetMinMinor: budget?.minMinor ?? null,
+      budgetMaxMinor: budget?.maxMinor ?? null,
+      preferredUnitTypeId,
+      bedrooms,
       ownerId,
       consent,
     };

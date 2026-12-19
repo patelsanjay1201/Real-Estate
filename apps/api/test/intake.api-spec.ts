@@ -180,6 +180,8 @@ describe('Lead capture', () => {
         project: { id: projectId },
         owner: { id: mid.exec },
         requirements: '3 BHK, east facing',
+        bedrooms: 3,
+        budgetMaxMinor: null,
         contact: { phone: `+91${ph}`, email: 'kavya@example.com', consent: { call: true, whatsapp: false } },
       });
       expect(Date.parse(lead.nextFollowUpAt)).toBeGreaterThan(before + 29 * 60_000);
@@ -226,6 +228,22 @@ describe('Lead capture', () => {
       expect(res.headers.location).toBe('https://riverside.example/thank-you');
       const lead = (await t.http().get(`${api}/leads?q=Form%20Person`).auth(tk.exec, bearer).expect(200)).body.data[0];
       expect(lead.contact.consent).toMatchObject({ call: true, whatsapp: true, sms: true, email: true });
+    });
+
+    it('fills budget and bedrooms from what the buyer wrote, keeping the message as written (F-19)', async () => {
+      const message = '2-3 BHK, budget 1.1 to 1.25 Cr. Call me on 9876543210';
+      await capture(t, src.key, { name: 'Budget Writer', phone: phone(), message }, { Origin: 'https://riverside.example' }).expect(202);
+      const lead = (await t.http().get(`${api}/leads?q=Budget%20Writer`).auth(tk.exec, bearer).expect(200)).body.data[0];
+      expect(lead).toMatchObject({ requirements: message, budgetMinMinor: '1100000000', budgetMaxMinor: '1250000000', bedrooms: 3 });
+
+      await capture(
+        t,
+        src.key,
+        { name: 'Vague Writer', phone: phone(), message: 'Budget flexible, call 9876543210' },
+        { Origin: 'https://riverside.example' },
+      ).expect(202);
+      const vague = (await t.http().get(`${api}/leads?q=Vague%20Writer`).auth(tk.exec, bearer).expect(200)).body.data[0];
+      expect(vague).toMatchObject({ budgetMinMinor: null, budgetMaxMinor: null, bedrooms: null });
     });
 
     it('adds a repeat inquiry to the open lead instead of making a second one, keeping the first source', async () => {

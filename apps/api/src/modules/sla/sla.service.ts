@@ -8,6 +8,7 @@ import { moveLeadTasks } from '../tasks/follow-ups';
 import { slaSettings, startResponseSla, type SlaSettings } from './sla-clock';
 import { addWorkingMinutes } from './working-time';
 import { emitEvent } from '../workflows/events';
+import type { TenantContext } from '../../common/tenant-context';
 
 /** Escalation steps once a first-response deadline has passed. */
 export const SLA_STEPS = { 1: 'OWNER_REMINDED', 2: 'MANAGERS_ALERTED', 3: 'REASSIGNED' } as const;
@@ -237,6 +238,59 @@ export class SlaService {
    * Who hears about a missed deadline: the managers of the owner's teams, or, when there are none,
    * active members who can assign leads across a company or the whole organization.
    */
+  /**
+   * Shows what escalation looks like without waiting for a real deadline to pass (fix list F-21):
+   * one email, marked as a test, to the person asking, with the reminder and alert texts and who
+   * would get each. No lead changes and nobody else is emailed.
+   */
+  async sendTest(ctx: TenantContext) {
+    const prepared = await this.db.tenant(ctx, async (tx) => {
+      const s = await slaSettings(tx, ctx.organizationId);
+      const me = await tx.membership.findFirstOrThrow({
+        where: { id: ctx.membershipId, organizationId: ctx.organizationId },
+        select: { user: { select: { fullName: true, email: true } } },
+      });
+      const managers = (await this.managers(tx, ctx.organizationId, ctx.membershipId)).filter((p) => p.id !== ctx.membershipId);
+      const names = managers.map((p) => p.fullName);
+      const example = 'Example Buyer';
+      const text = [
+        'This is a test. No lead is overdue and nobody else received this email.',
+        '',
+        `When a lead from a lead source is not called within ${s.responseMinutes} working minutes:`,
+        '',
+        `1. The owner gets "Overdue: first call to ${example}":`,
+        `   ${example} is waiting for a first call. It was due by <deadline>. Open the lead: <link>`,
+        '',
+        `2. ${s.escalateMinutes} working minutes later, ${names.length ? names.join(', ') : 'nobody (no team manager or organization-wide lead manager is set up)'} would get "Escalation: ${example} still not contacted".`,
+        '',
+        s.autoReassign
+          ? `3. After another ${s.escalateMinutes} working minutes, the lead is handed to someone else through the lead assignment rules.`
+          : '3. Leads are not handed to someone else automatically (switched off in the response settings).',
+        '',
+        `Response settings: ${this.webOrigin}/assignment-rules`,
+      ].join('\n');
+      await this.audit.record(tx, ctx, {
+        action: 'sla.test_sent',
+        entityType: 'organization',
+        entityId: ctx.organizationId,
+        after: { managers: managers.map((p) => p.id) },
+      });
+      return { mail: { to: me.user.email, subject: '[Test] Overdue first call: what escalation looks like', text }, managers: names, s };
+    });
+    const sent = await this.mailer.send(prepared.mail).catch((e: unknown) => {
+      this.logger.warn(`SLA test email failed: ${e instanceof Error ? e.message : String(e)}`);
+      return { delivered: false };
+    });
+    return {
+      sentTo: prepared.mail.to,
+      delivered: sent.delivered,
+      managers: prepared.managers,
+      responseMinutes: prepared.s.responseMinutes,
+      escalateMinutes: prepared.s.escalateMinutes,
+      autoReassign: prepared.s.autoReassign,
+    };
+  }
+
   private async managers(tx: Tx, organizationId: string, ownerId: string | null): Promise<Person[]> {
     const select = { id: true, user: { select: { fullName: true, email: true } } } as const;
     const toPerson = (m: { id: string; user: { fullName: string; email: string } }): Person => ({

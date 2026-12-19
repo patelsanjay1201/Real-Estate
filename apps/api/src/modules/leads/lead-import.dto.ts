@@ -38,6 +38,18 @@ export class ImportLeadRow {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(120) campaign?: string;
   @ApiPropertyOptional({ description: 'Project name' }) @IsOptional() @Transform(trim) @IsString() @MaxLength(200) project?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) message?: string;
+  @ApiPropertyOptional({ description: 'e.g. "85 L", "1.1 - 1.25 Cr", "85,00,000"; kept as text when it cannot be read' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  budget?: string;
+  @ApiPropertyOptional({ description: "e.g. 3 BHK: matched to the project's unit types, otherwise read as bedrooms" })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  unitType?: string;
   @ApiPropertyOptional({ description: "Owner's sign-in email" })
   @IsOptional()
   @Transform(trim)

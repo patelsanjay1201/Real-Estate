@@ -90,7 +90,7 @@ export interface PortalBookingDetail {
     outstandingMinor: string;
     state: 'PAID' | 'PART_PAID' | 'DUE' | 'OVERDUE';
   }[];
-  payments: { receipt: string; amountMinor: string; receivedOn: string; method: string }[];
+  payments: { id: string; receipt: string; amountMinor: string; receivedOn: string; method: string }[];
   refunds: { amountMinor: string; status: 'APPROVED' | 'PAID'; paidAt: string | null }[];
   onboarding: {
     status: string;

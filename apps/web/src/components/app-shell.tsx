@@ -60,7 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <aside
-        className={`fixed inset-y-0 left-0 z-30 w-60 transform border-r border-slate-200 bg-white transition md:static md:translate-x-0 ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`print:hidden fixed inset-y-0 left-0 z-30 w-60 transform border-r border-slate-200 bg-white transition md:static md:translate-x-0 ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}
         aria-label="Main navigation"
       >
         <div className="flex h-14 items-center border-b border-slate-200 px-4 font-semibold text-slate-900">Real Estate OS</div>
@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
+        <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 print:hidden">
           <button
             className="rounded p-2 md:hidden"
             aria-label="Open navigation"

@@ -7,6 +7,7 @@ export interface OnboardingStep {
   name: string;
   description: string | null;
   required: boolean;
+  requirement: StepRequirement;
   dueAt: string;
   status: StepStatus;
   note: string | null;
@@ -40,8 +41,22 @@ export interface TemplateStep {
   name: string;
   description: string | null;
   required: boolean;
+  requirement?: StepRequirement;
   dueDays: number;
 }
+
+export type StepRequirement = 'NONE' | 'VERIFIED_DOCUMENT' | 'APPROVED_PAYMENT_PLAN';
+export const STEP_REQUIREMENT: Record<StepRequirement, string> = {
+  NONE: 'Nothing else',
+  VERIFIED_DOCUMENT: 'A verified document',
+  APPROVED_PAYMENT_PLAN: 'An approved payment plan',
+};
+/** Shown on a pending step, so nobody is surprised when "Mark done" is refused. */
+export const STEP_REQUIREMENT_HINT: Record<StepRequirement, string | null> = {
+  NONE: null,
+  VERIFIED_DOCUMENT: 'Closes once its document is attached and verified by someone else',
+  APPROVED_PAYMENT_PLAN: 'Closes once the payment plan is approved',
+};
 
 export const ONBOARDING_STATUS: Record<OnboardingStatus, string> = {
   IN_PROGRESS: 'In progress',

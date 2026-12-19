@@ -35,6 +35,8 @@ export interface Workflow {
   status: WorkflowStatus;
   definition: Definition | null;
   definitionVersion: number | null;
+  /** Saved steps that repeat a built-in automation, such as the first-call task. */
+  warnings: string[];
   createdBy: { fullName: string };
   updatedAt: string;
   version: number;

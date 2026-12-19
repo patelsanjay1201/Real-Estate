@@ -18,13 +18,13 @@ const tomorrowAt = (h, m = 0) => {
     await L.caption(page, 'Karan (presales) takes a phone call and enters the inquiry');
     await L.nav(page, 'Leads');
     await page.getByRole('button', { name: 'New lead' }).click();
-    await page.locator('form #fullName').fill('Sneha Kulkarni');
-    await page.locator('form #phone').fill('9730055501');
-    await page.locator('form #email').fill('sneha.k@example.com');
-    await page.locator('form #city').fill('Pune');
-    await page.locator('form #source').selectOption('INCOMING_CALL');
-    await page.locator('form #projectId').selectOption({ label: 'Skyline Residency' });
-    await page.locator('form #requirements').fill('Called from her office number. Wants 3 BHK brochure and price sheet.');
+    await page.locator('#nl-fullName').fill('Sneha Kulkarni');
+    await page.locator('#nl-phone').fill('9730055501');
+    await page.locator('#nl-email').fill('sneha.k@example.com');
+    await page.locator('#nl-city').fill('Pune');
+    await page.locator('#nl-source').selectOption('INCOMING_CALL');
+    await page.locator('#nl-projectId').selectOption({ label: 'Skyline Residency' });
+    await page.locator('#nl-requirements').fill('Called from her office number. Wants 3 BHK brochure and price sheet.');
     await page.getByRole('button', { name: 'Save lead' }).click();
     await page.waitForURL(/\/leads\/[0-9a-f-]{36}/).catch(() => {});
     await page.waitForLoadState('networkidle');
@@ -76,12 +76,11 @@ const tomorrowAt = (h, m = 0) => {
     await page.waitForTimeout(1000);
     await L.caption(page, 'Requirements captured: 3 BHK, ₹1.10 to 1.25 Cr');
 
-    for (const stage of ['Contacted', 'Qualified']) {
-      await page.locator('#move-to').selectOption({ label: stage });
-      await page.getByRole('button', { name: 'Move', exact: true }).click();
-      await page.waitForTimeout(1200);
-    }
-    await L.caption(page, 'Moved to Contacted, then Qualified (Qualified requires project and budget)');
+    // The connected call already moved the lead to Contacted (fix F-03).
+    await page.locator('#move-to').selectOption({ label: 'Qualified' });
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    await page.waitForTimeout(1200);
+    await L.caption(page, 'The call moved the lead to Contacted; now Qualified (Qualified requires project and budget)');
 
     // AI qualification
     const card = page.getByRole('heading', { name: 'AI qualification' });

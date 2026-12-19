@@ -1,4 +1,4 @@
-import { check, evaluate, fill, type Facts } from './definition';
+import { builtInOverlaps, check, evaluate, fill, type Facts } from './definition';
 
 const task = {
   type: 'create_task',
@@ -88,5 +88,27 @@ describe('workflow definitions', () => {
     expect(fill('Call {lead_name} about {project} {oops}', { lead_name: 'Asha', project: 'Riverside' })).toBe(
       'Call Asha about Riverside {oops}',
     );
+  });
+});
+
+describe('builtInOverlaps (F-14)', () => {
+  const call = {
+    type: 'create_task',
+    title: 'Call {lead_name}',
+    taskType: 'CALL',
+    priority: 'HIGH',
+    dueInMinutes: 30,
+    assignTo: { to: 'owner' },
+  } as const;
+  it('warns when a new-lead workflow gives the owner a second first-call task', () => {
+    expect(builtInOverlaps({ trigger: 'lead.created', steps: [call] })).toEqual([
+      expect.stringMatching(/^Step 1: every new lead already gets a first-call task/),
+    ]);
+  });
+  it('stays quiet for a later follow-up, another assignee, another task type or another trigger', () => {
+    expect(builtInOverlaps({ trigger: 'lead.created', steps: [{ type: 'delay', minutes: 1440 }, call] })).toEqual([]);
+    expect(builtInOverlaps({ trigger: 'lead.created', steps: [{ ...call, assignTo: { to: 'member', memberId: 'm' } }] })).toEqual([]);
+    expect(builtInOverlaps({ trigger: 'lead.created', steps: [{ ...call, taskType: 'DOCUMENT' }] })).toEqual([]);
+    expect(builtInOverlaps({ trigger: 'lead.assigned', steps: [call] })).toEqual([]);
   });
 });

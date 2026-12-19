@@ -41,7 +41,7 @@ describe('Communication timeline', () => {
       .auth(org.token, bearer)
       .send({ type: 'CALL_LOGGED', outcome: 'CONNECTED', direction: 'OUTBOUND', body: 'Discussed 3BHK options' })
       .expect(201);
-    await t.http().post(`${api}/leads/${leadId}/stage`).auth(org.token, bearer).send({ stage: 'contacted' }).expect(200);
+    // The connected call moves the lead from New inquiry to Contacted by itself (fix list F-03).
     // A WhatsApp message and a voice agent call, as their webhooks record them.
     await ownerTx(t, async (tx) => {
       for (const type of ['MESSAGE_RECEIVED', 'AI_CALL'] as const) {

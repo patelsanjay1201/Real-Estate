@@ -278,6 +278,35 @@ describe('Lead assignment rules', () => {
       expect((await leadFor(p)).ownerId).toBe(s.mid.exec3);
     });
 
+    it('manual entry can ask the rules; a lead entered for someone else gets a deadline and a first-call task (F-06)', async () => {
+      const enter = (token: string, body: Record<string, unknown>) =>
+        t
+          .http()
+          .post(`${api}/leads`)
+          .auth(token, bearer)
+          .send({ source: 'WALK_IN', contact: { fullName: `Walk-in ${++seq}`, phone: phone() }, ...body });
+      const tasks = (leadId: string) => ownerTx(t, (tx) => tx.task.findMany({ where: { leadId, status: 'OPEN' } }));
+      await rule(s.tk.owner, { name: 'Walk-ins', sources: ['WALK_IN'], method: 'ROUND_ROBIN', memberIds: [s.mid.exec1] }).expect(201);
+      const byRule = (await enter(s.tk.head, { assignment: 'RULES' }).expect(201)).body.data;
+      expect(byRule.owner.id).toBe(s.mid.exec1);
+      expect(byRule.responseSla?.dueAt).toBeTruthy();
+      const t1 = await tasks(byRule.id);
+      expect(t1).toHaveLength(1);
+      expect(t1[0]).toMatchObject({ assigneeId: byRule.owner.id, type: 'FOLLOW_UP', origin: 'SYSTEM' });
+      expect(t1[0].title).toMatch(/^Call Walk-in \d+ \(new Walk-in lead\)$/);
+      // Named owner: the same.
+      const named = (await enter(s.tk.owner, { ownerId: s.mid.exec2 }).expect(201)).body.data;
+      expect(await tasks(named.id)).toHaveLength(1);
+      // Entered for yourself: no deadline, no task (you are talking to the customer).
+      const mine = (await enter(s.tk.exec3, {}).expect(201)).body.data;
+      expect(mine.responseSla).toBeNull();
+      expect(await tasks(mine.id)).toHaveLength(0);
+      // Rules need lead:assign, and cannot be combined with an owner.
+      await enter(s.tk.exec3, { assignment: 'RULES' }).expect(403);
+      expect((await enter(s.tk.head, { assignment: 'RULES', ownerId: s.mid.exec1 }).expect(422)).body.code).toBe('OWNER_AND_RULES');
+      await enter(s.tk.head, { assignment: 'ANYONE' }).expect(400);
+    });
+
     it('tries rules in order: source and project filters first, then the catch-all', async () => {
       await rule(s.tk.owner, { name: 'Catch-all', method: 'ROUND_ROBIN', memberIds: [s.mid.head] }).expect(201);
       const green = await rule(s.tk.owner, { name: 'Green Valley', projectId, method: 'ROUND_ROBIN', memberIds: [s.mid.manager] }).expect(

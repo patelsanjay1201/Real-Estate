@@ -10,7 +10,7 @@ interface Node { id: string; name: string }
 interface Company extends Node { reraNumber: string | null }
 interface Branch extends Node { companyId: string; city: string | null }
 interface Department extends Node { branchId: string }
-interface Team extends Node { departmentId: string; managerId: string | null }
+interface Team extends Node { departmentId: string; managerId: string | null; managerName?: string | null }
 
 interface Tree { companies: Company[]; branches: Branch[]; departments: Department[]; teams: Team[] }
 

@@ -302,6 +302,17 @@ export default function WorkflowPage({ params }: { params: Promise<{ id: string 
           <Alert tone="success">{notice}</Alert>
         </div>
       )}
+      {wf && wf.warnings.length > 0 && (
+        <div className="mb-4">
+          <Alert tone="warning">
+            <ul className="list-disc space-y-1 pl-5">
+              {wf.warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </Alert>
+        </div>
+      )}
       {o && (
         <fieldset disabled={archived || busy} className="space-y-4">
           <Card>

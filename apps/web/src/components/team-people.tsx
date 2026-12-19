@@ -13,7 +13,7 @@ interface Person {
  * A team's manager and members. Team membership decides what a team-scoped role
  * (such as Sales Manager) sees: the leads owned by people in their teams.
  */
-export function TeamPeople({ team, editable, onChanged }: { team: { id: string; name: string; managerId: string | null }; editable: boolean; onChanged: () => Promise<void> }) {
+export function TeamPeople({ team, editable, onChanged }: { team: { id: string; name: string; managerId: string | null; managerName?: string | null }; editable: boolean; onChanged: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [all, setAll] = useState<Person[]>([]);
@@ -50,13 +50,14 @@ export function TeamPeople({ team, editable, onChanged }: { team: { id: string; 
     }
   }
 
-  const manager = all.find((p) => p.membershipId === team.managerId)?.fullName;
+  const manager = team.managerName ?? all.find((p) => p.membershipId === team.managerId)?.fullName;
 
   return (
     <div>
       <button className="text-left hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {team.name}
       </button>
+      <span className="ml-2 text-xs text-slate-500">{manager ? `managed by ${manager}` : 'no manager yet'}</span>
       {open && (
         <div className="my-2 space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
           {error && <Alert>{error}</Alert>}

@@ -234,14 +234,19 @@ export class VisitsService {
         data: { interest: dto.interest, projectId: visit.projectId },
         actorId: ctx.membershipId,
       });
-      if (followUpAt) {
+      // F-22: the next step becomes the follow-up task (due tomorrow when no time was given).
+      const due = followUpAt ?? (dto.nextStep ? new Date(Date.now() + 86_400_000) : null);
+      if (due) {
         await setLeadFollowUp(
           tx,
           ctx,
           visit.leadId,
-          followUpAt,
-          `Follow up with ${lead.contact.fullName} after the site visit`,
+          due,
+          dto.nextStep
+            ? `${lead.contact.fullName}: ${dto.nextStep}`.slice(0, 200)
+            : `Follow up with ${lead.contact.fullName} after the site visit`,
           lead.ownerId ?? ctx.membershipId,
+          true,
         );
       } else {
         await refreshNextFollowUp(tx, ctx, visit.leadId);

@@ -63,7 +63,7 @@ export function NewLeadForm({ onCreated }: { onCreated: (lead: Lead) => void }) 
           budgetMaxMinor,
           requirements: str('requirements'),
           nextFollowUpAt: localInputToIso((f.get('nextFollowUpAt') as string) || '') ?? undefined,
-          ownerId: str('ownerId'),
+          ...(f.get('ownerId') === 'RULES' ? { assignment: 'RULES' } : { ownerId: str('ownerId') }),
         },
       });
       onCreated(res.data);
@@ -86,10 +86,10 @@ export function NewLeadForm({ onCreated }: { onCreated: (lead: Lead) => void }) 
       )}
       <fieldset className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="mb-2 text-sm font-semibold text-slate-900">Customer</legend>
-        <Field label="Full name" htmlFor="fullName"><Input id="fullName" name="fullName" required minLength={2} maxLength={120} /></Field>
-        <Field label="Phone" htmlFor="phone" hint="With or without +91"><Input id="phone" name="phone" type="tel" required minLength={6} maxLength={25} /></Field>
-        <Field label="Email" htmlFor="email"><Input id="email" name="email" type="email" /></Field>
-        <Field label="City" htmlFor="city"><Input id="city" name="city" maxLength={80} /></Field>
+        <Field label="Full name" htmlFor="nl-fullName"><Input id="nl-fullName" name="fullName" required minLength={2} maxLength={120} /></Field>
+        <Field label="Phone" htmlFor="nl-phone" hint="With or without +91"><Input id="nl-phone" name="phone" type="tel" required minLength={6} maxLength={25} /></Field>
+        <Field label="Email" htmlFor="nl-email"><Input id="nl-email" name="email" type="email" /></Field>
+        <Field label="City" htmlFor="nl-city"><Input id="nl-city" name="city" maxLength={80} /></Field>
       </fieldset>
       <fieldset>
         <legend className="mb-2 text-sm font-semibold text-slate-900">Consent the customer gave</legend>
@@ -109,39 +109,44 @@ export function NewLeadForm({ onCreated }: { onCreated: (lead: Lead) => void }) 
       </fieldset>
       <fieldset className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="mb-2 text-sm font-semibold text-slate-900">Inquiry</legend>
-        <Field label="Source" htmlFor="source">
-          <Select id="source" name="source" required defaultValue="WALK_IN">
+        <Field label="Source" htmlFor="nl-source">
+          <Select id="nl-source" name="source" required defaultValue="WALK_IN">
             {Object.entries(SOURCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
         </Field>
-        <Field label="Source detail" htmlFor="sourceDetail" hint="Listing id, referrer, partner"><Input id="sourceDetail" name="sourceDetail" maxLength={200} /></Field>
-        <Field label="Campaign" htmlFor="campaign"><Input id="campaign" name="campaign" maxLength={200} /></Field>
+        <Field label="Source detail" htmlFor="nl-sourceDetail" hint="Listing id, referrer, partner"><Input id="nl-sourceDetail" name="sourceDetail" maxLength={200} /></Field>
+        <Field label="Campaign" htmlFor="nl-campaign"><Input id="nl-campaign" name="campaign" maxLength={200} /></Field>
         {assignees.length > 0 ? (
-          <Field label="Owner" htmlFor="ownerId">
-            <Select id="ownerId" name="ownerId" defaultValue="">
+          <Field
+            label="Owner"
+            htmlFor="nl-ownerId"
+            hint="Anyone but you gets a first-call task and the response deadline. The rules give it to you if none matches."
+          >
+            <Select id="nl-ownerId" name="ownerId" defaultValue="RULES">
+              <option value="RULES">Use the lead assignment rules</option>
               <option value="">Me</option>
               {assignees.map((a) => <option key={a.id} value={a.id}>{a.fullName}</option>)}
             </Select>
           </Field>
         ) : <div />}
-        <Field label="Project" htmlFor="projectId">
-          <Select id="projectId" name="projectId" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        <Field label="Project" htmlFor="nl-projectId">
+          <Select id="nl-projectId" name="projectId" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
             <option value="">Not decided</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         </Field>
-        <Field label="Preferred unit type" htmlFor="preferredUnitTypeId">
-          <Select id="preferredUnitTypeId" name="preferredUnitTypeId" disabled={!projectId} defaultValue="">
+        <Field label="Preferred unit type" htmlFor="nl-preferredUnitTypeId">
+          <Select id="nl-preferredUnitTypeId" name="preferredUnitTypeId" disabled={!projectId} defaultValue="">
             <option value="">Any</option>
             {unitTypes.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </Select>
         </Field>
-        <Field label="Budget from (₹)" htmlFor="budgetMin"><Input id="budgetMin" name="budgetMin" inputMode="decimal" placeholder="50,00,000" /></Field>
-        <Field label="Budget up to (₹)" htmlFor="budgetMax"><Input id="budgetMax" name="budgetMax" inputMode="decimal" placeholder="80,00,000" /></Field>
+        <Field label="Budget from (₹)" htmlFor="nl-budgetMin"><Input id="nl-budgetMin" name="budgetMin" inputMode="decimal" placeholder="50,00,000" /></Field>
+        <Field label="Budget up to (₹)" htmlFor="nl-budgetMax"><Input id="nl-budgetMax" name="budgetMax" inputMode="decimal" placeholder="80,00,000" /></Field>
         <div className="sm:col-span-2 lg:col-span-3">
-          <Field label="Requirements" htmlFor="requirements"><Input id="requirements" name="requirements" maxLength={4000} placeholder="East facing, higher floor, ready by 2028" /></Field>
+          <Field label="Requirements" htmlFor="nl-requirements"><Input id="nl-requirements" name="requirements" maxLength={4000} placeholder="East facing, higher floor, ready by 2028" /></Field>
         </div>
-        <Field label="Next follow-up" htmlFor="nextFollowUpAt"><Input id="nextFollowUpAt" name="nextFollowUpAt" type="datetime-local" /></Field>
+        <Field label="Next follow-up" htmlFor="nl-nextFollowUpAt"><Input id="nl-nextFollowUpAt" name="nextFollowUpAt" type="datetime-local" /></Field>
       </fieldset>
       <Button type="submit" busy={busy}>Save lead</Button>
     </form>

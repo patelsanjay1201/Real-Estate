@@ -6,7 +6,7 @@ import { UploadForm } from '@/components/documents/lead-documents';
 import { api, ApiError, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { DOC_STATUS, StorageStatus } from '@/lib/documents';
-import { Onboarding, ONBOARDING_STATUS, onboardingTone, OnboardingStep } from '@/lib/onboarding';
+import { Onboarding, ONBOARDING_STATUS, onboardingTone, OnboardingStep, STEP_REQUIREMENT_HINT } from '@/lib/onboarding';
 import { useOrgTime } from '@/lib/time';
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -132,6 +132,9 @@ function StepRow({
             <span className="sr-only">, {s.status === 'DONE' ? 'done' : s.status === 'SKIPPED' ? 'skipped' : 'to do'}</span>
           </div>
           {s.description && <div className="text-xs text-slate-500">{s.description}</div>}
+          {s.status === 'PENDING' && STEP_REQUIREMENT_HINT[s.requirement] && (
+            <div className="text-xs text-amber-800">{STEP_REQUIREMENT_HINT[s.requirement]}</div>
+          )}
           <div className={`text-xs ${overdue ? 'font-medium text-red-700' : 'text-slate-500'}`}>
             {s.status === 'PENDING'
               ? `${overdue ? 'Overdue: was due' : 'Due'} ${time.date(s.dueAt)}`

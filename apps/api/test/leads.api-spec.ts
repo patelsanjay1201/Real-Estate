@@ -224,6 +224,47 @@ describe('Leads and pipeline', () => {
       expect(lead.body.data.nextFollowUpAt).toBe(followUp);
     });
 
+    it('a connected call moves a new lead to Contacted and closes the open call task; a missed call changes neither (F-03, F-04)', async () => {
+      const id = (await newLead(t, tk.execA).expect(201)).body.data.id;
+      const log = (body: Record<string, unknown>) => t.http().post(`${api}/leads/${id}/activities`).auth(tk.execA, bearer).send(body);
+      const stage = async () => (await t.http().get(`${api}/leads/${id}`).auth(tk.execA, bearer).expect(200)).body.data.stage.key;
+      const openTasks = () =>
+        ownerTx(t, (tx) => tx.task.findMany({ where: { leadId: id, status: 'OPEN' }, orderBy: { createdAt: 'asc' } }));
+      // An automatic call task, as lead capture makes it.
+      await ownerTx(t, (tx) =>
+        tx.task.create({
+          data: {
+            organizationId: org.org.id,
+            leadId: id,
+            title: 'Call Test Buyer (new Website lead)',
+            type: 'FOLLOW_UP',
+            origin: 'SYSTEM',
+            dueAt: new Date(Date.now() + 1_800_000),
+            assigneeId: mid.execA,
+          },
+        }),
+      );
+      const followUp = new Date(Date.now() + 2 * 86_400_000).toISOString();
+      await log({ type: 'CALL_LOGGED', outcome: 'NO_ANSWER', nextFollowUpAt: followUp }).expect(201);
+      expect(await stage()).toBe('new_inquiry');
+      let open = await openTasks();
+      expect(open.map((x) => x.title)).toEqual(['Call Test Buyer (new Website lead)']);
+      expect(open[0].dueAt.toISOString()).toBe(followUp);
+
+      await log({ type: 'CALL_LOGGED', outcome: 'CONNECTED', body: 'Wants 3 BHK', nextFollowUpAt: followUp }).expect(201);
+      expect(await stage()).toBe('contacted');
+      open = await openTasks();
+      expect(open.map((x) => x.title)).toEqual([expect.stringMatching(/^Follow up with /)]);
+      const done = await ownerTx(t, (tx) => tx.task.findFirstOrThrow({ where: { leadId: id, title: { startsWith: 'Call Test Buyer' } } }));
+      expect(done).toMatchObject({ status: 'DONE', outcome: 'Call logged: connected', completedById: mid.execA });
+      const moved = await ownerTx(t, (tx) => tx.leadActivity.findFirstOrThrow({ where: { leadId: id, type: 'STAGE_CHANGED' } }));
+      expect(moved.body).toBe('Moved after a connected call');
+
+      // Later calls leave a Contacted lead where it is.
+      await log({ type: 'CALL_LOGGED', outcome: 'CONNECTED' }).expect(201);
+      expect(await stage()).toBe('contacted');
+    });
+
     it('keeps the timeline append-only at the database level', async () => {
       const app = new PrismaClient({ datasourceUrl: process.env.APP_DATABASE_URL });
       try {
@@ -284,6 +325,9 @@ describe('Leads and pipeline', () => {
         .expect(201);
       teamId = team.body.data.id;
       await t.http().post(`${api}/teams/${teamId}/members`).auth(tk.owner, bearer).send({ membershipId: mid.execA }).expect(204);
+      // F-18: the team list names the manager.
+      const teams = (await t.http().get(`${api}/teams`).auth(tk.execA, bearer).expect(200)).body.data;
+      expect(teams.find((x: { id: string }) => x.id === teamId)).toMatchObject({ managerId: mid.manager, managerName: expect.any(String) });
     });
 
     it('shows a sales executive only their own leads, and hides others as not found', async () => {

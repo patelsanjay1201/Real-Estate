@@ -1,3 +1,4 @@
+import './load-env'; // must stay first: see load-env.ts
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from 'nestjs-pino';

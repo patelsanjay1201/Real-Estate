@@ -41,11 +41,43 @@ const norm = (v: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
+export const PERIODS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'this_year'] as const;
+export type Period = (typeof PERIODS)[number];
+
+/** First and last day (YYYY-MM-DD, both included) of a named period in the organization's timezone. Weeks start on Monday. */
+export function periodRange(period: Period, timeZone: string, now = new Date()): { from: string; to: string } {
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const d = new Date(`${ymd}T00:00:00Z`);
+  const iso = (x: Date) => x.toISOString().slice(0, 10);
+  const add = (x: Date, days: number) => new Date(x.getTime() + days * 86_400_000);
+  const monday = add(d, -((d.getUTCDay() + 6) % 7));
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  switch (period) {
+    case 'today':
+      return { from: iso(d), to: iso(d) };
+    case 'yesterday':
+      return { from: iso(add(d, -1)), to: iso(add(d, -1)) };
+    case 'this_week':
+      return { from: iso(monday), to: iso(d) };
+    case 'last_week':
+      return { from: iso(add(monday, -7)), to: iso(add(monday, -1)) };
+    case 'this_month':
+      return { from: iso(new Date(Date.UTC(y, m, 1))), to: iso(d) };
+    case 'last_month':
+      return { from: iso(new Date(Date.UTC(y, m - 1, 1))), to: iso(new Date(Date.UTC(y, m, 0))) };
+    case 'this_year':
+      return { from: iso(new Date(Date.UTC(y, 0, 1))), to: iso(d) };
+  }
+}
+
 /** What the model may call. Each runs the same service, permission check and data scope as the REST API. */
 interface Tool extends ToolSpec {
   permissions: PermissionKey[];
   /** The DTO the REST endpoint validates with, so the model's arguments pass the same checks. */
   dto?: new () => object;
+  /** Turns friendly arguments (a period name) into the ones the DTO expects, before validation. */
+  prepare?(args: Record<string, unknown>, org: OrgSettings): Record<string, unknown>;
   run(ctx: TenantContext, args: Record<string, unknown>, org: OrgSettings): Promise<unknown>;
 }
 
@@ -298,12 +330,21 @@ export class AssistantTools {
         dto: AnalyticsQuery,
         parameters: {
           type: 'object',
-          required: ['from', 'to'],
           properties: {
-            from: { type: 'string', description: 'First day, YYYY-MM-DD' },
+            period: { type: 'string', enum: [...PERIODS], description: 'The simplest way to choose dates' },
+            from: { type: 'string', description: 'First day, YYYY-MM-DD (instead of period)' },
             to: { type: 'string', description: 'Last day (included), YYYY-MM-DD' },
             projectId: PROJECT,
           },
+        },
+        prepare: (args, org) => {
+          const { period, ...rest } = args;
+          // A period wins over half-filled dates; with neither, the report covers this month.
+          if (typeof period === 'string' && (PERIODS as readonly string[]).includes(period))
+            return { ...rest, ...periodRange(period as Period, org.timeZone) };
+          if (period !== undefined) return { ...rest, from: typeof period === 'string' ? period : JSON.stringify(period) }; // let validation explain
+          if (!rest.from && !rest.to) return { ...rest, ...periodRange('this_month', org.timeZone) };
+          return rest;
         },
         run: async (ctx, args) => {
           const q = args as unknown as AnalyticsQuery;
@@ -429,9 +470,9 @@ export class AssistantTools {
       if ('problem' in found) return finish(false, found.problem);
       args[key] = found.id;
     }
-    let input: Record<string, unknown> = args;
+    let input: Record<string, unknown> = tool.prepare ? tool.prepare(args, org) : args;
     if (tool.dto) {
-      const dto = plainToInstance(tool.dto, allowed.includes('limit') ? { limit: TOOL_ROWS, ...args } : args);
+      const dto = plainToInstance(tool.dto, allowed.includes('limit') ? { limit: TOOL_ROWS, ...input } : input);
       const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
       if (errors.length)
         return finish(false, ARG_ERROR(errors.flatMap((e) => Object.values(e.constraints ?? {})).join('; ') || 'Invalid arguments'));

@@ -11,7 +11,8 @@ import { PipelineService } from '../leads/pipeline.service';
 import { cancelOnboarding, startOnboarding } from '../onboarding/onboarding-lifecycle';
 import { cancelLeadTasks } from '../tasks/follow-ups';
 import * as D from './bookings.dto';
-import { emitEvent } from '../workflows/events';
+import { today } from '../payments/allocate';
+import { setSystemStage, syncDealStage } from './deal-stage';
 
 export const BOOKING_INCLUDE = {
   lead: { select: { id: true, ownerId: true, contact: { select: { fullName: true, phone: true } } } },
@@ -28,6 +29,9 @@ export const BOOKING_INCLUDE = {
   project: { select: { id: true, name: true } },
   requestedBy: { select: { id: true, user: { select: { fullName: true } } } },
   decidedBy: { select: { id: true, user: { select: { fullName: true } } } },
+  agreementSentBy: { select: { id: true, user: { select: { fullName: true } } } },
+  agreementSignedBy: { select: { id: true, user: { select: { fullName: true } } } },
+  agreementConfirmedBy: { select: { id: true, user: { select: { fullName: true } } } },
 } satisfies Prisma.BookingInclude;
 export type BookingRow = Prisma.BookingGetPayload<{ include: typeof BOOKING_INCLUDE }>;
 
@@ -62,6 +66,13 @@ export class BookingsService {
               cancelRequestedAt: { not: null },
               cancelDecidedAt: null,
               cancelRequestedById: { not: ctx.membershipId },
+            },
+            // A recorded agreement signing waiting for a second person.
+            {
+              status: 'CONFIRMED',
+              agreementSignedAt: { not: null },
+              agreementConfirmedAt: null,
+              agreementSignedById: { not: ctx.membershipId },
             },
           ],
         });
@@ -303,6 +314,133 @@ export class BookingsService {
     });
   }
 
+  // ─── Agreement for sale (F-02) ─────────────────────────────────────────────
+
+  /** The agreement for sale went to the customer: the lead moves to Agreement pending. */
+  agreementSent(ctx: TenantContext, id: string, dto: D.AgreementSentDto, expectedVersion?: number): Promise<BookingRow> {
+    return this.db.tenant(ctx, async (tx) => {
+      const b = await this.lockBooking(tx, ctx, id, expectedVersion);
+      this.assertAgreementOpen(b);
+      if (b.agreementSentAt) throw businessRule('AGREEMENT_ALREADY_SENT', 'The agreement is already marked as sent');
+      const after = await tx.booking.update({
+        where: { id },
+        data: { agreementSentAt: new Date(), agreementSentById: ctx.membershipId, version: { increment: 1 } },
+        include: BOOKING_INCLUDE,
+      });
+      await this.activity(tx, ctx, b.leadId, 'AGREEMENT_SENT', dto.note || null, after);
+      await this.audit.record(tx, ctx, {
+        action: 'booking.agreement_sent',
+        entityType: 'booking',
+        entityId: id,
+        after: { note: dto.note ?? null },
+      });
+      await syncDealStage(tx, ctx, this.audit, b.leadId, `Agreement for BK-${b.number} sent to the customer`);
+      return after;
+    });
+  }
+
+  /** Records the signing. It counts only once someone else with approval rights confirms it. */
+  agreementSigned(ctx: TenantContext, id: string, dto: D.AgreementSignedDto, expectedVersion?: number): Promise<BookingRow> {
+    return this.db.tenant(ctx, async (tx) => {
+      const b = await this.lockBooking(tx, ctx, id, expectedVersion);
+      this.assertAgreementOpen(b);
+      if (!b.agreementSentAt) throw businessRule('AGREEMENT_NOT_SENT', 'Mark the agreement as sent to the customer first');
+      if (b.agreementSignedAt)
+        throw businessRule('AGREEMENT_SIGNING_RECORDED', 'The signing is already recorded and waiting for confirmation');
+      const org = await tx.organization.findUniqueOrThrow({ where: { id: ctx.organizationId }, select: { timezone: true } });
+      if (dto.signedOn > today(org.timezone)) throw businessRule('SIGNED_IN_FUTURE', 'The signing date cannot be in the future');
+      if (b.decidedAt && dto.signedOn < today(org.timezone, b.decidedAt))
+        throw businessRule('SIGNED_BEFORE_BOOKING', 'The signing date is before the booking was confirmed');
+      const after = await tx.booking.update({
+        where: { id },
+        data: {
+          agreementSignedOn: new Date(`${dto.signedOn}T00:00:00Z`),
+          agreementRegistrationRef: dto.registrationRef || null,
+          agreementSignedById: ctx.membershipId,
+          agreementSignedAt: new Date(),
+          agreementReturnReason: null,
+          version: { increment: 1 },
+        },
+        include: BOOKING_INCLUDE,
+      });
+      await this.activity(tx, ctx, b.leadId, 'AGREEMENT_SIGNED', null, after, {
+        signedOn: dto.signedOn,
+        registrationRef: dto.registrationRef ?? null,
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'booking.agreement_signed',
+        entityType: 'booking',
+        entityId: id,
+        after: { signedOn: dto.signedOn, registrationRef: dto.registrationRef ?? null },
+      });
+      return after;
+    });
+  }
+
+  /** A second person confirms the signed agreement: the lead moves to Agreement completed, then on by payments. */
+  agreementConfirm(ctx: TenantContext, id: string, expectedVersion?: number): Promise<BookingRow> {
+    return this.db.tenant(ctx, async (tx) => {
+      const b = await this.lockBooking(tx, ctx, id, expectedVersion);
+      this.assertAgreementOpen(b);
+      if (!b.agreementSignedAt || !b.agreementSignedById)
+        throw businessRule('AGREEMENT_NOT_SIGNED', 'No signing is waiting for confirmation');
+      if (b.agreementSignedById === ctx.membershipId)
+        throw forbidden('Someone other than the person who recorded the signing must confirm it');
+      const after = await tx.booking.update({
+        where: { id },
+        data: { agreementConfirmedById: ctx.membershipId, agreementConfirmedAt: new Date(), version: { increment: 1 } },
+        include: BOOKING_INCLUDE,
+      });
+      await this.activity(tx, ctx, b.leadId, 'AGREEMENT_CONFIRMED', null, after);
+      await this.audit.record(tx, ctx, {
+        action: 'booking.agreement_confirmed',
+        entityType: 'booking',
+        entityId: id,
+        before: { signedById: b.agreementSignedById },
+        after: { confirmed: true },
+      });
+      await syncDealStage(tx, ctx, this.audit, b.leadId, `Agreement for BK-${b.number} signed`);
+      return after;
+    });
+  }
+
+  /** The checker sends a recorded signing back (wrong date, unsigned page): the agreement is sent but not signed again. */
+  agreementReturn(ctx: TenantContext, id: string, dto: D.ReasonDto, expectedVersion?: number): Promise<BookingRow> {
+    return this.db.tenant(ctx, async (tx) => {
+      const b = await this.lockBooking(tx, ctx, id, expectedVersion);
+      this.assertAgreementOpen(b);
+      if (!b.agreementSignedAt || !b.agreementSignedById)
+        throw businessRule('AGREEMENT_NOT_SIGNED', 'No signing is waiting for confirmation');
+      if (b.agreementSignedById === ctx.membershipId) throw forbidden('Someone other than the person who recorded the signing must decide');
+      const after = await tx.booking.update({
+        where: { id },
+        data: {
+          agreementSignedOn: null,
+          agreementRegistrationRef: null,
+          agreementSignedById: null,
+          agreementSignedAt: null,
+          agreementReturnReason: dto.reason,
+          version: { increment: 1 },
+        },
+        include: BOOKING_INCLUDE,
+      });
+      await this.activity(tx, ctx, b.leadId, 'AGREEMENT_RETURNED', dto.reason, after);
+      await this.audit.record(tx, ctx, {
+        action: 'booking.agreement_returned',
+        entityType: 'booking',
+        entityId: id,
+        before: { signedOn: b.agreementSignedOn?.toISOString().slice(0, 10) ?? null, registrationRef: b.agreementRegistrationRef },
+        after: { reason: dto.reason },
+      });
+      return after;
+    });
+  }
+
+  private assertAgreementOpen(b: { status: string; agreementConfirmedAt: Date | null }) {
+    if (b.status !== 'CONFIRMED') throw businessRule('BOOKING_NOT_CONFIRMED', 'The agreement follows a confirmed booking');
+    if (b.agreementConfirmedAt) throw businessRule('AGREEMENT_CONFIRMED', 'The signed agreement is already confirmed');
+  }
+
   rejectCancellation(ctx: TenantContext, id: string, dto: D.ReasonDto, expectedVersion?: number): Promise<BookingRow> {
     return this.db.tenant(ctx, async (tx) => {
       const b = await this.lockBooking(tx, ctx, id, expectedVersion);
@@ -400,7 +538,15 @@ export class BookingsService {
     await tx.unit.update({ where: { id: unitId }, data: { status: 'AVAILABLE', version: { increment: 1 } } });
   }
 
-  private activity(tx: Tx, ctx: TenantContext, leadId: string, type: ActivityType, body: string | null, b: BookingRow) {
+  private activity(
+    tx: Tx,
+    ctx: TenantContext,
+    leadId: string,
+    type: ActivityType,
+    body: string | null,
+    b: BookingRow,
+    extra: Record<string, unknown> = {},
+  ) {
     return tx.leadActivity.create({
       data: {
         organizationId: ctx.organizationId,
@@ -415,6 +561,7 @@ export class BookingsService {
           project: b.project.name,
           agreedPriceMinor: b.agreedPriceMinor.toString(),
           currency: b.currency,
+          ...extra,
         },
       },
     });
@@ -439,48 +586,7 @@ export class BookingsService {
 
   /** Moves a lead into a stage this module controls (no manual transition rules apply), with timeline and audit. */
   private async setStage(tx: Tx, ctx: TenantContext, leadId: string, key: string, note: string, lostReason?: string) {
-    const stages = await this.pipeline.stages(tx, ctx);
-    const lead = await tx.lead.findFirstOrThrow({ where: { id: leadId, organizationId: ctx.organizationId } });
-    const from = stages.find((s) => s.id === lead.stageId)!;
-    const to = stages.find((s) => s.key === key && s.active);
-    if (!to || to.id === from.id) return;
-    const closing = to.category !== 'OPEN';
-    await tx.lead.update({
-      where: { id: leadId },
-      data: {
-        stageId: to.id,
-        stageChangedAt: new Date(),
-        closedAt: closing ? new Date() : null,
-        lostReason: to.category === 'LOST' ? (lostReason ?? note) : null,
-        version: { increment: 1 },
-      },
-    });
-    await tx.leadActivity.create({
-      data: {
-        organizationId: ctx.organizationId,
-        leadId,
-        type: 'STAGE_CHANGED',
-        actorId: ctx.membershipId,
-        body: note,
-        data: { from: from.key, to: to.key, fromName: from.name, toName: to.name, lostReason: lostReason ?? null, byBooking: true },
-      },
-    });
-    await this.audit.record(tx, ctx, {
-      action: 'lead.stage_changed',
-      entityType: 'lead',
-      entityId: leadId,
-      before: { stage: from.key },
-      after: { stage: to.key, byBooking: true },
-    });
-    await emitEvent(tx, {
-      organizationId: ctx.organizationId,
-      type: 'lead.stage_changed',
-      leadId,
-      entityType: 'lead',
-      entityId: leadId,
-      data: { from: from.key, to: to.key },
-      actorId: ctx.membershipId,
-    });
+    await setSystemStage(tx, ctx, this.audit, leadId, key, note, lostReason);
   }
 }
 

@@ -197,6 +197,9 @@ model Membership {
   siteVisitsHosted       SiteVisit[]             @relation("SiteVisitHost")
   bookingsRequested      Booking[]               @relation("BookingRequester")
   bookingsDecided        Booking[]               @relation("BookingDecider")
+  agreementsSent         Booking[]               @relation("AgreementSender")
+  agreementsSigned       Booking[]               @relation("AgreementSignRecorder")
+  agreementsConfirmed    Booking[]               @relation("AgreementConfirmer")
   onboardingStepsDone    OnboardingStep[]
   documentsUploaded      Document[]              @relation("DocumentUploader")
   documentsReviewed      Document[]              @relation("DocumentReviewer")
@@ -630,6 +633,11 @@ enum ActivityType {
   DOCUMENT_UPLOADED
   DOCUMENT_VERIFIED
   DOCUMENT_REJECTED
+  /// Agreement for sale (after booking): sent, signing recorded, confirmed or returned.
+  AGREEMENT_SENT
+  AGREEMENT_SIGNED
+  AGREEMENT_CONFIRMED
+  AGREEMENT_RETURNED
   PAYMENT_PLAN_APPROVED
   PAYMENT_RECEIVED
   PAYMENT_BOUNCED
@@ -1355,47 +1363,61 @@ enum BookingStatus {
 /// approval (maker-checker); so does cancelling a confirmed one. The unit can carry at most one
 /// pending or confirmed booking (partial unique index in the migration).
 model Booking {
-  id                    String        @id @default(uuid(7)) @db.Uuid
-  organizationId        String        @map("organization_id") @db.Uuid
+  id                       String        @id @default(uuid(7)) @db.Uuid
+  organizationId           String        @map("organization_id") @db.Uuid
   /// Per organization, shown as BK-<number>.
-  number                Int
-  leadId                String        @map("lead_id") @db.Uuid
-  unitId                String        @map("unit_id") @db.Uuid
-  projectId             String        @map("project_id") @db.Uuid
-  status                BookingStatus @default(PENDING_APPROVAL)
+  number                   Int
+  leadId                   String        @map("lead_id") @db.Uuid
+  unitId                   String        @map("unit_id") @db.Uuid
+  projectId                String        @map("project_id") @db.Uuid
+  status                   BookingStatus @default(PENDING_APPROVAL)
   /// The unit's approved list price when the booking was requested, and the price agreed with the customer.
-  listPriceMinor        BigInt        @map("list_price_minor")
-  agreedPriceMinor      BigInt        @map("agreed_price_minor")
-  currency              String        @db.Char(3)
-  notes                 String?
+  listPriceMinor           BigInt        @map("list_price_minor")
+  agreedPriceMinor         BigInt        @map("agreed_price_minor")
+  currency                 String        @db.Char(3)
+  notes                    String?
   /// The lead's stage before the booking moved it, to return to if the booking does not go ahead.
-  previousStageKey      String?       @map("previous_stage_key")
+  previousStageKey         String?       @map("previous_stage_key")
   /// The hold this booking took over, if the requester held the unit.
-  holdId                String?       @map("hold_id") @db.Uuid
-  requestedById         String        @map("requested_by_id") @db.Uuid
-  decidedById           String?       @map("decided_by_id") @db.Uuid
-  decidedAt             DateTime?     @map("decided_at") @db.Timestamptz(3)
-  rejectionReason       String?       @map("rejection_reason")
-  cancelRequestedById   String?       @map("cancel_requested_by_id") @db.Uuid
-  cancelRequestedAt     DateTime?     @map("cancel_requested_at") @db.Timestamptz(3)
-  cancelReason          String?       @map("cancel_reason")
-  cancelDecidedById     String?       @map("cancel_decided_by_id") @db.Uuid
-  cancelDecidedAt       DateTime?     @map("cancel_decided_at") @db.Timestamptz(3)
-  cancelRejectionReason String?       @map("cancel_rejection_reason")
-  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version               Int           @default(0)
+  holdId                   String?       @map("hold_id") @db.Uuid
+  requestedById            String        @map("requested_by_id") @db.Uuid
+  decidedById              String?       @map("decided_by_id") @db.Uuid
+  decidedAt                DateTime?     @map("decided_at") @db.Timestamptz(3)
+  rejectionReason          String?       @map("rejection_reason")
+  cancelRequestedById      String?       @map("cancel_requested_by_id") @db.Uuid
+  cancelRequestedAt        DateTime?     @map("cancel_requested_at") @db.Timestamptz(3)
+  cancelReason             String?       @map("cancel_reason")
+  cancelDecidedById        String?       @map("cancel_decided_by_id") @db.Uuid
+  cancelDecidedAt          DateTime?     @map("cancel_decided_at") @db.Timestamptz(3)
+  cancelRejectionReason    String?       @map("cancel_rejection_reason")
+  /// Agreement for sale. Sent to the customer, then signing recorded by one person and confirmed by another.
+  agreementSentAt          DateTime?     @map("agreement_sent_at") @db.Timestamptz(3)
+  agreementSentById        String?       @map("agreement_sent_by_id") @db.Uuid
+  agreementSignedOn        DateTime?     @map("agreement_signed_on") @db.Date
+  /// Registration or document number of the signed agreement, as written on it.
+  agreementRegistrationRef String?       @map("agreement_registration_ref")
+  agreementSignedById      String?       @map("agreement_signed_by_id") @db.Uuid
+  agreementSignedAt        DateTime?     @map("agreement_signed_at") @db.Timestamptz(3)
+  agreementConfirmedById   String?       @map("agreement_confirmed_by_id") @db.Uuid
+  agreementConfirmedAt     DateTime?     @map("agreement_confirmed_at") @db.Timestamptz(3)
+  agreementReturnReason    String?       @map("agreement_return_reason")
+  createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version                  Int           @default(0)
 
-  lead        Lead                 @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  unit        Unit                 @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  project     Project              @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  requestedBy Membership           @relation("BookingRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  decidedBy   Membership?          @relation("BookingDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  onboarding  OnboardingChecklist?
-  documents   Document[]
-  paymentPlan PaymentPlan?
-  payments    Payment[]
-  refunds     Refund[]
+  lead                 Lead                 @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit                 Unit                 @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project              Project              @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy          Membership           @relation("BookingRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy            Membership?          @relation("BookingDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  agreementSentBy      Membership?          @relation("AgreementSender", fields: [organizationId, agreementSentById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  agreementSignedBy    Membership?          @relation("AgreementSignRecorder", fields: [organizationId, agreementSignedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  agreementConfirmedBy Membership?          @relation("AgreementConfirmer", fields: [organizationId, agreementConfirmedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  onboarding           OnboardingChecklist?
+  documents            Document[]
+  paymentPlan          PaymentPlan?
+  payments             Payment[]
+  refunds              Refund[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
@@ -1411,6 +1433,15 @@ enum OnboardingStatus {
   CANCELLED
 }
 
+/// What must be true before a step can be marked done (fix list F-11, F-23).
+enum StepRequirement {
+  NONE
+  /// Every document attached to the step is verified, and there is at least one.
+  VERIFIED_DOCUMENT
+  /// The booking's payment plan is approved.
+  APPROVED_PAYMENT_PLAN
+}
+
 enum OnboardingStepStatus {
   PENDING
   DONE
@@ -1419,17 +1450,18 @@ enum OnboardingStepStatus {
 
 /// The organization's onboarding checklist: copied into each confirmed booking, so later edits do not change running checklists.
 model OnboardingStepTemplate {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @map("organization_id") @db.Uuid
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
   position       Int
   name           String
   description    String?
   /// A required step cannot be skipped, and the checklist is complete when every required step is done.
-  required       Boolean  @default(true)
+  required       Boolean         @default(true)
+  requirement    StepRequirement @default(NONE)
   /// Days after the booking is confirmed by which the step is due.
-  dueDays        Int      @map("due_days")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  dueDays        Int             @map("due_days")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([organizationId, id])
   @@unique([organizationId, position])
@@ -1467,6 +1499,7 @@ model OnboardingStep {
   name           String
   description    String?
   required       Boolean
+  requirement    StepRequirement      @default(NONE)
   dueAt          DateTime             @map("due_at") @db.Timestamptz(3)
   status         OnboardingStepStatus @default(PENDING)
   note           String?

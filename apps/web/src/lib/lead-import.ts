@@ -41,7 +41,20 @@ export interface ImportOwner {
 }
 
 /** The columns the import understands, in the order shown to the person. */
-export const IMPORT_FIELDS = ['name', 'phone', 'email', 'city', 'source', 'campaign', 'project', 'message', 'ownerEmail', 'consent'] as const;
+export const IMPORT_FIELDS = [
+  'name',
+  'phone',
+  'email',
+  'city',
+  'source',
+  'campaign',
+  'project',
+  'budget',
+  'unitType',
+  'message',
+  'ownerEmail',
+  'consent',
+] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 export type ImportRow = Partial<Record<ImportField, string>>;
 
@@ -53,6 +66,8 @@ export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
   source: 'Source',
   campaign: 'Campaign',
   project: 'Project',
+  budget: 'Budget (e.g. 85 L, 1.1 - 1.25 Cr)',
+  unitType: 'Unit type (e.g. 3 BHK)',
   message: 'Requirement / message',
   ownerEmail: 'Owner (email)',
   consent: 'Consent (yes/no)',
@@ -67,6 +82,8 @@ const ALIASES: Record<ImportField, string[]> = {
   source: ['source', 'leadsource', 'portal', 'channel'],
   campaign: ['campaign', 'campaignname', 'utmcampaign'],
   project: ['project', 'projectname', 'property', 'propertyname'],
+  budget: ['budget', 'budgetrange', 'price', 'pricerange', 'expectedprice', 'maxbudget'],
+  unitType: ['unittype', 'bhk', 'configuration', 'propertytype', 'flattype', 'bedrooms'],
   message: ['message', 'requirement', 'requirements', 'remarks', 'notes', 'comments', 'query'],
   ownerEmail: ['owner', 'owneremail', 'assignedto', 'salesperson', 'leadowner'],
   consent: ['consent', 'optin', 'whatsappconsent', 'marketingconsent'],

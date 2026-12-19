@@ -67,7 +67,7 @@ export default function LeadSourcePage({ params }: { params: Promise<{ id: strin
           <p className="mt-1 text-sm text-slate-500">
             {KINDS[source.kind]} · leads tagged {SOURCES[source.channel] ?? source.channel}
             {source.project && <> · {source.project.name}</>}
-            {source.campaign && <> · campaign {source.campaign}</>} · go to {source.owner?.fullName ?? 'nobody (unassigned)'}
+            {source.campaign && <> · campaign {source.campaign}</>} · go to {source.owner?.fullName ?? 'the person your lead assignment rules pick (unassigned if no rule matches)'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

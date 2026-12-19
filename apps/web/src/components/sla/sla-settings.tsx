@@ -30,6 +30,7 @@ export function SlaSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     api<{ data: { timezone: string; responseSla: ResponseSla } }>('/organization')
@@ -40,6 +41,25 @@ export function SlaSettings() {
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Could not load the response time settings'));
   }, []);
+
+  /** F-21: email yourself what escalation looks like, without waiting for a real deadline. */
+  async function sendTest() {
+    setTesting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const r = await api<{ data: { sentTo: string; delivered: boolean; managers: string[] } }>('/sla/test-escalation', { method: 'POST' });
+      setNotice(
+        r.data.delivered
+          ? `Test email sent to ${r.data.sentTo}. It shows the owner reminder and that ${r.data.managers.length ? r.data.managers.join(', ') : 'nobody'} would be alerted next. No lead changed.`
+          : 'Email is not connected on this server, so the test was not delivered. No lead changed.',
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not send the test');
+    } finally {
+      setTesting(false);
+    }
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -114,9 +134,14 @@ export function SlaSettings() {
           </span>
         </label>
         {editable ? (
-          <Button type="submit" busy={busy} disabled={JSON.stringify(form) === JSON.stringify(saved)}>
-            Save response time
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" busy={busy} disabled={JSON.stringify(form) === JSON.stringify(saved)}>
+              Save response time
+            </Button>
+            <Button type="button" variant="secondary" busy={testing} disabled={saved.responseMinutes === 0} onClick={() => void sendTest()}>
+              Email me a test escalation
+            </Button>
+          </div>
         ) : (
           <p className="text-xs text-slate-500">Only people who can change organization settings can edit these.</p>
         )}

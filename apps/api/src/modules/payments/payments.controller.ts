@@ -175,6 +175,12 @@ export class PaymentsController {
     return { data: page.data.map(payment), page: page.page };
   }
 
+  @Get('payments/:id/receipt')
+  @RequirePermissions('payment:read')
+  async receipt(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.payments.receipt(ctx, id) };
+  }
+
   @Post('payments/:id/confirm')
   @HttpCode(200)
   @RequirePermissions('payment:approve')

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { AgreementPanel } from '@/components/bookings/agreement';
 import { BookingOnboarding } from '@/components/onboarding/checklist';
 import { BookingPayments } from '@/components/payments/booking-payments';
 import { useCallback, useEffect, useState } from 'react';
@@ -48,7 +49,7 @@ export function LeadBookings({ lead, open, onChanged }: { lead: LeadDetail; open
 
   return (
     <Card>
-      <section id="bookings" aria-labelledby="bookings-heading">
+      <section id="bookings" aria-labelledby="bookings-heading" className="scroll-mt-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="bookings-heading" className="font-semibold text-slate-900">
             Bookings
@@ -146,8 +147,12 @@ function RequestForm({ lead, onDone }: { lead: LeadDetail; onDone: () => Promise
             required
             value={projectId}
             onChange={(e) => {
+              // Choosing the same project again must not clear the list: the loader runs only on a change (F-28).
+              const next = e.target.value;
+              if (next === projectId) return;
               setUnits(null);
-              setProjectId(e.target.value);
+              setUnitId('');
+              setProjectId(next);
             }}
           >
             <option value="" disabled>
@@ -279,6 +284,9 @@ export function BookingItem({
           {b.cancellation.reason}
           {b.cancellation.rejectionReason && ` · kept because: ${b.cancellation.rejectionReason}`}
         </p>
+      )}
+      {(b.status === 'CONFIRMED' || (b.status === 'CANCELLED' && b.agreement.status !== 'NOT_SENT')) && (
+        <AgreementPanel booking={b} onChanged={onChanged} />
       )}
       {withOnboarding && can('onboarding:read') && (b.status === 'CONFIRMED' || b.status === 'CANCELLED') && (
         <BookingOnboarding key={b.version} bookingId={b.id} />
