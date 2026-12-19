@@ -12,7 +12,7 @@ import { toE164 } from './phone';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 import { markResponded, restartSlaOnReassign } from '../sla/sla-clock';
 import { enterLead } from './lead-entry';
-import { cancelLeadTasks, moveLeadTasks, setLeadFollowUp } from '../tasks/follow-ups';
+import { cancelLeadTasks, moveLeadTasks, refreshNextFollowUp, setLeadFollowUp } from '../tasks/follow-ups';
 import { emitEvent } from '../workflows/events';
 
 export { LEAD_INCLUDE, type LeadRow } from './lead-include';
@@ -467,8 +467,78 @@ export class LeadsService {
           data: { lastInteractionAt: interacted ? new Date() : undefined, version: { increment: 1 } },
         });
       }
+      if (interacted) {
+        // F-04: a call that got through does the open automatic call or follow-up task, so a
+        // "new lead" call task never lingers; the next follow-up becomes a task of its own.
+        await this.completeAutoTask(tx, ctx, id, `Call logged: ${dto.outcome!.toLowerCase().replace(/_/g, ' ')}`);
+        // F-03: the first conversation moves a New inquiry or Contact pending lead to Contacted.
+        await this.contactedAfterCall(tx, ctx, lead);
+      }
       if (dto.nextFollowUpAt) await this.followUp(tx, ctx, lead, new Date(dto.nextFollowUpAt));
       return activity;
+    });
+  }
+
+  /** Marks the lead's open automatic follow-up task done, with a timeline entry. */
+  private async completeAutoTask(tx: Tx, ctx: TenantContext, leadId: string, outcome: string) {
+    const task = await tx.task.findFirst({
+      where: { organizationId: ctx.organizationId, leadId, status: 'OPEN', origin: 'SYSTEM', type: 'FOLLOW_UP' },
+    });
+    if (!task) return;
+    await tx.task.update({
+      where: { id: task.id },
+      data: { status: 'DONE', outcome, completedAt: new Date(), completedById: ctx.membershipId, version: { increment: 1 } },
+    });
+    await tx.leadActivity.create({
+      data: {
+        organizationId: ctx.organizationId,
+        leadId,
+        type: 'TASK_COMPLETED',
+        actorId: ctx.membershipId,
+        body: outcome,
+        data: { taskId: task.id, title: task.title, taskType: task.type },
+      },
+    });
+    await this.audit.record(tx, ctx, { action: 'task.completed', entityType: 'task', entityId: task.id, after: { outcome, byCall: true } });
+    await refreshNextFollowUp(tx, ctx, leadId);
+  }
+
+  /** New inquiry or Contact pending → Contacted after a connected call, when the pipeline allows that move. */
+  private async contactedAfterCall(tx: Tx, ctx: TenantContext, lead: LeadRow) {
+    if (!['new_inquiry', 'contact_pending'].includes(lead.stage.key)) return;
+    const stages = await this.pipeline.stages(tx, ctx);
+    const from = stages.find((s) => s.id === lead.stageId)!;
+    const to = stages.find((s) => s.key === 'contacted' && s.active);
+    if (!to || from.systemControlled || !from.next.includes(to.key) || missingFields(to, lead, undefined).length) return;
+    await tx.lead.update({
+      where: { id: lead.id },
+      data: { stageId: to.id, stageChangedAt: new Date(), version: { increment: 1 } },
+    });
+    await tx.leadActivity.create({
+      data: {
+        organizationId: ctx.organizationId,
+        leadId: lead.id,
+        type: 'STAGE_CHANGED',
+        actorId: ctx.membershipId,
+        body: 'Moved after a connected call',
+        data: { from: from.key, to: to.key, fromName: from.name, toName: to.name, lostReason: null, byCall: true },
+      },
+    });
+    await this.audit.record(tx, ctx, {
+      action: 'lead.stage_changed',
+      entityType: 'lead',
+      entityId: lead.id,
+      before: { stage: from.key },
+      after: { stage: to.key, byCall: true },
+    });
+    await emitEvent(tx, {
+      organizationId: ctx.organizationId,
+      type: 'lead.stage_changed',
+      leadId: lead.id,
+      entityType: 'lead',
+      entityId: lead.id,
+      data: { from: from.key, to: to.key },
+      actorId: ctx.membershipId,
     });
   }
 
