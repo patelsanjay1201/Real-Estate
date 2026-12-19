@@ -6,7 +6,9 @@
     "sample-events": "node sample-events/server.mjs",
     "seed-team": "node sample-events/seed-team.mjs",
     "demo": "node run-all.js",
-    "demo:watch": "HEADED=1 SLOWMO=350 CAPTION_SCALE=1.5 node run-all.js"
+    "demo:watch": "HEADED=1 SLOWMO=350 CAPTION_SCALE=1.5 node run-all.js",
+    "voiceover:setup": "python3 -m venv voiceover/.venv && voiceover/.venv/bin/pip install -q --disable-pip-version-check -r voiceover/requirements.txt",
+    "voiceover": "voiceover/.venv/bin/python voiceover/narrate.py"
   },
   "dependencies": {
     "playwright": "^1.55.0"

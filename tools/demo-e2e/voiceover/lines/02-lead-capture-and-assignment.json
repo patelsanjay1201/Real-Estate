@@ -1,0 +1,19 @@
+{
+  "Sign in as Neha Sharma (Org Admin)": "Nayha Sharma, the organization admin, signs in.",
+  "Lead assignment: decide who gets leads that arrive without an owner": "Lead assignment decides who gets the leads that arrive without an owner.",
+  "New Skyline leads alternate between Rahul and Pooja": "Here, new Skyline Residency leads will alternate between Rahul and Pooja.",
+  "Response SLA: first call within 30 working minutes, then escalate": "The response S L A: the first call must happen within thirty working minutes, or the lead is escalated.",
+  "Lead sources: every channel that sends leads in automatically": "Lead sources lists every channel that sends leads in automatically.",
+  "The app issues a key and a ready-to-paste form for the website": "For a website form, the app issues a key, and a ready-to-paste form for the website.",
+  "A sample landing page with that form pasted in, opened from a Google ad": "Here is a sample landing page with that form pasted in, opened from a Google ad.",
+  "The visitor sees a thank-you message; the lead is already in the CRM": "The visitor sees a thank-you message, and the lead is already in the C R M.",
+  "Every submission is logged with its result": "Every submission is logged, with its result.",
+  "Lead detail: source, campaign and UTM tags kept, owner chosen by the rule, first-call deadline running": "On the lead's page, the source, campaign and U T M tags are kept. The owner was chosen by the rule, and the first-call deadline is running.",
+  "Timeline: how the lead arrived and who it was given to": "The timeline shows how the lead arrived, and who it was given to.",
+  "Import past leads or a portal export (99acres, MagicBricks, Housing.com)": "Past leads, or a portal export from 99 acres, Magic Bricks or Housing dot com, can be imported.",
+  "Check first: nothing is saved. Bad phone rejected, Amit spotted as a repeat": "The check comes first, and nothing is saved yet. A bad phone number is rejected, and Ameet is spotted as a repeat inquiry.",
+  "Imported: new leads created, the repeat joined Amit's existing lead": "On import, new leads are created, and the repeat joins Ameet's existing lead.",
+  "A walk-in customer, entered by hand at the site office": "A walk-in customer is entered by hand, at the site office.",
+  "All leads in one list: search, filter by stage, source, owner and overdue first calls": "All leads sit in one list, with search, and filters for stage, source, owner, and overdue first calls.",
+  "End of this flow": "That's the end of this flow."
+}
