@@ -35,9 +35,11 @@ const state = {
   set(k, v) { const s = this.load(); s[k] = v; fs.writeFileSync(STATE, JSON.stringify(s, null, 2)); },
 };
 
+// The caption text lives in Node (captionText) and each page asks for it, so the right caption
+// comes back after a visit to another site (the sample landing page) instead of an old one.
 const CAPTION_SCRIPT = () => {
+  let text = '';
   const draw = () => {
-    const text = sessionStorage.getItem('demoCaption');
     let el = document.getElementById('__demo_caption');
     if (!text) { el?.remove(); return; }
     if (!el) {
@@ -51,14 +53,16 @@ const CAPTION_SCRIPT = () => {
     }
     el.textContent = text;
   };
-  window.__demoCaption = (t) => { sessionStorage.setItem('demoCaption', t); draw(); };
-  document.addEventListener('DOMContentLoaded', draw);
-  setInterval(draw, 400);
+  const refresh = async () => { try { text = await window.__demoCaptionText(); } catch { /* page closing */ } draw(); };
+  window.__demoCaption = (t) => { text = t; draw(); };
+  document.addEventListener('DOMContentLoaded', refresh);
+  setInterval(refresh, 400);
 };
 
 const issues = [];
 let current = null;
 let shot = 0;
+let captionText = '';
 
 async function start(flowName) {
   const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: Number(process.env.SLOWMO ?? 120) });
@@ -69,13 +73,16 @@ async function start(flowName) {
     locale: 'en-IN',
     acceptDownloads: true,
   });
+  captionText = '';
+  await context.exposeBinding('__demoCaptionText', () => captionText);
   await context.addInitScript(CAPTION_SCRIPT);
   context.setDefaultTimeout(Number(process.env.STEP_TIMEOUT ?? 15000));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
   page.on('response', (r) => { if (r.status() >= 500) errors.push(`HTTP ${r.status()} ${r.request().method()} ${r.url()}`); });
-  const run = { browser, context, page, flowName, errors };
+  // Caption times (seconds from the start of the video), saved next to the video for the voice-over.
+  const run = { browser, context, page, flowName, errors, t0: Date.now(), captions: [] };
   current = run;
   shot = 0;
   return run;
@@ -83,7 +90,9 @@ async function start(flowName) {
 
 async function caption(page, text, holdMs = 1600) {
   console.log(`  • ${text}`);
+  captionText = text;
   await page.evaluate((t) => window.__demoCaption?.(t), text).catch(() => {});
+  current?.captions.push({ t: (Date.now() - current.t0) / 1000, text });
   await page.waitForTimeout(holdMs * Number(process.env.CAPTION_SCALE ?? 1));
   if (process.env.STEP_SHOTS && current) {
     fs.mkdirSync(path.join(OUT, 'steps'), { recursive: true });
@@ -101,6 +110,7 @@ async function finish(run) {
     const p = await video.path();
     const dest = path.join(OUT, 'videos', `${flowName}.webm`);
     fs.renameSync(p, dest);
+    fs.writeFileSync(dest.replace(/\.webm$/, '.captions.json'), JSON.stringify(run.captions, null, 2));
     console.log(`video: ${dest}`);
   }
   await browser.close();

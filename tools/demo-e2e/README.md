@@ -65,8 +65,11 @@ Every login uses the password `Skyline@Demo2026` (set `DEMO_PASSWORD` to change 
 `pooja.sales@`, `karan.presales@`, `meera.marketing@`, `suresh.crm@`, `divya.finance@` (all
 `@skyline.demo`).
 
-Output goes to `out/`: `videos/<flow>.webm`, `issues.jsonl` and `issues/*.png`, and `state.json`
-(values passed between flows).
+Output goes to `out/`: `videos/<flow>.webm` with `videos/<flow>.captions.json` (each caption and
+when it appeared), `issues.jsonl` and `issues/*.png`, and `state.json` (values passed between flows).
+
+To add a spoken voice-over to the videos, see [voiceover/README.md](voiceover/README.md):
+`npm run voiceover:setup` once, then `npm run voiceover`.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
