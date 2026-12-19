@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { AgreementPanel } from '@/components/bookings/agreement';
 import { BookingOnboarding } from '@/components/onboarding/checklist';
 import { BookingPayments } from '@/components/payments/booking-payments';
 import { useCallback, useEffect, useState } from 'react';
@@ -283,6 +284,9 @@ export function BookingItem({
           {b.cancellation.reason}
           {b.cancellation.rejectionReason && ` · kept because: ${b.cancellation.rejectionReason}`}
         </p>
+      )}
+      {(b.status === 'CONFIRMED' || (b.status === 'CANCELLED' && b.agreement.status !== 'NOT_SENT')) && (
+        <AgreementPanel booking={b} onChanged={onChanged} />
       )}
       {withOnboarding && can('onboarding:read') && (b.status === 'CONFIRMED' || b.status === 'CANCELLED') && (
         <BookingOnboarding key={b.version} bookingId={b.id} />

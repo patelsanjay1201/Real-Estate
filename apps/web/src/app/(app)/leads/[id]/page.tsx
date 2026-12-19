@@ -278,6 +278,14 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Document verified: ${d.fileName}`;
     case 'DOCUMENT_REJECTED':
       return `Document rejected: ${d.fileName}`;
+    case 'AGREEMENT_SENT':
+      return `Agreement for sale sent to the customer for booking ${d.number}`;
+    case 'AGREEMENT_SIGNED':
+      return `Agreement signing recorded for booking ${d.number} (signed on ${d.signedOn}${d.registrationRef ? `, ${d.registrationRef}` : ''}), waiting for confirmation`;
+    case 'AGREEMENT_CONFIRMED':
+      return `Signed agreement confirmed for booking ${d.number}`;
+    case 'AGREEMENT_RETURNED':
+      return `Agreement signing sent back for booking ${d.number}`;
     case 'PAYMENT_PLAN_APPROVED':
       return `Payment plan approved for booking ${d.number}`;
     case 'PAYMENT_RECEIVED':
