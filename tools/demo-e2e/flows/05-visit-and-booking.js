@@ -44,8 +44,12 @@ const istLocal = (msFromNow) => {
     // Booking request
     await page.getByRole('heading', { name: 'Bookings' }).scrollIntoViewIfNeeded();
     await page.getByRole('button', { name: 'Book a unit' }).click();
-    await page.locator('#bk-project').selectOption({ label: 'Skyline Residency' });
-    await page.waitForTimeout(800);
+    // The form starts on the lead's project. Choosing the same project again empties the unit list
+    // without reloading it (see the fix list), so only choose it when it is not already selected.
+    const proj = page.locator('#bk-project');
+    const chosen = await proj.evaluate((el) => el.options[el.selectedIndex]?.text ?? '');
+    if (chosen !== 'Skyline Residency') await proj.selectOption({ label: 'Skyline Residency' });
+    await page.locator('#bk-unit option', { hasText: 'A-602' }).first().waitFor({ state: 'attached' });
     const opt = await page.locator('#bk-unit option', { hasText: 'A-602' }).first().getAttribute('value');
     await page.locator('#bk-unit').selectOption(opt);
     await L.caption(page, 'Only available units with an approved price can be chosen');

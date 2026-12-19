@@ -28,11 +28,12 @@ const L = require('../lib');
     await L.caption(page, 'AI assistant: answers only from read-only tools with the same permissions and data scope', 2600);
     const box = page.locator('#question');
     const ask = page.getByRole('button', { name: /^Ask/ });
+    // Ask stays disabled until a question is typed, so type first, then check.
+    await box.fill('How many leads came in this week, from which sources, and which project has the most?').catch(() => undefined);
     if (await ask.isDisabled().catch(() => true)) {
       await L.caption(page, 'The language model is not connected on this server', 2200);
       await L.issue(run, { severity: 'Info', title: 'Assistant not connected in this environment', step: 'Assistant', detail: 'LLM_PROVIDER is none here; the assistant shows as not connected.' });
     } else {
-      await box.fill('How many leads came in this week, from which sources, and which project has the most?');
       await ask.click();
       const answered = await L.shows(page.getByText(/AI-generated|Data used/i), 170000);
       if (answered) {
