@@ -18,7 +18,8 @@
     "test:api": "jest --config ./test/jest-api.json --runInBand",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "provision": "ts-node -r tsconfig-paths/register src/cli/provision-organization.ts",
-    "backfill:touches": "ts-node -r tsconfig-paths/register src/cli/backfill-lead-touches.ts"
+    "backfill:touches": "ts-node -r tsconfig-paths/register src/cli/backfill-lead-touches.ts",
+    "backfill:campaigns": "ts-node -r tsconfig-paths/register src/cli/backfill-campaigns.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

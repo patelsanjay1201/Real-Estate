@@ -41,7 +41,6 @@ export class ProvisioningService implements OnApplicationBootstrap {
       const orgs = await tx.organization.findMany({ where: { pipelineStages: { none: {} } }, select: { id: true } });
       for (const org of orgs) {
         await this.seedPipeline(tx, org.id);
-      await seedCampaignLists(tx, org.id);
         this.logger.log(`Seeded default pipeline in ${org.id}`);
       }
     });

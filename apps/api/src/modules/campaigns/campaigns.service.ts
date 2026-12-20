@@ -4,7 +4,17 @@ import { businessRule, conflict, forbidden, notFound, staleVersion } from '../..
 import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { ARCHIVABLE, codeFromName, isValidCode, normalizeCode, statusProblem, todayIn, typeForChannel, withSuffix, ymd } from './campaign-rules';
+import {
+  ARCHIVABLE,
+  codeFromName,
+  isValidCode,
+  normalizeCode,
+  statusProblem,
+  todayIn,
+  typeForChannel,
+  withSuffix,
+  ymd,
+} from './campaign-rules';
 import { campaignScopeWhere, memberCompanyId, ownDraftsOnly } from './campaign-scope';
 import * as D from './campaigns.dto';
 
@@ -343,7 +353,10 @@ export class CampaignsService {
   /** The campaign if the member may see it; another tenant's or an out-of-scope campaign is not found. */
   async visible(tx: Tx, ctx: TenantContext, id: string): Promise<CampaignRow> {
     const scope = await campaignScopeWhere(tx, ctx);
-    const c = await tx.campaign.findFirst({ where: { AND: [{ organizationId: ctx.organizationId, id }, scope] }, include: CAMPAIGN_INCLUDE });
+    const c = await tx.campaign.findFirst({
+      where: { AND: [{ organizationId: ctx.organizationId, id }, scope] },
+      include: CAMPAIGN_INCLUDE,
+    });
     if (!c) throw notFound('Campaign');
     return c;
   }
@@ -404,7 +417,7 @@ export class CampaignsService {
     return code;
   }
 
-  /** A free code made from the name: DIWALI-SKYVILLA, then DIWALI-SKYVILLA-2 and so on. */
+  /** A free code made from the name: DIWALI-SKYVILLA, then DIWALI-SKYVILLA-2 and so on. Used by the backfill too. */
   async freeCode(tx: Tx, organizationId: string, name: string) {
     const base = codeFromName(name);
     const stem = base.length >= 2 ? base : `CAMPAIGN${base ? `-${base}` : ''}`;

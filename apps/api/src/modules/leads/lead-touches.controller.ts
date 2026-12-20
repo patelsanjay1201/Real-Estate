@@ -6,7 +6,10 @@ import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { visibleLead } from './lead-lookup';
 
-type TouchRow = LeadTouch & { intakeSource: { id: string; name: string } | null };
+type TouchRow = LeadTouch & {
+  intakeSource: { id: string; name: string } | null;
+  campaign: { id: string; code: string; name: string } | null;
+};
 
 /** Where a lead's inquiries came from (ADR 0033): its own touches and those of leads merged into it. */
 @Injectable()
@@ -19,7 +22,7 @@ export class LeadTouchesService {
       const merged = await tx.lead.findMany({ where: { organizationId: ctx.organizationId, mergedIntoId: leadId }, select: { id: true } });
       const rows: TouchRow[] = await tx.leadTouch.findMany({
         where: { organizationId: ctx.organizationId, leadId: { in: [leadId, ...merged.map((m) => m.id)] } },
-        include: { intakeSource: { select: { id: true, name: true } } },
+        include: { intakeSource: { select: { id: true, name: true } }, campaign: { select: { id: true, code: true, name: true } } },
         orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
       });
       const own = rows.filter((r) => r.leadId === leadId);
@@ -35,7 +38,13 @@ const touch = (t: TouchRow, leadId: string) => ({
   source: t.source,
   sourceDetail: t.sourceDetail,
   intakeSource: t.intakeSource,
-  campaign: { id: t.campaignId, text: t.campaignText },
+  campaign: {
+    id: t.campaignId,
+    code: t.campaign?.code ?? null,
+    name: t.campaign?.name ?? null,
+    text: t.campaignText,
+    match: t.campaignMatch,
+  },
   utm: { source: t.utmSource, medium: t.utmMedium, campaign: t.utmCampaign, content: t.utmContent, term: t.utmTerm },
   ad: t.adPlatform
     ? {

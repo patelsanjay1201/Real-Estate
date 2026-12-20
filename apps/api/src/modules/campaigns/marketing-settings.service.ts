@@ -60,7 +60,12 @@ export class MarketingSettingsService {
         before,
         after: { attributionOrder: saved.attributionOrder, nameMatching: saved.nameMatching },
       });
-      return { attributionOrder: saved.attributionOrder, nameMatching: saved.nameMatching, version: saved.version, updatedAt: saved.updatedAt };
+      return {
+        attributionOrder: saved.attributionOrder,
+        nameMatching: saved.nameMatching,
+        version: saved.version,
+        updatedAt: saved.updatedAt,
+      };
     });
   }
 
@@ -105,7 +110,10 @@ export class MarketingSettingsService {
   }
 
   private rows(tx: Tx, organizationId: string, kind: ListKind) {
-    const args = { where: { organizationId }, orderBy: [{ active: 'desc' as const }, { position: 'asc' as const }, { key: 'asc' as const }] };
+    const args = {
+      where: { organizationId },
+      orderBy: [{ active: 'desc' as const }, { position: 'asc' as const }, { key: 'asc' as const }],
+    };
     return kind === 'channels' ? tx.campaignChannel.findMany(args) : tx.campaignObjective.findMany(args);
   }
 
