@@ -13,6 +13,7 @@ import { cancelLeadTasks } from '../tasks/follow-ups';
 import * as D from './bookings.dto';
 import { today } from '../payments/allocate';
 import { setSystemStage, syncDealStage } from './deal-stage';
+import { emitEvent } from '../workflows/events';
 
 export const BOOKING_INCLUDE = {
   lead: { select: { id: true, ownerId: true, contact: { select: { fullName: true, phone: true } } } },
@@ -198,6 +199,15 @@ export class BookingsService {
         after: { status: 'CONFIRMED' },
       });
       await this.settleStage(tx, ctx, b.leadId, b.previousStageKey, `Booking BK-${b.number} approved`);
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        type: 'booking.confirmed',
+        leadId: b.leadId,
+        entityType: 'booking',
+        entityId: id,
+        data: { projectId: b.projectId, unitId: b.unitId, agreedPriceMinor: b.agreedPriceMinor.toString(), currency: b.currency },
+        actorId: ctx.membershipId,
+      });
       return after;
     });
   }
@@ -295,6 +305,15 @@ export class BookingsService {
       });
       await this.activity(tx, ctx, b.leadId, 'BOOKING_CANCELLED', b.cancelReason, after);
       await cancelOnboarding(tx, ctx, this.audit, id);
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        type: 'booking.cancelled',
+        leadId: b.leadId,
+        entityType: 'booking',
+        entityId: id,
+        data: { projectId: b.projectId, unitId: b.unitId, agreedPriceMinor: b.agreedPriceMinor.toString(), currency: b.currency },
+        actorId: ctx.membershipId,
+      });
       await this.audit.record(tx, ctx, {
         action: 'booking.cancelled',
         entityType: 'booking',

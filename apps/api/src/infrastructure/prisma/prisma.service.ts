@@ -35,6 +35,18 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * A background job working inside one organization for nobody in particular (the notification email
+   * job). Like tenant() with no user, and it may also read rows that are private to each member, such as
+   * notifications (app.system_job). Never call it from a request.
+   */
+  systemJob<T>(organizationId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.client.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.org_id', ${organizationId}, true), set_config('app.system_job', 'on', true)`;
+      return fn(tx);
+    });
+  }
+
   /** Work as a user without an active organization (login, organization switcher). */
   asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
     return this.client.$transaction(async (tx) => {

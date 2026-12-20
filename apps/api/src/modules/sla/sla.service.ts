@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Mailer, type OutboundEmail } from '../../infrastructure/mail/mailer';
+import { Mailer } from '../../infrastructure/mail/mailer';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { assignByRules } from '../assignment/assignment-engine';
 import { AuditService } from '../audit/audit.service';
@@ -8,6 +8,8 @@ import { moveLeadTasks } from '../tasks/follow-ups';
 import { slaSettings, startResponseSla, type SlaSettings } from './sla-clock';
 import { addWorkingMinutes } from './working-time';
 import { emitEvent } from '../workflows/events';
+import { NotificationEmailService } from '../notifications/notification-email.service';
+import { notify } from '../notifications/notify';
 import type { TenantContext } from '../../common/tenant-context';
 
 /** Escalation steps once a first-response deadline has passed. */
@@ -25,13 +27,22 @@ interface Person {
   email: string;
 }
 
+/** A notice to one person about an escalation step; its email goes through the notification outbox. */
+interface Notice {
+  to: Person;
+  kind: string;
+  title: string;
+  body: string;
+}
+
 const BATCH = 100;
 
 /**
  * Walks leads whose response deadline (or next escalation step) has passed and escalates them one
  * step at a time: remind the owner, alert managers, then, if the organization allows it, hand the lead
- * to someone else through the assignment rules. Each lead's step is committed before any email goes
- * out, so a crash or a second worker never repeats a step (an email may be lost, never doubled).
+ * to someone else through the assignment rules. Each step writes in-app notices in the same
+ * transaction (ADR 0031); their emails go out right after the commit through the notification outbox,
+ * which retries failures and never sends one twice. A crash or a second worker never repeats a step.
  */
 @Injectable()
 export class SlaService {
@@ -42,6 +53,7 @@ export class SlaService {
     private readonly db: PrismaService,
     private readonly audit: AuditService,
     private readonly mailer: Mailer,
+    private readonly emails: NotificationEmailService,
     config: ConfigService,
   ) {
     this.webOrigin = config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
@@ -54,15 +66,14 @@ export class SlaService {
     const result: SweepResult = { organizations: orgs.length, escalated: 0, emails: 0 };
     for (const { organization_id: organizationId } of orgs) {
       try {
-        const { escalated, mail } = await this.sweepOrganization(organizationId, now);
+        const { escalated, emailIds } = await this.sweepOrganization(organizationId, now);
         result.escalated += escalated;
-        for (const m of mail) {
-          const sent = await this.mailer.send(m).catch((e: unknown) => {
-            this.logger.warn(`SLA email failed: ${e instanceof Error ? e.message : String(e)}`);
-            return { delivered: false };
-          });
-          if (sent.delivered) result.emails++;
-        }
+        // Sent at once; anything that fails here is retried by the notification email job.
+        const sent = await this.emails.sendFor(organizationId, now, emailIds).catch((e: unknown) => {
+          this.logger.warn(`SLA emails failed: ${e instanceof Error ? e.message : String(e)}`);
+          return { sent: 0 };
+        });
+        result.emails += sent.sent;
       } catch (e) {
         // One organization's failure must not stop the others; the leads stay due and are retried next sweep.
         this.logger.error(`SLA sweep failed for an organization: ${e instanceof Error ? e.message : String(e)}`);
@@ -80,20 +91,20 @@ export class SlaService {
         LIMIT ${BATCH}
         FOR UPDATE SKIP LOCKED`;
       const settings = await slaSettings(tx, organizationId);
-      const mail: OutboundEmail[] = [];
+      const emailIds: string[] = [];
       let escalated = 0;
       for (const { id } of due) {
         const out = await this.escalate(tx, organizationId, id, now, settings);
         if (out) {
           escalated++;
-          mail.push(...out);
+          emailIds.push(...out);
         }
       }
-      return { escalated, mail };
+      return { escalated, emailIds };
     });
   }
 
-  private async escalate(tx: Tx, organizationId: string, leadId: string, now: Date, s: SlaSettings): Promise<OutboundEmail[] | null> {
+  private async escalate(tx: Tx, organizationId: string, leadId: string, now: Date, s: SlaSettings): Promise<string[] | null> {
     const lead = await tx.lead.findFirstOrThrow({
       where: { id: leadId, organizationId },
       include: {
@@ -111,33 +122,36 @@ export class SlaService {
       lead.owner && lead.owner.status === 'ACTIVE'
         ? { id: lead.owner.id, fullName: lead.owner.user.fullName, email: lead.owner.user.email }
         : null;
-    const link = `${this.webOrigin}/leads/${lead.id}`;
+    const link = `/leads/${lead.id}`;
+    const responseDueAt = lead.responseDueAt;
     const name = lead.contact.fullName;
     const dueText = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: s.timezone }).format(
       lead.responseDueAt,
     );
 
     let notified: Person[] = [];
-    let mail: OutboundEmail[] = [];
+    let notices: Notice[] = [];
     let next: Date | null = null;
     let reassignedTo: { id: string; name: string; rule: string } | null = null;
 
     if (level === 1) {
       notified = owner ? [owner] : await this.managers(tx, organizationId, null);
-      mail = notified.map((p) => ({
-        to: p.email,
-        subject: `Overdue: first call to ${name}`,
-        text: owner
-          ? `${name} is waiting for a first call. It was due by ${dueText}.\n\nOpen the lead: ${link}`
-          : `${name} has no owner and nobody has called yet. A first call was due by ${dueText}.\n\nOpen the lead: ${link}`,
+      notices = notified.map((p) => ({
+        to: p,
+        kind: owner ? 'sla.owner_reminded' : 'sla.unowned_lead',
+        title: `Overdue: first call to ${name}`,
+        body: owner
+          ? `${name} is waiting for a first call. It was due by ${dueText}.`
+          : `${name} has no owner and nobody has called yet. A first call was due by ${dueText}.`,
       }));
       next = addWorkingMinutes(now, s.escalateMinutes, s);
     } else if (level === 2) {
       notified = (await this.managers(tx, organizationId, owner?.id ?? null)).filter((p) => p.id !== owner?.id);
-      mail = notified.map((p) => ({
-        to: p.email,
-        subject: `Escalation: ${name} still not contacted`,
-        text: `${owner ? `${owner.fullName} has` : 'Nobody has'} not called ${name} yet. A first call was due by ${dueText}, and a reminder has already gone out.\n\nOpen the lead: ${link}`,
+      notices = notified.map((p) => ({
+        to: p,
+        kind: 'sla.managers_alerted',
+        title: `Escalation: ${name} still not contacted`,
+        body: `${owner ? `${owner.fullName} has` : 'Nobody has'} not called ${name} yet. A first call was due by ${dueText}, and a reminder has already gone out.`,
       }));
       next = s.autoReassign ? addWorkingMinutes(now, s.escalateMinutes, s) : null;
     } else {
@@ -188,14 +202,15 @@ export class SlaService {
           where: { id: pick.memberId },
           select: { user: { select: { email: true } } },
         });
-        mail = [
+        notified = [{ id: pick.memberId, fullName: pick.memberName, email: newOwner.user.email }];
+        notices = [
           {
-            to: newOwner.user.email,
-            subject: `New lead for you: ${name}`,
-            text: `${name} was handed to you because nobody called them in time. Please call them now.\n\nOpen the lead: ${link}`,
+            to: notified[0],
+            kind: 'sla.reassigned',
+            title: `New lead for you: ${name}`,
+            body: `${name} was handed to you because nobody called them in time. Please call them now.`,
           },
         ];
-        notified = [{ id: pick.memberId, fullName: pick.memberName, email: newOwner.user.email }];
       }
     }
 
@@ -231,7 +246,23 @@ export class SlaService {
     } else {
       await tx.lead.update({ where: { id: leadId }, data: { slaLevel: level, slaNextAt: next } });
     }
-    return mail;
+    const emailIds: string[] = [];
+    for (const n of notices) {
+      const r = await notify(tx, {
+        organizationId,
+        memberId: n.to.id,
+        kind: n.kind,
+        title: n.title,
+        body: n.body,
+        link,
+        entityType: 'lead',
+        entityId: leadId,
+        // One notice per person per step of this deadline; a reassigned lead's fresh deadline is a new one.
+        dedupeKey: `sla:${leadId}:${responseDueAt.getTime()}:${level}`,
+      });
+      if (r.emailId) emailIds.push(r.emailId);
+    }
+    return emailIds;
   }
 
   /**

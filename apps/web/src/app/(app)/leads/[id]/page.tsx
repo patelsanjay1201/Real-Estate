@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
 import { Duplicates } from '@/components/leads/duplicates';
+import { LeadAttribution } from '@/components/leads/lead-attribution';
 import { WhatsAppConversation } from '@/components/messages/conversation';
 import { AgentCalls } from '@/components/calls/agent-calls';
 import { AiQualification } from '@/components/ai/qualification-card';
@@ -210,6 +211,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           <Details lead={lead} editable={canUpdate && open} onDone={reload} />
           {can('lead:assign') && <Assign lead={lead} onDone={reload} />}
           <ContactCard lead={lead} editable={canUpdate} onDone={reload} />
+          <LeadAttribution leadId={lead.id} />
           {lead.otherInquiries.length > 0 && (
             <Card>
               <h2 className="mb-2 font-semibold text-slate-900">Other inquiries from this person</h2>

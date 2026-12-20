@@ -10,6 +10,7 @@ import { REDIS } from '../../infrastructure/redis/redis.module';
 import { AuditService } from '../audit/audit.service';
 import { enterLead, type EntryActor } from '../leads/lead-entry';
 import { budgetFromMessage, parseBedrooms } from '../leads/budget-parse';
+import { uuidv7 } from '../../common/uuid';
 import { startResponseSla } from '../sla/sla-clock';
 import { toE164 } from '../leads/phone';
 import { setLeadFollowUp } from '../tasks/follow-ups';
@@ -62,6 +63,8 @@ export interface AdmitInput {
   externalRef: string | null;
   payload: Prisma.InputJsonObject;
   meta: CaptureMeta;
+  /** When the customer submitted it, if the channel says and it was earlier than now (an ad platform's lead time). */
+  occurredAt?: Date;
 }
 
 export interface AdmitOutcome {
@@ -207,6 +210,8 @@ export class CaptureService {
             });
             if (seen) return { intakeId: seen.id, leadId: seen.leadId, status: 'SEEN' };
           }
+          // The intake's id is chosen first so the lead touch can name it (ADR 0033).
+          const intakeId = uuidv7();
           const entry = await enterLead(tx, this.audit, actor, {
             contact: {
               fullName: a.name,
@@ -230,6 +235,7 @@ export class CaptureService {
             ownerId,
             origin: 'SYSTEM',
             attribution: a.attribution,
+            touch: { type: 'intake', id: intakeId, occurredAt: a.occurredAt, intakeSourceId: sourceId },
           });
           const leadId = entry.kind === 'created' ? entry.lead.id : entry.leadId;
           // The source's owner, or whoever the assignment rules picked.
@@ -249,6 +255,7 @@ export class CaptureService {
           }
           const status = entry.kind === 'created' ? 'CREATED' : 'REPEAT';
           const intake = await this.writeIntake(tx, {
+            id: intakeId,
             organizationId,
             sourceId,
             status,
@@ -303,6 +310,7 @@ export class CaptureService {
   private writeIntake(
     tx: Tx,
     i: {
+      id?: string;
       organizationId: string;
       sourceId: string;
       status: IntakeStatus;
@@ -315,6 +323,7 @@ export class CaptureService {
   ) {
     return tx.leadIntake.create({
       data: {
+        ...(i.id ? { id: i.id } : {}),
         organizationId: i.organizationId,
         sourceId: i.sourceId,
         status: i.status,

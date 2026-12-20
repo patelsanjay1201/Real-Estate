@@ -37,6 +37,8 @@ import { TasksModule } from './modules/tasks/tasks.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { ApprovalsModule } from './modules/approvals/approvals.module';
 
 @Module({
   imports: [
@@ -68,6 +70,8 @@ import { RolesModule } from './modules/roles/roles.module';
     PrismaModule,
     MailModule,
     AuditModule,
+    NotificationsModule,
+    ApprovalsModule,
     AuthModule,
     OrganizationModule,
     MembersModule,

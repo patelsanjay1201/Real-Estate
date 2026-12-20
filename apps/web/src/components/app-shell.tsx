@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth';
+import { NotificationBell } from './notifications/notification-bell';
 import { useTaskSummary } from './tasks/use-task-summary';
 import { Spinner } from './ui';
 
@@ -120,6 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="text-sm font-medium text-slate-800">{activeOrg?.name}</span>
           )}
           <div className="ml-auto flex items-center gap-3 text-sm">
+            {!mfaSetupNeeded && <NotificationBell />}
             <Link href="/account/security" className="hidden text-slate-600 hover:underline sm:inline" title="Account security">
               {me.user.fullName}
             </Link>

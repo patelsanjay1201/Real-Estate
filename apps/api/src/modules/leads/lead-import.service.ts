@@ -135,6 +135,7 @@ export class LeadImportService {
             ownerId: parsed.ownerId,
             origin: 'HUMAN',
             attribution: { importId, importRow: String(row) },
+            touch: { type: 'csv_import', id: `${importId}:${row}` },
           }),
         );
         results.push(

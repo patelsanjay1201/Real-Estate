@@ -19,6 +19,8 @@ Rule: every external capability is a port (an interface in the API) with adapter
 | Lead sources: Meta (Facebook and Instagram) lead ads | `META_LEADS_PROVIDER` (`none`, `graph`), `META_APP_SECRET`, `META_VERIFY_TOKEN`, `META_GRAPH_VERSION`; Page id and token per source, in the app | `none` (shows "not connected"), `graph` (built, Milestone 2.7b) | A free Meta app; webhook `/api/v1/ingest/meta-lead-ads`; Page tokens stored encrypted with `SECRETS_KEY` | |
 | Lead sources: CSV | none | CSV import built (free, no account needed) | CSV import (also the way in for portal exports) | |
 
+Notification emails (SLA alerts and, from the marketing module on, approvals and alerts) go through the notification outbox (ADR 0031): five tries with growing waits, never sent twice. With `EMAIL_PROVIDER=log` each one is recorded as Skipped ("Email is not connected"), not Sent, and the notice still shows in the app.
+
 Costs and free allowances change. Check the providers' pricing pages before enabling a paid adapter. The design package lists the sources used in December 2026.
 
 ## Setting up the voice agent (ElevenLabs Agents)

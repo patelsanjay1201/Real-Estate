@@ -10,6 +10,7 @@ import * as D from './payments.dto';
 import { allocate, today, ymd } from './allocate';
 import { loadReceipt } from './receipt';
 import { syncDealStage } from '../bookings/deal-stage';
+import { emitEvent } from '../workflows/events';
 
 const person = { select: { id: true, user: { select: { fullName: true } } } } as const;
 
@@ -219,6 +220,15 @@ export class PaymentsService {
         before: { status: 'RECORDED' },
         after: { status: 'CONFIRMED', receiptNumber },
       });
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        type: 'payment.confirmed',
+        leadId: b.leadId,
+        entityType: 'payment',
+        entityId: id,
+        data: { bookingId: p.bookingId, amountMinor: p.amountMinor.toString(), currency: p.currency },
+        actorId: ctx.membershipId,
+      });
       await this.syncDeal(tx, ctx, p.bookingId, `Payment RCPT-${receiptNumber} confirmed`);
       return after;
     });
@@ -373,6 +383,16 @@ export class PaymentsService {
         amountMinor: r.amountMinor.toString(),
         currency: r.currency,
         reference,
+      });
+      const booking = await tx.booking.findUniqueOrThrow({ where: { id: r.bookingId }, select: { leadId: true } });
+      await emitEvent(tx, {
+        organizationId: ctx.organizationId,
+        type: 'refund.paid',
+        leadId: booking.leadId,
+        entityType: 'refund',
+        entityId: id,
+        data: { bookingId: r.bookingId, amountMinor: r.amountMinor.toString(), currency: r.currency },
+        actorId: ctx.membershipId,
       });
       await this.audit.record(tx, ctx, {
         action: 'refund.paid',

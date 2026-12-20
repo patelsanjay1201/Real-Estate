@@ -232,6 +232,8 @@ export class MetaLeadsService implements OnApplicationBootstrap, OnModuleDestroy
       externalRef,
       payload,
       meta,
+      // Placed at the time the person submitted the form, so a lead that waited out a Meta outage keeps its place.
+      occurredAt: submittedAt(lead.created_time, now),
     });
     await finish('DONE', { intakeId: r.intakeId });
     return 'done';
@@ -321,4 +323,15 @@ function readFields(lead: MetaLead): Map<string, string> {
 function label(id: string) {
   const s = id.replace(/[_.-]+/g, ' ').trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Meta's created_time (ISO 8601 or Unix seconds), if it is a real time no later than now. */
+export function submittedAt(v: string | number | undefined, now: Date): Date | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  const d =
+    typeof v === 'number' || /^\d+$/.test(String(v))
+      ? new Date(Number(v) * 1000)
+      : new Date(String(v).replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+  if (Number.isNaN(d.getTime())) return undefined;
+  return d.getTime() > now.getTime() ? undefined : d;
 }
