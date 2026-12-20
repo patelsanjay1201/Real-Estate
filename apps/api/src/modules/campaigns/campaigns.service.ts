@@ -127,6 +127,7 @@ export class CampaignsService {
       if (ownerId !== ctx.membershipId) ownerId = await this.checkOwner(tx, ctx, ownerId);
       this.checkDates(dto.startDate ?? null, dto.endDate ?? null);
       const code = dto.code !== undefined ? this.validCode(dto.code) : await this.freeCode(tx, ctx.organizationId, dto.name);
+      await this.checkFree(tx, ctx, { code, companyId: dto.companyId, name: dto.name });
       const campaign = await tx.campaign
         .create({
           data: {
@@ -200,6 +201,12 @@ export class CampaignsService {
           throw businessRule('CAMPAIGN_ENDED', 'A running campaign cannot end in the past; complete it instead');
         }
       }
+      await this.checkFree(tx, ctx, {
+        id,
+        code: dto.code === undefined ? undefined : this.validCode(dto.code),
+        companyId,
+        name: dto.name ?? before.name,
+      });
       const after = await tx.campaign
         .update({
           where: { id: before.id },
@@ -403,6 +410,17 @@ export class CampaignsService {
     const m = await tx.membership.findFirst({ where: { organizationId: ctx.organizationId, id: ownerId, status: 'ACTIVE' } });
     if (!m) throw businessRule('INVALID_OWNER', 'The owner must be an active member');
     return m.id;
+  }
+
+  /** Codes are unique in the organization and names in the company; the unique indexes back this up. */
+  private async checkFree(tx: Tx, ctx: TenantContext, c: { id?: string; code?: string; companyId: string; name: string }) {
+    const not = c.id ? { id: { not: c.id } } : {};
+    if (c.code && (await tx.campaign.count({ where: { organizationId: ctx.organizationId, code: c.code, ...not } }))) {
+      throw conflict('CODE_TAKEN', 'Another campaign already uses this code');
+    }
+    if (await tx.campaign.count({ where: { organizationId: ctx.organizationId, companyId: c.companyId, name: c.name, ...not } })) {
+      throw conflict('NAME_TAKEN', 'The company already has a campaign with this name');
+    }
   }
 
   private checkDates(start: string | null, end: string | null) {
