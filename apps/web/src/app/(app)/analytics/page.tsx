@@ -166,7 +166,7 @@ function Report({ data: d, busy }: { data: Overview; busy: boolean }) {
           ) : (
             <Table
               caption="Leads by source"
-              head={['Source', 'Leads', 'Qualified', 'Visited', 'Booked', 'Booked %']}
+              head={['Source', 'Leads', 'Qualified', 'Visited', 'Booked', 'Booked %', 'Merged']}
               rows={d.sources.map((s) => [
                 SOURCES[s.source] ?? s.source,
                 s.leads,
@@ -174,12 +174,13 @@ function Report({ data: d, busy }: { data: Overview; busy: boolean }) {
                 s.visited,
                 s.booked,
                 pct(s.booked, s.leads),
+                s.merged,
               ])}
             />
           )}
           <p className="mt-2 text-xs text-slate-500">
-            Every inquiry counts under the source it came from, including leads later merged into another lead, so these totals can be higher
-            than the funnel.
+            Each person counts once, under the source of the lead they are on now, so the Leads column adds up to the funnel. Merged shows
+            inquiries from that source that were merged into another lead: the source still gets the credit, without counting the person twice.
           </p>
         </Card>
         <Card>
@@ -189,8 +190,8 @@ function Report({ data: d, busy }: { data: Overview; busy: boolean }) {
           ) : (
             <Table
               caption="Top campaigns"
-              head={['Campaign', 'Source', 'Leads', 'Booked']}
-              rows={d.campaigns.map((c) => [c.campaign, SOURCES[c.source] ?? c.source, c.leads, c.booked])}
+              head={['Campaign', 'Source', 'Leads', 'Booked', 'Merged']}
+              rows={d.campaigns.map((c) => [c.campaign, SOURCES[c.source] ?? c.source, c.leads, c.booked, c.merged])}
             />
           )}
         </Card>
@@ -310,11 +311,11 @@ function downloadCsv(d: Overview, from: string, to: string) {
     ['Funnel', 'Leads'],
     ...Object.entries(d.funnel).map(([k, v]) => [k, v]),
     [],
-    ['Source', 'Leads', 'Qualified', 'Visited', 'Booked'],
-    ...d.sources.map((s) => [SOURCES[s.source] ?? s.source, s.leads, s.qualified, s.visited, s.booked]),
+    ['Source', 'Leads', 'Qualified', 'Visited', 'Booked', 'Merged'],
+    ...d.sources.map((s) => [SOURCES[s.source] ?? s.source, s.leads, s.qualified, s.visited, s.booked, s.merged]),
     [],
-    ['Campaign', 'Source', 'Leads', 'Booked'],
-    ...d.campaigns.map((c) => [c.campaign, SOURCES[c.source] ?? c.source, c.leads, c.booked]),
+    ['Campaign', 'Source', 'Leads', 'Booked', 'Merged'],
+    ...d.campaigns.map((c) => [c.campaign, SOURCES[c.source] ?? c.source, c.leads, c.booked, c.merged]),
     [],
     ['Open pipeline stage', 'Leads now'],
     ...d.pipeline.map((p) => [p.name, p.leads]),

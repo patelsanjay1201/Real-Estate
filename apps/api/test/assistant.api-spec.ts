@@ -332,6 +332,26 @@ describe('AI business assistant', () => {
       expect(ollama.toolResults()[0].content).toContain('"summary":"');
     });
 
+    it('counts a merged lead once in the sources it reports, and names the merged-away source apart', async () => {
+      const meta = await newLead(org.token, 'Sneha Merge', { source: 'META_ADS' });
+      const call = await newLead(org.token, 'Sneha Merge Call', { source: 'INCOMING_CALL' });
+      await t.http().post(`${api}/leads/${call}/merge`).auth(org.token, bearer).send({ otherLeadId: meta }).expect(200);
+      ollama.replies.push({ toolCalls: [{ name: 'analytics_overview', arguments: { period: 'this_month' } }] }, { content: 'Done.' });
+      const a = answerOf(await ask(org.token, 'How many leads came in this month, and from which sources?').expect(201));
+      const result = a.toolCalls[0].result as {
+        summary: string;
+        funnel: { created: number };
+        sources: { leads: number; merged: number }[];
+      };
+      // The per-source numbers in the summary add up to the leads that came in (the demo said 11 but listed 12).
+      const bySource = /By source: ([^.]*)\./.exec(result.summary)![1];
+      const listed = bySource.split(', ').reduce((n, part) => n + Number(part.split(' ').at(-1)), 0);
+      expect(listed).toBe(result.funnel.created);
+      expect(result.sources.reduce((n, x) => n + x.leads, 0)).toBe(result.funnel.created);
+      // The merged inquiry keeps its source, reported separately and not counted again.
+      expect(result.summary).toContain('1 inquiry merged into another lead (not counted again): Meta Ads 1.');
+    });
+
     it('describes projects, tasks and leads in plain words', async () => {
       ollama.replies.push(
         {

@@ -32,11 +32,6 @@ const REACHED = {
   bookingRequested: reachedBooking,
 } satisfies Record<string, Prisma.LeadWhereInput>;
 
-/** A lead reached `cond` itself or, once merged, through the lead it was merged into. */
-const viaSurvivor = (cond: Prisma.LeadWhereInput): Prisma.LeadWhereInput => ({
-  OR: [{ AND: [{ mergedIntoId: null }, cond] }, { mergedIntoId: { not: null }, mergedInto: cond }],
-});
-
 /** The value at fraction q (0..1) of sorted numbers, nearest rank. */
 export function percentile(sorted: number[], q: number): number | null {
   if (!sorted.length) return null;
@@ -68,13 +63,14 @@ export class AnalyticsService {
       const visible: Prisma.LeadWhereInput = { AND: [{ organizationId: ctx.organizationId, mergedIntoId: null }, scope] };
       const leads: Prisma.LeadWhereInput = q.projectId ? { AND: [visible, { projectId: q.projectId }] } : visible;
       const cohort: Prisma.LeadWhereInput = { AND: [leads, { createdAt: { gte: start, lt: end } }] };
-      // Sources and campaigns count every inquiry, including leads later merged into another (F-09):
-      // a merged lead is visible when its survivor is, and is credited with how far its survivor got.
+      // Sources and campaigns count each person once, like the funnel, so their totals add up to it.
+      // A lead later merged into another keeps its own source and campaign and is listed under them as
+      // `merged` (F-09), not as another lead. It is visible when the lead it was merged into is.
       const survivor: Prisma.LeadWhereInput = { AND: [{ mergedIntoId: null }, scope] };
-      const inquiries: Prisma.LeadWhereInput = {
+      const mergedAway: Prisma.LeadWhereInput = {
         AND: [
           { organizationId: ctx.organizationId, createdAt: { gte: start, lt: end } },
-          { OR: [survivor, { mergedIntoId: { not: null }, mergedInto: survivor }] },
+          { mergedIntoId: { not: null }, mergedInto: survivor },
           ...(q.projectId ? [{ OR: [{ projectId: q.projectId }, { projectId: null, mergedInto: { projectId: q.projectId } }] }] : []),
         ],
       };
@@ -82,8 +78,8 @@ export class AnalyticsService {
 
       const [funnel, sources, campaigns, response, pipeline, team, sales, visits] = await Promise.all([
         this.funnel(tx, cohort),
-        this.bySource(tx, inquiries),
-        this.byCampaign(tx, inquiries),
+        this.bySource(tx, cohort, mergedAway),
+        this.byCampaign(tx, cohort, mergedAway),
         this.response(tx, cohort),
         this.pipeline(tx, ctx, leads),
         this.team(tx, ctx, cohort),
@@ -124,45 +120,59 @@ export class AnalyticsService {
     return { created, contacted, qualified, visitScheduled, visitCompleted, bookingRequested, booked };
   }
 
-  private async bySource(tx: Tx, cohort: Prisma.LeadWhereInput) {
-    const group = (extra: Prisma.LeadWhereInput) =>
-      tx.lead.groupBy({ by: ['source'], where: { AND: [cohort, viaSurvivor(extra)] }, _count: { _all: true } });
-    const [all, qualified, visited, booked] = await Promise.all([
-      group({}),
-      group(REACHED.qualified),
-      group(REACHED.visitCompleted),
-      group({ bookings: { some: BOOKED } }),
+  /**
+   * Leads in the period by the source they came from. `leads` counts each person once (the lead that
+   * survived a merge), so the rows add up to the funnel's `created`; `merged` counts inquiries from that
+   * source that were merged into another lead, so the source that brought them in is still credited.
+   */
+  private async bySource(tx: Tx, cohort: Prisma.LeadWhereInput, mergedAway: Prisma.LeadWhereInput) {
+    const group = (where: Prisma.LeadWhereInput) => tx.lead.groupBy({ by: ['source'], where, _count: { _all: true } });
+    const reached = (extra: Prisma.LeadWhereInput) => group({ AND: [cohort, extra] });
+    const [all, qualified, visited, booked, merged] = await Promise.all([
+      group(cohort),
+      reached(REACHED.qualified),
+      reached(REACHED.visitCompleted),
+      reached({ bookings: { some: BOOKED } }),
+      group(mergedAway),
     ]);
     const of = (rows: typeof all, source: string) => rows.find((r) => r.source === source)?._count._all ?? 0;
-    return all
-      .map((r) => ({
-        source: r.source,
-        leads: r._count._all,
-        qualified: of(qualified, r.source),
-        visited: of(visited, r.source),
-        booked: of(booked, r.source),
+    const sources = [...new Set([...all, ...merged].map((r) => r.source))];
+    return sources
+      .map((source) => ({
+        source,
+        leads: of(all, source),
+        qualified: of(qualified, source),
+        visited: of(visited, source),
+        booked: of(booked, source),
+        merged: of(merged, source),
       }))
-      .sort((a, b) => b.leads - a.leads || a.source.localeCompare(b.source));
+      .sort((a, b) => b.leads - a.leads || b.merged - a.merged || a.source.localeCompare(b.source));
   }
 
-  private async byCampaign(tx: Tx, cohort: Prisma.LeadWhereInput) {
-    const where: Prisma.LeadWhereInput = { AND: [cohort, { campaign: { not: null } }] };
-    const [all, booked] = await Promise.all([
-      tx.lead.groupBy({ by: ['campaign', 'source'], where, _count: { _all: true } }),
-      tx.lead.groupBy({
-        by: ['campaign', 'source'],
-        where: { AND: [where, viaSurvivor({ bookings: { some: BOOKED } })] },
-        _count: { _all: true },
-      }),
+  /** Top campaigns, counted like sources: `leads` once per person, `merged` for inquiries merged into another lead. */
+  private async byCampaign(tx: Tx, cohort: Prisma.LeadWhereInput, mergedAway: Prisma.LeadWhereInput) {
+    const withCampaign: Prisma.LeadWhereInput = { campaign: { not: null } };
+    const group = (where: Prisma.LeadWhereInput) =>
+      tx.lead.groupBy({ by: ['campaign', 'source'], where: { AND: [where, withCampaign] }, _count: { _all: true } });
+    const [all, booked, merged] = await Promise.all([
+      group(cohort),
+      group({ AND: [cohort, { bookings: { some: BOOKED } }] }),
+      group(mergedAway),
     ]);
-    return all
-      .map((r) => ({
+    type Row = (typeof all)[number];
+    const key = (r: Row) => JSON.stringify([r.campaign, r.source]);
+    const of = (rows: Row[], k: string) => rows.find((r) => key(r) === k)?._count._all ?? 0;
+    const rows = new Map<string, Row>();
+    for (const r of [...all, ...merged]) if (!rows.has(key(r))) rows.set(key(r), r);
+    return [...rows.entries()]
+      .map(([k, r]) => ({
         campaign: r.campaign!,
         source: r.source,
-        leads: r._count._all,
-        booked: booked.find((b) => b.campaign === r.campaign && b.source === r.source)?._count._all ?? 0,
+        leads: of(all, k),
+        booked: of(booked, k),
+        merged: of(merged, k),
       }))
-      .sort((a, b) => b.leads - a.leads || a.campaign.localeCompare(b.campaign))
+      .sort((a, b) => b.leads - a.leads || b.merged - a.merged || a.campaign.localeCompare(b.campaign))
       .slice(0, 20);
   }
 
