@@ -240,6 +240,13 @@ model Membership {
   notifications          Notification[]
   campaignsOwned         Campaign[]              @relation("CampaignOwner")
   campaignsCreated       Campaign[]              @relation("CampaignCreator")
+  socialAccountsLinked   SocialAccount[]         @relation("SocialAccountConnector")
+  socialAccountPosts     SocialAccountPoster[]
+  mediaUploaded          MediaAsset[]            @relation("MediaUploader")
+  socialPostsAuthored    SocialPost[]            @relation("SocialPostAuthor")
+  socialPostsSubmitted   SocialPost[]            @relation("SocialPostSubmitter")
+  socialPostsDecided     SocialPost[]            @relation("SocialPostDecider")
+  festivalsConfirmed     FestivalDay[]           @relation("FestivalConfirmer")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -503,7 +510,7 @@ model Project {
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int           @default(0)
 
-  company         Company          @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
+  company         Company                @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
   towers          Tower[]
   unitTypes       UnitType[]
   units           Unit[]
@@ -514,6 +521,10 @@ model Project {
   siteVisits      SiteVisit[]
   bookings        Booking[]
   campaigns       Campaign[]
+  socialAccounts  SocialAccountProject[]
+  media           MediaAsset[]
+  socialPosts     SocialPost[]
+  complianceRules ComplianceRule[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -2361,6 +2372,8 @@ model Campaign {
   externalRefs CampaignExternalRef[]
   touches      LeadTouch[]
   sources      IntakeSource[]
+  media        MediaAsset[]
+  socialPosts  SocialPost[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -2440,4 +2453,358 @@ model MarketingSettings {
 
   @@unique([organizationId, id])
   @@map("marketing_settings")
+}
+
+// ─── Social accounts, media and scheduled posts (Milestone M2, ADR 0035) ─────
+
+enum SocialPlatform {
+  FACEBOOK_PAGE
+  INSTAGRAM
+}
+
+enum SocialAccountStatus {
+  CONNECTED
+  /// The token stopped working (expired, revoked or missing a permission). Posts to it are held.
+  NEEDS_RECONNECT
+  /// Taken off on purpose. The token is deleted; the row stays for history.
+  DISCONNECTED
+}
+
+enum SocialConnectMethod {
+  FACEBOOK_LOGIN
+  /// A Page token pasted by an admin, for testing.
+  PASTED_TOKEN
+}
+
+/// A Facebook Page or Instagram professional account the organization publishes to. The token is the
+/// Page token (an Instagram account publishes with its linked Page's token), sealed with SECRETS_KEY and
+/// bound to this row.
+model SocialAccount {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  organizationId     String              @map("organization_id") @db.Uuid
+  platform           SocialPlatform
+  /// The Page id, or the Instagram user id.
+  externalId         String              @map("external_id")
+  name               String
+  /// Instagram user name (without @).
+  username           String?
+  /// For an Instagram account, the id of the Facebook Page it is linked to.
+  pageExternalId     String?             @map("page_external_id")
+  tokenCiphertext    String?             @map("token_ciphertext")
+  /// Null when Meta says the token does not expire (a Page token from a long-lived user token).
+  tokenExpiresAt     DateTime?           @map("token_expires_at") @db.Timestamptz(3)
+  grantedPermissions String[]            @default([]) @map("granted_permissions")
+  status             SocialAccountStatus @default(CONNECTED)
+  statusReason       String?             @map("status_reason")
+  connectMethod      SocialConnectMethod @map("connect_method")
+  /// The Facebook user who granted access through Facebook Login, to revoke on disconnect.
+  facebookUserId     String?             @map("facebook_user_id")
+  lastCheckedAt      DateTime?           @map("last_checked_at") @db.Timestamptz(3)
+  connectedById      String?             @map("connected_by_id") @db.Uuid
+  connectedAt        DateTime            @default(now()) @map("connected_at") @db.Timestamptz(3)
+  disconnectedAt     DateTime?           @map("disconnected_at") @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version            Int                 @default(0)
+
+  connectedBy Membership?            @relation("SocialAccountConnector", fields: [organizationId, connectedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  projects    SocialAccountProject[]
+  posters     SocialAccountPoster[]
+  targets     SocialPostTarget[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, platform, externalId])
+  @@index([organizationId, status])
+  @@map("social_accounts")
+}
+
+/// The projects an account serves. None: it serves every project.
+model SocialAccountProject {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  accountId      String   @map("account_id") @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account SocialAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project       @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, accountId, projectId])
+  @@map("social_account_projects")
+}
+
+/// Who may post to an account. None: anyone with social:publish.
+model SocialAccountPoster {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  accountId      String   @map("account_id") @db.Uuid
+  memberId       String   @map("member_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account SocialAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  member  Membership    @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, accountId, memberId])
+  @@map("social_account_posters")
+}
+
+/// An image in the media library. Meta fetches the JPEG copy through a signed, expiring link.
+model MediaAsset {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  storageProvider String             @map("storage_provider")
+  storageKey      String             @map("storage_key")
+  /// The JPEG copy (Instagram takes JPEG only), with orientation applied and metadata removed.
+  jpegKey         String             @map("jpeg_key")
+  jpegSizeBytes   Int                @map("jpeg_size_bytes")
+  originalName    String             @map("original_name")
+  contentType     String             @map("content_type")
+  sizeBytes       Int                @map("size_bytes")
+  width           Int
+  height          Int
+  /// SHA-256 of the uploaded bytes. One copy of a file per organization.
+  checksum        String
+  scanStatus      DocumentScanStatus @map("scan_status")
+  scanEngine      String?            @map("scan_engine")
+  scannedAt       DateTime?          @map("scanned_at") @db.Timestamptz(3)
+  projectId       String?            @map("project_id") @db.Uuid
+  campaignId      String?            @map("campaign_id") @db.Uuid
+  /// For example elevation, interior, amenity, festival.
+  category        String?
+  /// Who owns the image and on what terms it may be used.
+  rightsOwner     String?            @map("rights_owner")
+  licence         String?
+  consentNote     String?            @map("consent_note")
+  archived        Boolean            @default(false)
+  uploadedById    String?            @map("uploaded_by_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int                @default(0)
+
+  project    Project?          @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  campaign   Campaign?         @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy Membership?       @relation("MediaUploader", fields: [organizationId, uploadedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  posts      SocialPostMedia[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, checksum])
+  @@index([organizationId, archived])
+  @@map("media_assets")
+}
+
+enum ComplianceRuleKind {
+  /// The caption must contain this text (a disclaimer, for example).
+  REQUIRED_TEXT
+  /// The caption must not contain this word or phrase (for example "guaranteed returns").
+  BANNED_WORDS
+  /// The caption must contain this RERA registration number (in addition to the project's own).
+  RERA_NUMBER
+}
+
+/// The organization's own checks on post captions (not Meta's). A rule with a project applies to posts for
+/// that project; without one, to every post.
+model ComplianceRule {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  projectId      String?            @map("project_id") @db.Uuid
+  kind           ComplianceRuleKind
+  value          String
+  active         Boolean            @default(true)
+  createdById    String?            @map("created_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project Project? @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, active])
+  @@map("compliance_rules")
+}
+
+/// A festival on a date in a given year, entered (confirmed) by a person; dates are never guessed.
+model FestivalDay {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String
+  date           DateTime  @db.Date
+  year           Int
+  /// Days before the festival to remind the marketing team when no post is scheduled; 0 switches it off.
+  reminderDays   Int       @default(14) @map("reminder_days")
+  confirmedById  String?   @map("confirmed_by_id") @db.Uuid
+  confirmedAt    DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  /// Set when the reminder went out, so it goes once.
+  remindedAt     DateTime? @map("reminded_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  confirmedBy Membership?  @relation("FestivalConfirmer", fields: [organizationId, confirmedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  posts       SocialPost[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name, year])
+  @@index([organizationId, date])
+  @@map("festival_days")
+}
+
+enum SocialApprovalMode {
+  /// Every post needs a second person's approval (the default).
+  ALWAYS
+  /// Only posts that name a project, or mention a price or offer.
+  PROJECT_OR_PRICE
+  /// Only posts that mention a price or offer, which always need approval.
+  PRICE_ONLY
+}
+
+/// Social publishing settings. One row per organization; defaults apply until it is saved.
+model SocialSettings {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  organizationId     String             @unique @map("organization_id") @db.Uuid
+  postApproval       SocialApprovalMode @default(ALWAYS) @map("post_approval")
+  /// How late a post may still go out on its own; later ones wait for a person.
+  latePublishMinutes Int                @default(120) @map("late_publish_minutes")
+  /// Tries per account before a post is marked failed (waits of 1, 2, 4 ... up to 30 minutes).
+  publishMaxAttempts Int                @default(6) @map("publish_max_attempts")
+  updatedById        String?            @map("updated_by_id") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version            Int                @default(0)
+
+  @@unique([organizationId, id])
+  @@map("social_settings")
+}
+
+enum SocialPostStatus {
+  DRAFT
+  WAITING_APPROVAL
+  /// Approved (or needing no approval) and waiting for its time.
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  /// Some accounts published, others failed or were held.
+  PARTLY_PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+/// An image or carousel post to one or more accounts at one moment (stored in UTC).
+model SocialPost {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  projectId        String?          @map("project_id") @db.Uuid
+  campaignId       String?          @map("campaign_id") @db.Uuid
+  festivalId       String?          @map("festival_id") @db.Uuid
+  caption          String
+  /// A different caption for each platform; null uses the main caption.
+  captionFacebook  String?          @map("caption_facebook")
+  captionInstagram String?          @map("caption_instagram")
+  /// Without the #; added to the end of the caption when published.
+  hashtags         String[]         @default([])
+  scheduledAt      DateTime         @map("scheduled_at") @db.Timestamptz(3)
+  status           SocialPostStatus @default(DRAFT)
+  /// Whether a second person must approve it (from the settings, or always for prices and offers).
+  needsApproval    Boolean          @default(true) @map("needs_approval")
+  /// The caption mentions a price, discount or offer.
+  offerDetected    Boolean          @default(false) @map("offer_detected")
+  authorId         String           @map("author_id") @db.Uuid
+  /// Who last submitted it (or changed it after submitting). The approver must be someone else.
+  submittedById    String?          @map("submitted_by_id") @db.Uuid
+  submittedAt      DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  decidedById      String?          @map("decided_by_id") @db.Uuid
+  decidedAt        DateTime?        @map("decided_at") @db.Timestamptz(3)
+  decisionNote     String?          @map("decision_note")
+  /// The approval setting and compliance rules in force when it was submitted, and the check results.
+  ruleSnapshot     Json?            @map("rule_snapshot")
+  cancelledAt      DateTime?        @map("cancelled_at") @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version          Int              @default(0)
+
+  project     Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  campaign    Campaign?          @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  festival    FestivalDay?       @relation(fields: [organizationId, festivalId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  author      Membership         @relation("SocialPostAuthor", fields: [organizationId, authorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  submittedBy Membership?        @relation("SocialPostSubmitter", fields: [organizationId, submittedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy   Membership?        @relation("SocialPostDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  media       SocialPostMedia[]
+  targets     SocialPostTarget[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, scheduledAt])
+  @@index([organizationId, status])
+  @@map("social_posts")
+}
+
+/// The images of a post, in order (one image, or a carousel of up to 10).
+model SocialPostMedia {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  postId         String @map("post_id") @db.Uuid
+  mediaId        String @map("media_id") @db.Uuid
+  position       Int
+
+  post  SocialPost @relation(fields: [organizationId, postId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  media MediaAsset @relation(fields: [organizationId, mediaId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, postId, position])
+  @@unique([organizationId, postId, mediaId])
+  @@map("social_post_media")
+}
+
+enum SocialTargetStatus {
+  /// The post is not approved yet.
+  WAITING
+  /// Due at its next attempt time.
+  QUEUED
+  /// A publisher holds it (lease) and is talking to Meta.
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  /// Waiting for a person: the account is disconnected or needs reconnecting, or the post is past its late window.
+  HELD
+  /// Meta may have published it but the result was not saved; a person checks before anything is retried.
+  CHECK_NEEDED
+  CANCELLED
+}
+
+/// One account a post goes to, with its own result.
+model SocialPostTarget {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  organizationId   String             @map("organization_id") @db.Uuid
+  postId           String             @map("post_id") @db.Uuid
+  accountId        String             @map("account_id") @db.Uuid
+  platform         SocialPlatform
+  status           SocialTargetStatus @default(WAITING)
+  /// Fixed for the target's life; never sent twice to Meta as two posts.
+  idempotencyKey   String             @map("idempotency_key") @db.Uuid
+  /// Instagram: the media container to publish.
+  metaContainerId  String?            @map("meta_container_id")
+  /// Carousel items: Instagram child containers or Facebook unpublished photo ids, saved as each is made.
+  metaChildIds     String[]           @default([]) @map("meta_child_ids")
+  metaPostId       String?            @map("meta_post_id")
+  permalink        String?
+  attempts         Int                @default(0)
+  nextAttemptAt    DateTime?          @map("next_attempt_at") @db.Timestamptz(3)
+  leaseUntil       DateTime?          @map("lease_until") @db.Timestamptz(3)
+  leaseToken       String?            @map("lease_token") @db.Uuid
+  /// When the current publish attempt started, to find a post Meta made but we did not save.
+  attemptStartedAt DateTime?          @map("attempt_started_at") @db.Timestamptz(3)
+  lastError        String?            @map("last_error")
+  publishedAt      DateTime?          @map("published_at") @db.Timestamptz(3)
+  /// Published by a person in the Meta app and marked here.
+  manual           Boolean            @default(false)
+  markedById       String?            @map("marked_by_id") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  post    SocialPost    @relation(fields: [organizationId, postId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  account SocialAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, postId, accountId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, nextAttemptAt])
+  @@map("social_post_targets")
 }

@@ -40,6 +40,7 @@ import { RolesModule } from './modules/roles/roles.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
+import { SocialModule } from './modules/social/social.module';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { CampaignsModule } from './modules/campaigns/campaigns.module';
     NotificationsModule,
     ApprovalsModule,
     CampaignsModule,
+    SocialModule,
     AuthModule,
     OrganizationModule,
     MembersModule,

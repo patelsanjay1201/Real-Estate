@@ -122,6 +122,32 @@ export class Env {
   VOICE_PROVIDER = 'none';
 
   /**
+   * none | graph. Scheduled Facebook and Instagram posts (ADR 0035): graph connects Pages through
+   * Facebook Login and publishes with each Page's token. Needs META_APP_ID, META_APP_SECRET and
+   * PUBLIC_API_URL (a public https address Meta can fetch images from).
+   */
+  @IsIn(['none', 'graph'])
+  SOCIAL_PROVIDER = 'none';
+
+  /** The Meta app's App ID, for Facebook Login. */
+  @ValidateIf((e: Env) => e.SOCIAL_PROVIDER === 'graph')
+  @Matches(/^\d{5,30}$/, { message: 'META_APP_ID is the numeric App ID from the Meta app dashboard' })
+  META_APP_ID?: string;
+
+  /**
+   * The API's public https address (for example https://api.example.com or a tunnel while testing).
+   * Meta fetches post images from signed links under it. Without it posts cannot be published.
+   */
+  @IsOptional()
+  @Matches(/^https?:\/\/[^\s/]+(\/[^\s]*)?$/, { message: 'PUBLIC_API_URL must be an http(s) address without spaces' })
+  PUBLIC_API_URL?: string;
+
+  /** Largest image upload for the media library, in megabytes. */
+  @Type(() => Number)
+  @IsInt()
+  MEDIA_MAX_MB = 20;
+
+  /**
    * none | ollama. The language model for AI suggestions (lead qualification). ollama runs locally and
    * is free; lead details never leave your server with it.
    */
@@ -208,7 +234,7 @@ export class Env {
   DOCUMENT_MAX_MB = 15;
 
   /** The Meta app's App Secret: checks the X-Hub-Signature-256 of every webhook call. */
-  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph' || e.WHATSAPP_PROVIDER === 'cloud')
+  @ValidateIf((e: Env) => e.META_LEADS_PROVIDER === 'graph' || e.WHATSAPP_PROVIDER === 'cloud' || e.SOCIAL_PROVIDER === 'graph')
   @IsString()
   @MinLength(16)
   META_APP_SECRET?: string;

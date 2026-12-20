@@ -28,3 +28,9 @@ process.env.LLM_TIMEOUT_SECONDS ??= '5';
 process.env.STORAGE_PROVIDER ??= 'local';
 process.env.STORAGE_LOCAL_DIR ??= `${tmpdir()}/reos-test-documents`;
 process.env.DOCUMENT_MAX_MB ??= '2';
+// Scheduled Facebook and Instagram posts (M2): the same Meta stand-in port; the social suite serves the
+// API on PUBLIC_API_URL so the stand-in can fetch images through their signed links.
+process.env.SOCIAL_PROVIDER ??= 'graph';
+process.env.META_APP_ID ??= '1234567890123';
+process.env.PUBLIC_API_URL ??= 'http://127.0.0.1:47815';
+process.env.MEDIA_MAX_MB ??= '5';
