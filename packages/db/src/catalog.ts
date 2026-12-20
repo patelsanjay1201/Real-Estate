@@ -60,6 +60,10 @@ export const PERMISSIONS = {
   'campaign:read': 'View marketing campaigns within your data scope, their ad ids, channels and attribution settings',
   'campaign:manage': 'Create, edit, start, pause and archive campaigns, add ad ids and change channels and attribution settings (with Own scope: only your own drafts)',
   'marketing_reports:read': "See each campaign's leads, site visits, bookings and collections by first, last or assisted touch, for leads in your data scope",
+  'budget:request': 'Ask for a campaign budget, or more of it, for campaigns you can see; withdraw your own request',
+  'budget:approve': "Approve, reject or send back budget requests up to your role's approval limit; never your own request",
+  'budget:change': 'Lower an approved budget or bring its end date forward (applies at once), and confirm the change was made in Ads Manager',
+  'spend:manage': "Enter each day's ad spend for a campaign, replacing the day's earlier figure",
   'social:read': 'View the social planner: scheduled posts, their results, connected Facebook Pages and Instagram accounts, and the festival calendar',
   'social:manage': 'Prepare posts and submit them for approval, cancel them, and change festivals and compliance rules (with Own scope: only your own posts)',
   'social:approve': 'Approve posts, or send them back with a reason; never a post you wrote or last changed',
@@ -86,6 +90,7 @@ const ONBOARD: PermissionKey[] = ['onboarding:read', 'onboarding:manage'];
 const DOCS: PermissionKey[] = ['document:read', 'document:upload'];
 const PAY: PermissionKey[] = ['payment:read', 'payment:record'];
 const CAMPAIGNS: PermissionKey[] = ['campaign:read', 'campaign:manage', 'marketing_reports:read'];
+const BUDGETS: PermissionKey[] = ['budget:request', 'budget:approve', 'budget:change', 'spend:manage'];
 const SOCIAL: PermissionKey[] = ['social:read', 'social:manage', 'social:approve', 'social:publish', 'social:connect', 'media:manage'];
 /** Prepare and submit posts; approving and connecting accounts stay with managers. */
 const SOCIAL_PREPARE: PermissionKey[] = ['social:read', 'social:manage', 'social:publish', 'media:manage'];
@@ -97,7 +102,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Org Admin',
     scope: 'ORGANIZATION',
-    permissions: [...CAMPAIGNS, ...SOCIAL, 'approval_rule:manage', 'workflow:manage', 'scoring:manage', 'assistant:use', 
+    permissions: [...CAMPAIGNS, ...BUDGETS, ...SOCIAL, 'approval_rule:manage', 'workflow:manage', 'scoring:manage', 'assistant:use', 
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
       ...WORK_LEADS, ...BOOK, 'agreement:manage', ...ONBOARD, 'onboarding:configure', ...DOCS, 'document:verify', ...PAY, 'payment:approve', 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
@@ -117,15 +122,15 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
   },
   { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, ...ONBOARD, ...DOCS, ...PAY, ...OWN_TASKS] },
   { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
-  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import', 'analytics:read', ...CAMPAIGNS, ...SOCIAL] },
+  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import', 'analytics:read', ...CAMPAIGNS, ...BUDGETS, ...SOCIAL] },
   {
     key: 'marketing_executive',
     name: 'Marketing Executive',
     scope: 'OWN',
-    permissions: ['org:read', 'project:read', 'task:read', 'task:create', 'task:update', ...CAMPAIGNS, ...SOCIAL_PREPARE],
+    permissions: ['org:read', 'project:read', 'task:read', 'task:create', 'task:update', ...CAMPAIGNS, 'budget:request', ...SOCIAL_PREPARE],
   },
   { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', 'booking:read', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', ...OWN_TASKS] },
-  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', 'document:read', ...PAY, 'payment:approve', ...OWN_TASKS, 'campaign:read', 'marketing_reports:read'] },
+  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', 'document:read', ...PAY, 'payment:approve', ...OWN_TASKS, 'campaign:read', 'marketing_reports:read', 'budget:approve'] },
 ];
 
 /** Lead fields a stage can require before a lead may enter it. */
