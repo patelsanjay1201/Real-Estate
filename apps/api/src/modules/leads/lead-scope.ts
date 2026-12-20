@@ -67,7 +67,7 @@ export async function assignableMemberIds(tx: Tx, ctx: TenantContext): Promise<s
   }
 }
 
-async function teamMemberIds(tx: Tx, ctx: TenantContext): Promise<string[]> {
+export async function teamMemberIds(tx: Tx, ctx: TenantContext): Promise<string[]> {
   const teams = await tx.team.findMany({
     where: {
       organizationId: ctx.organizationId,

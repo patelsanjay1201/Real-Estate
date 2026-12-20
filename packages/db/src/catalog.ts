@@ -57,6 +57,9 @@ export const PERMISSIONS = {
   'scoring:manage': 'Train the booking-likelihood model on past leads and see how well it predicts',
   'workflow:manage': 'Build, switch on and pause automations (workflows) and see their runs',
   'approval_rule:manage': 'Set how much each role may approve (for example campaign budgets); every change is a new version',
+  'campaign:read': 'View marketing campaigns within your data scope, their ad ids, channels and attribution settings',
+  'campaign:manage': 'Create, edit, start, pause and archive campaigns, add ad ids and change channels and attribution settings (with Own scope: only your own drafts)',
+  'marketing_reports:read': "See each campaign's leads, site visits, bookings and collections by first, last or assisted touch, for leads in your data scope",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -76,6 +79,7 @@ const BOOK: PermissionKey[] = ['booking:read', 'booking:create'];
 const ONBOARD: PermissionKey[] = ['onboarding:read', 'onboarding:manage'];
 const DOCS: PermissionKey[] = ['document:read', 'document:upload'];
 const PAY: PermissionKey[] = ['payment:read', 'payment:record'];
+const CAMPAIGNS: PermissionKey[] = ['campaign:read', 'campaign:manage', 'marketing_reports:read'];
 
 /** Seeded per organization; kept in sync on every API start. Matrix: design package, section 4. */
 export const SYSTEM_ROLES: SystemRoleDef[] = [
@@ -84,7 +88,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Org Admin',
     scope: 'ORGANIZATION',
-    permissions: ['approval_rule:manage', 'workflow:manage', 'scoring:manage', 'assistant:use', 
+    permissions: [...CAMPAIGNS, 'approval_rule:manage', 'workflow:manage', 'scoring:manage', 'assistant:use', 
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
       ...WORK_LEADS, ...BOOK, 'agreement:manage', ...ONBOARD, 'onboarding:configure', ...DOCS, 'document:verify', ...PAY, 'payment:approve', 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
@@ -104,9 +108,15 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
   },
   { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, ...ONBOARD, ...DOCS, ...PAY, ...OWN_TASKS] },
   { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
-  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import', 'analytics:read'] },
+  { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import', 'analytics:read', ...CAMPAIGNS] },
+  {
+    key: 'marketing_executive',
+    name: 'Marketing Executive',
+    scope: 'OWN',
+    permissions: ['org:read', 'project:read', 'task:read', 'task:create', 'task:update', ...CAMPAIGNS],
+  },
   { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', 'booking:read', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', ...OWN_TASKS] },
-  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', 'document:read', ...PAY, 'payment:approve', ...OWN_TASKS] },
+  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', 'document:read', ...PAY, 'payment:approve', ...OWN_TASKS, 'campaign:read', 'marketing_reports:read'] },
 ];
 
 /** Lead fields a stage can require before a lead may enter it. */
@@ -151,7 +161,34 @@ export const DEFAULT_PIPELINE: StageDef[] = [
  * Marketing Manager, which works with leads for attribution and sees them masked. Kept apart from the
  * role list above so each role's line stays as it is. Org Owner already holds every permission.
  */
-const PII_MASKED_ROLES = new Set(['marketing_manager']);
+const PII_MASKED_ROLES = new Set(['marketing_manager', 'marketing_executive']);
 for (const role of SYSTEM_ROLES) {
   if (role.permissions !== ALL_PERMISSIONS && !PII_MASKED_ROLES.has(role.key)) role.permissions.push('customer:pii:read');
 }
+
+/** Campaign channels and objectives every organization starts with (ADR 0034); each can add its own and switch any off. */
+export const DEFAULT_CAMPAIGN_CHANNELS: { key: string; label: string }[] = [
+  { key: 'meta_ads', label: 'Meta Ads' },
+  { key: 'google_ads', label: 'Google Ads' },
+  { key: 'facebook_organic', label: 'Facebook (organic)' },
+  { key: 'instagram_organic', label: 'Instagram (organic)' },
+  { key: 'whatsapp', label: 'WhatsApp' },
+  { key: 'website', label: 'Website' },
+  { key: 'property_portals', label: 'Property portals' },
+  { key: 'referral', label: 'Referral' },
+  { key: 'events', label: 'Events' },
+  { key: 'print', label: 'Print' },
+  { key: 'hoardings', label: 'Hoardings' },
+  { key: 'other', label: 'Other' },
+];
+
+export const DEFAULT_CAMPAIGN_OBJECTIVES: { key: string; label: string }[] = [
+  { key: 'lead_generation', label: 'Lead generation' },
+  { key: 'website_traffic', label: 'Website traffic' },
+  { key: 'brand_awareness', label: 'Brand awareness' },
+  { key: 'messages_and_calls', label: 'Messages and calls' },
+  { key: 'project_launch', label: 'Project launch' },
+  { key: 'site_visits', label: 'Site visits' },
+  { key: 'inventory_promotion', label: 'Inventory promotion' },
+  { key: 'booking_conversion', label: 'Booking conversion' },
+];

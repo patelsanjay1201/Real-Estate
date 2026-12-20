@@ -13,6 +13,7 @@ import { toE164 } from './phone';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 import { markResponded, restartSlaOnReassign, startResponseSla } from '../sla/sla-clock';
 import { enterLead } from './lead-entry';
+import { pickableCampaign } from '../campaigns/campaign-match';
 import { cancelLeadTasks, moveLeadTasks, refreshNextFollowUp, setLeadFollowUp } from '../tasks/follow-ups';
 import { emitEvent } from '../workflows/events';
 import { SOURCE_LABELS } from '../assistant/labels';
@@ -174,6 +175,7 @@ export class LeadsService {
         ownerId = await this.checkAssignee(tx, ctx, dto.ownerId);
       }
 
+      const campaign = dto.campaignId ? await pickableCampaign(tx, ctx.organizationId, dto.campaignId) : null;
       const c = dto.contact;
       const entry = await enterLead(
         tx,
@@ -183,7 +185,8 @@ export class LeadsService {
           contact: { ...c, phone, altPhone },
           source: dto.source,
           sourceDetail: dto.sourceDetail,
-          campaign: dto.campaign,
+          campaign: dto.campaign || campaign?.name,
+          campaignId: campaign?.id ?? null,
           projectId: projectId ?? null,
           preferredUnitTypeId,
           budgetMinMinor: big(dto.budgetMinMinor),

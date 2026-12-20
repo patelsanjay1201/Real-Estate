@@ -32,6 +32,8 @@ export interface LeadEntry {
   source: LeadSource;
   sourceDetail?: string | null;
   campaign?: string | null;
+  /** A campaign record a person picked (ADR 0034), already checked to belong to the organization. */
+  campaignId?: string | null;
   /** Already checked to belong to the organization. */
   projectId: string | null;
   preferredUnitTypeId?: string | null;
@@ -122,6 +124,7 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
         event: e.touch,
         activityId: repeat.id,
         intakeSourceId: e.touch.intakeSourceId ?? null,
+        campaignId: e.campaignId ?? null,
       });
       await tx.lead.update({ where: { id: open.id }, data: { lastInteractionAt: new Date() } });
       await audit.record(
@@ -184,6 +187,7 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
     event: e.touch,
     activityId: created.id,
     intakeSourceId: e.touch.intakeSourceId ?? null,
+    campaignId: e.campaignId ?? null,
   });
   await audit.record(
     tx,
