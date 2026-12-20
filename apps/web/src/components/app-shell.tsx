@@ -16,6 +16,7 @@ const NAV = [
   { href: '/onboarding', label: 'Onboarding', permission: 'onboarding:read' },
   { href: '/payments', label: 'Payments', permission: 'payment:read' },
   { href: '/campaigns', label: 'Campaigns', permission: 'campaign:read' },
+  { href: '/social', label: 'Social planner', permission: 'social:read' },
   { href: '/analytics', label: 'Analytics', permission: 'analytics:read' },
   { href: '/assistant', label: 'Assistant', permission: 'assistant:use' },
   { href: '/leads', label: 'Leads', permission: 'lead:read' },
