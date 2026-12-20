@@ -99,7 +99,13 @@ export function isReduction(current: Change, next: Change): boolean {
 }
 
 /** The planned spend for one day of the budget. */
-export function dailyPlan(b: { type: BudgetType; approvedDailyMinor: bigint | null; approvedTotalMinor: bigint; startDate: string; endDate: string }) {
+export function dailyPlan(b: {
+  type: BudgetType;
+  approvedDailyMinor: bigint | null;
+  approvedTotalMinor: bigint;
+  startDate: string;
+  endDate: string;
+}) {
   if (b.type === 'DAILY' && b.approvedDailyMinor !== null) return b.approvedDailyMinor;
   const days = BigInt(Math.max(1, daysInclusive(b.startDate, b.endDate)));
   return b.approvedTotalMinor / days;
@@ -164,7 +170,13 @@ export function dueAlerts(b: BudgetInForce, rows: DaySpend[], s: AlertSettings):
   const base = { spentMinor: spent.toString(), approvedTotalMinor: b.approvedTotalMinor.toString(), currency: b.currency };
   for (const t of [...new Set(s.thresholds)].sort((x, y) => x - y)) {
     if (spent >= percentOf(b.approvedTotalMinor, t)) {
-      out.push({ key: `threshold:${t}`, kind: 'threshold', pause: false, title: `Spend has reached ${t}% of the approved budget`, details: { ...base, percent: t } });
+      out.push({
+        key: `threshold:${t}`,
+        kind: 'threshold',
+        pause: false,
+        title: `Spend has reached ${t}% of the approved budget`,
+        details: { ...base, percent: t },
+      });
     }
   }
   if (s.safetyBufferPercent > 0 && spent >= percentOf(b.approvedTotalMinor, 100 - s.safetyBufferPercent) && spent <= b.approvedTotalMinor) {
