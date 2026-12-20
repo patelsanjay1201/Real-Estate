@@ -11,8 +11,8 @@ export interface Overview {
     bookingRequested: number;
     booked: number;
   };
-  sources: { source: string; leads: number; qualified: number; visited: number; booked: number }[];
-  campaigns: { campaign: string; source: string; leads: number; booked: number }[];
+  sources: { source: string; leads: number; qualified: number; visited: number; booked: number; merged: number }[];
+  campaigns: { campaign: string; source: string; leads: number; booked: number; merged: number }[];
   response: {
     leadsWithDeadline: number;
     responded: number;

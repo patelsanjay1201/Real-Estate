@@ -137,13 +137,13 @@ describe('Analytics', () => {
     expect(report.funnel).toMatchObject({ created: 6, qualified: 2, visitScheduled: 2, visitCompleted: 2, bookingRequested: 1, booked: 1 });
     expect(report.funnel.contacted).toBeGreaterThanOrEqual(2);
     expect(report.sources).toEqual([
-      { source: 'WEBSITE', leads: 3, qualified: 1, visited: 1, booked: 1 },
-      { source: 'META_ADS', leads: 2, qualified: 1, visited: 1, booked: 0 },
-      { source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0 },
+      { source: 'WEBSITE', leads: 3, qualified: 1, visited: 1, booked: 1, merged: 0 },
+      { source: 'META_ADS', leads: 2, qualified: 1, visited: 1, booked: 0, merged: 0 },
+      { source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0, merged: 0 },
     ]);
     expect(report.campaigns).toEqual([
-      { campaign: 'Diwali', source: 'WEBSITE', leads: 3, booked: 1 },
-      { campaign: 'Launch', source: 'META_ADS', leads: 2, booked: 0 },
+      { campaign: 'Diwali', source: 'WEBSITE', leads: 3, booked: 1, merged: 0 },
+      { campaign: 'Launch', source: 'META_ADS', leads: 2, booked: 0, merged: 0 },
     ]);
   });
 
@@ -202,7 +202,7 @@ describe('Analytics', () => {
   it('keeps to the member’s data scope, and leaves money out without payment access', async () => {
     const mine = (await overview(analystOwn.token).expect(200)).body.data;
     expect(mine.funnel.created).toBe(1);
-    expect(mine.sources).toEqual([{ source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0 }]);
+    expect(mine.sources).toEqual([{ source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0, merged: 0 }]);
     expect(mine.sales.booked).toBe(0);
     expect(mine.team).toHaveLength(1);
     expect(mine.collections).toBeNull();
@@ -228,7 +228,7 @@ describe('Analytics', () => {
     expect(withOurProject.visits.completed).toBe(0);
   });
 
-  it('keeps a merged-away lead in source and campaign reports, credited with its survivor’s progress (F-09)', async () => {
+  it('counts a merged lead once, so sources add up to the funnel, and still credits the merged-away source (F-09)', async () => {
     const before = (await overview(org.token).expect(200)).body.data;
     const meta = await lead(exec2.token, 'META_ADS', 'Retarget');
     const call = await lead(exec.token, 'INCOMING_CALL');
@@ -236,18 +236,27 @@ describe('Analytics', () => {
     await t.http().post(`${api}/leads/${call}/merge`).auth(org.token, bearer).send({ otherLeadId: meta }).expect(200);
 
     const r = (await overview(org.token).expect(200)).body.data;
-    // One person: the funnel counts them once; each source that brought them in still counts its inquiry.
+    type Row = { source: string; leads: number; merged: number };
+    const total = (rows: Row[]) => rows.reduce((n, x) => n + x.leads, 0);
+    // One person, one lead: the funnel and the sources both count them once, under the surviving lead's source.
     expect(r.funnel.created).toBe(before.funnel.created + 1);
+    expect(total(r.sources)).toBe(r.funnel.created);
+    expect(total(before.sources)).toBe(before.funnel.created);
     expect(r.sources).toEqual(
       expect.arrayContaining([
-        { source: 'META_ADS', leads: 3, qualified: 2, visited: 1, booked: 0 },
-        { source: 'INCOMING_CALL', leads: 1, qualified: 1, visited: 0, booked: 0 },
+        { source: 'META_ADS', leads: 2, qualified: 1, visited: 1, booked: 0, merged: 1 },
+        { source: 'INCOMING_CALL', leads: 1, qualified: 1, visited: 0, booked: 0, merged: 0 },
       ]),
     );
-    expect(r.campaigns).toContainEqual({ campaign: 'Retarget', source: 'META_ADS', leads: 1, booked: 0 });
+    // The merged-away lead keeps its own source and campaign on its record.
+    const kept = await ownerTx(t, (tx) =>
+      tx.lead.findUniqueOrThrow({ where: { id: meta }, select: { source: true, campaign: true, mergedIntoId: true } }),
+    );
+    expect(kept).toEqual({ source: 'META_ADS', campaign: 'Retarget', mergedIntoId: call });
+    expect(r.campaigns).toContainEqual({ campaign: 'Retarget', source: 'META_ADS', leads: 0, booked: 0, merged: 1 });
     // A member who cannot see the surviving lead does not see the merged one either.
     const mine = (await overview(analystOwn.token).expect(200)).body.data;
-    expect(mine.sources).toEqual([{ source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0 }]);
+    expect(mine.sources).toEqual([{ source: 'WALK_IN', leads: 1, qualified: 0, visited: 0, booked: 0, merged: 0 }]);
   });
 });
 

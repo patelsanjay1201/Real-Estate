@@ -323,7 +323,8 @@ export class AssistantTools {
         name: 'analytics_overview',
         description:
           'Sales and marketing report for a period. Use it for questions like "how many leads came in this month and from which sources". ' +
-          'It returns: the lead funnel (how many leads came in, contacted, qualified, visited, booked), leads by source and by campaign, ' +
+          'It returns: the lead funnel (how many leads came in, contacted, qualified, visited, booked), leads by source and by campaign (each person counted once, so they add up to the leads that came in; ' +
+          'inquiries merged into another lead are listed separately as merged), ' +
           "first response times, open pipeline by stage, bookings and their value, site visits, collections (when the user can see payments) and each owner's numbers. " +
           'Give only from and to (and projectId to limit it to one project).',
         permissions: ['analytics:read'],
@@ -350,17 +351,27 @@ export class AssistantTools {
           const q = args as unknown as AnalyticsQuery;
           const r = await analytics.overview(ctx, q);
           const sources = r.sources.map((x) => ({ ...x, source: labelOf(SOURCE_LABELS, x.source)! }));
+          const counted = sources.filter((x) => x.leads > 0);
+          const mergedFrom = sources.filter((x) => x.merged > 0);
+          const merged = mergedFrom.reduce((n, x) => n + x.merged, 0);
           const f = r.funnel;
           const open = r.pipeline.filter((p) => p.leads > 0);
           return {
             summary:
               `${count(f.created, 'lead')} came in from ${day(q.from)} to ${day(q.to)}.` +
-              (sources.length ? ` By source: ${sources.map((x) => `${x.source} ${num(x.leads)}`).join(', ')}.` : '') +
+              (counted.length ? ` By source: ${counted.map((x) => `${x.source} ${num(x.leads)}`).join(', ')}.` : '') +
+              // Merged inquiries are not more leads: the person is already counted under the lead they were merged into.
+              (merged
+                ? ` Besides these, ${count(merged, 'inquiry', 'inquiries')} merged into another lead (not counted again): ` +
+                  `${mergedFrom.map((x) => `${x.source} ${num(x.merged)}`).join(', ')}.`
+                : '') +
               ` Of these, ${num(f.contacted)} were contacted, ${num(f.qualified)} qualified, ${num(f.visitCompleted)} visited a site and ${num(f.booked)} booked.` +
               (open.length ? ` Open leads now, by stage: ${open.map((p) => `${p.name} ${num(p.leads)}`).join(', ')}.` : ''),
             counts: [
               { noun: 'leads', n: f.created },
-              ...sources.map((x) => ({ noun: 'leads' as const, n: x.leads, label: x.source })),
+              ...counted.map((x) => ({ noun: 'leads' as const, n: x.leads, label: x.source })),
+              ...(merged ? [{ noun: 'leads' as const, n: merged, label: 'merged' }] : []),
+              ...mergedFrom.map((x) => ({ noun: 'leads' as const, n: x.merged, label: x.source })),
               { noun: 'leads', n: f.contacted, label: 'contacted' },
               { noun: 'leads', n: f.qualified, label: 'qualified' },
               { noun: 'leads', n: f.visitCompleted, label: 'visit' },
