@@ -9,10 +9,12 @@ import { SecretBox } from '../../infrastructure/secrets/secret-box';
 import { uuidv7 } from '../../common/uuid';
 import { AuditService } from '../audit/audit.service';
 import * as D from './intake.dto';
+import { pickableCampaign } from '../campaigns/campaign-match';
 
 export const SOURCE_INCLUDE = {
   project: { select: { id: true, name: true } },
   owner: { select: { id: true, status: true, user: { select: { fullName: true } } } },
+  campaignRef: { select: { id: true, code: true, name: true, status: true } },
 } satisfies Prisma.IntakeSourceInclude;
 export type SourceRow = Prisma.IntakeSourceGetPayload<{ include: typeof SOURCE_INCLUDE }>;
 
@@ -62,6 +64,7 @@ export class IntakeSourcesService {
     return this.db.tenant(ctx, async (tx) => {
       await this.checkProject(tx, ctx, dto.projectId);
       if (dto.ownerId) await this.checkOwner(tx, ctx, dto.ownerId);
+      if (dto.campaignId) await pickableCampaign(tx, ctx.organizationId, dto.campaignId);
       if (dto.kind === 'META_LEAD_ADS' && !dto.metaPageId) throw businessRule('META_PAGE_REQUIRED', 'Enter the Facebook Page id');
       if (dto.kind === 'WHATSAPP' && !dto.whatsappPhoneNumberId)
         throw businessRule('WHATSAPP_NUMBER_REQUIRED', 'Enter the WhatsApp phone number id');
@@ -82,6 +85,7 @@ export class IntakeSourcesService {
             channel: dto.channel,
             projectId: dto.projectId,
             campaign: dto.campaign || null,
+            campaignId: dto.campaignId ?? null,
             ownerId: dto.ownerId,
             allowedOrigins: normaliseOrigins(dto.allowedOrigins),
             allowedSenders: normaliseSenders(dto.allowedSenders),
@@ -117,6 +121,7 @@ export class IntakeSourcesService {
       if (expectedVersion !== undefined && before.version !== expectedVersion) throw staleVersion();
       if (dto.projectId) await this.checkProject(tx, ctx, dto.projectId);
       if (dto.ownerId) await this.checkOwner(tx, ctx, dto.ownerId);
+      if (dto.campaignId) await pickableCampaign(tx, ctx.organizationId, dto.campaignId);
       const meta = before.kind === 'META_LEAD_ADS';
       if (!meta && (dto.metaPageId !== undefined || dto.metaFormIds !== undefined || dto.metaPageToken !== undefined)) {
         throw businessRule('NOT_A_META_SOURCE', 'Page id, form ids and Page token apply only to Meta lead ads sources');
@@ -137,6 +142,7 @@ export class IntakeSourcesService {
             channel: dto.channel,
             projectId: dto.projectId,
             campaign: dto.campaign === undefined ? undefined : dto.campaign || null,
+            campaignId: dto.campaignId,
             ownerId: dto.ownerId,
             allowedOrigins: dto.allowedOrigins === undefined ? undefined : normaliseOrigins(dto.allowedOrigins),
             allowedSenders: dto.allowedSenders === undefined ? undefined : normaliseSenders(dto.allowedSenders),

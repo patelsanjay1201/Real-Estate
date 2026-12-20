@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Card, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { MATCH_LABEL } from '@/lib/campaigns';
 import { SOURCES } from '@/lib/leads';
 import { useOrgTime } from '@/lib/time';
 
@@ -14,7 +16,7 @@ interface Touch {
   source: string;
   sourceDetail: string | null;
   intakeSource: { id: string; name: string } | null;
-  campaign: { id: string | null; text: string | null };
+  campaign: { id: string | null; code: string | null; name: string | null; text: string | null; match: string | null };
   utm: { source: string | null; medium: string | null; campaign: string | null; content: string | null; term: string | null };
   ad: { platform: 'GOOGLE' | 'META'; campaignId: string | null; adSetId: string | null; adId: string | null; formId: string | null } | null;
   landingPage: string | null;
@@ -31,6 +33,7 @@ const KIND: Record<Touch['kind'], string> = { NEW_LEAD: 'New inquiry', REPEAT_IN
 
 /** Where this lead's inquiries came from (ADR 0033): every touch, with the first and the latest marked. */
 export function LeadAttribution({ leadId }: { leadId: string }) {
+  const canSeeCampaigns = useAuth().can('campaign:read');
   const time = useOrgTime();
   const [state, setState] = useState<Touches | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,10 +89,24 @@ export function LeadAttribution({ leadId }: { leadId: string }) {
                       <dd className="inline">{t.intakeSource?.name ?? t.sourceDetail}</dd>
                     </div>
                   )}
-                  {t.campaign.text && (
+                  {t.campaign.id ? (
                     <div>
                       <dt className="inline">Campaign: </dt>
-                      <dd className="inline">{t.campaign.text}</dd>
+                      <dd className="inline">
+                        {canSeeCampaigns ? (
+                          <Link href={`/campaigns/${t.campaign.id}`} className="underline">
+                            {t.campaign.name}
+                          </Link>
+                        ) : (
+                          t.campaign.name
+                        )}{' '}
+                        ({t.campaign.code}){t.campaign.match ? `, matched ${MATCH_LABEL[t.campaign.match] ?? t.campaign.match}` : ''}
+                      </dd>
+                    </div>
+                  ) : (
+                    <div>
+                      <dt className="inline">Campaign: </dt>
+                      <dd className="inline">Not attributed{t.campaign.text ? ` (text: ${t.campaign.text})` : ''}</dd>
                     </div>
                   )}
                   {tags && (

@@ -92,6 +92,10 @@ export class CreateLeadDto extends LeadFields {
   @MaxLength(200)
   sourceDetail?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) campaign?: string;
+  @ApiPropertyOptional({ description: 'The campaign record this inquiry came from (ADR 0034); its name fills campaign when that is empty' })
+  @IsOptional()
+  @IsUUID()
+  campaignId?: string;
   @ApiPropertyOptional({ description: 'Defaults to the person entering the lead' }) @IsOptional() @IsUUID() ownerId?: string;
   @ApiPropertyOptional({
     enum: ['RULES'],

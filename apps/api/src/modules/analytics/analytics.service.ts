@@ -24,7 +24,7 @@ const reachedQualified: Prisma.LeadWhereInput = {
   ],
 };
 /** A lead counts at a step when it got there or further. */
-const REACHED = {
+export const REACHED = {
   contacted: { OR: [{ respondedAt: { not: null } }, { lastInteractionAt: { not: null } }, reachedQualified] },
   qualified: reachedQualified,
   visitScheduled: reachedVisitScheduled,

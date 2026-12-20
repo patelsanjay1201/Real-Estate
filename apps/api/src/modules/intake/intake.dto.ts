@@ -60,6 +60,10 @@ export class CreateIntakeSourceDto {
   @ApiProperty({ enum: INTAKE_CHANNELS }) @IsIn(INTAKE_CHANNELS) channel!: LeadSource;
   @ApiPropertyOptional() @IsOptional() @IsUUID() projectId?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(120) campaign?: string;
+  @ApiPropertyOptional({ description: 'The campaign record its leads belong to, unless an ad id or UTM tag says otherwise' })
+  @IsOptional()
+  @IsUUID()
+  campaignId?: string;
   @ApiPropertyOptional({ description: 'Who new leads go to; leave empty for unassigned' }) @IsOptional() @IsUUID() ownerId?: string;
   @ApiPropertyOptional({ type: [String], example: ['https://www.example.com'] })
   @IsOptional()
@@ -145,6 +149,7 @@ export class UpdateIntakeSourceDto {
   @IsString()
   @MaxLength(120)
   campaign?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() campaignId?: string | null;
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() ownerId?: string | null;
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()

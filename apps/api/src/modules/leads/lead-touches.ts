@@ -1,6 +1,7 @@
 import type { LeadSource, TouchKind } from '@reos/db';
 import { uuidv7 } from '../../common/uuid';
 import type { Tx } from '../../infrastructure/prisma/prisma.service';
+import { matchCampaign } from '../campaigns/campaign-match';
 
 /** What caused a touch, and its id. The pair is unique per organization, so a resent event adds nothing. */
 export interface TouchEvent {
@@ -26,6 +27,8 @@ export interface TouchInput {
   event: TouchEvent;
   activityId: string | null;
   intakeSourceId: string | null;
+  /** A campaign a person picked for this inquiry (manual entry), already checked to belong to the organization. */
+  campaignId?: string | null;
 }
 
 const text = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -59,8 +62,24 @@ export function touchFields(a: Record<string, unknown> | null | undefined) {
 export async function recordTouch(tx: Tx, t: TouchInput): Promise<{ created: boolean; id: string | null }> {
   // NO KEY UPDATE serializes touches on one lead without conflicting with the key-share locks that
   // inserting its timeline entry (a foreign key to the lead) already holds, so two inquiries cannot deadlock.
-  await tx.$queryRaw`SELECT id FROM leads WHERE organization_id = ${t.organizationId}::uuid AND id = ${t.leadId}::uuid FOR NO KEY UPDATE`;
+  const locked = await tx.$queryRaw<{ project_id: string | null }[]>`
+    SELECT project_id FROM leads WHERE organization_id = ${t.organizationId}::uuid AND id = ${t.leadId}::uuid FOR NO KEY UPDATE`;
   const id = uuidv7();
+  const fields = touchFields(t.attribution);
+  // The campaign is found once, as the touch is written (ADR 0034), and never changes afterwards.
+  const match = await matchCampaign(tx, {
+    organizationId: t.organizationId,
+    chosenCampaignId: t.campaignId,
+    adPlatform: fields.adPlatform,
+    externalAdId: fields.externalAdId,
+    externalAdSetId: fields.externalAdSetId,
+    externalCampaignId: fields.externalCampaignId,
+    externalFormId: fields.externalFormId,
+    utmCampaign: fields.utmCampaign,
+    intakeSourceId: t.intakeSourceId,
+    campaignText: t.campaignText,
+    projectId: locked[0]?.project_id ?? null,
+  });
   const { count } = await tx.leadTouch.createMany({
     data: {
       id,
@@ -73,7 +92,9 @@ export async function recordTouch(tx: Tx, t: TouchInput): Promise<{ created: boo
       sourceDetail: t.sourceDetail?.slice(0, 200) ?? null,
       intakeSourceId: t.intakeSourceId,
       campaignText: t.campaignText?.slice(0, 200) ?? null,
-      ...touchFields(t.attribution),
+      campaignId: match?.campaignId ?? null,
+      campaignMatch: match?.match ?? null,
+      ...fields,
       eventType: t.event.type,
       eventId: t.event.id,
       activityId: t.activityId,

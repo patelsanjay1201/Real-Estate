@@ -8,11 +8,13 @@ import { useAuth } from '@/lib/auth';
 import { Lead, SOURCES } from '@/lib/leads';
 import { toMinor } from '@/lib/money';
 import { localInputToIso } from '@/lib/time';
+import { CampaignPicker, useCampaignOptions } from '@/components/campaigns/campaign-picker';
 import { useProjects, useUnitTypes } from './use-projects';
 
 export function NewLeadForm({ onCreated }: { onCreated: (lead: Lead) => void }) {
   const { can } = useAuth();
   const projects = useProjects();
+  const campaigns = useCampaignOptions();
   const [projectId, setProjectId] = useState('');
   const unitTypes = useUnitTypes(projectId);
   const [assignees, setAssignees] = useState<{ id: string; fullName: string }[]>([]);
@@ -57,6 +59,7 @@ export function NewLeadForm({ onCreated }: { onCreated: (lead: Lead) => void }) 
           source: f.get('source'),
           sourceDetail: str('sourceDetail'),
           campaign: str('campaign'),
+          campaignId: str('campaignId'),
           projectId: str('projectId'),
           preferredUnitTypeId: str('preferredUnitTypeId'),
           budgetMinMinor,
@@ -115,7 +118,14 @@ export function NewLeadForm({ onCreated }: { onCreated: (lead: Lead) => void }) 
           </Select>
         </Field>
         <Field label="Source detail" htmlFor="nl-sourceDetail" hint="Listing id, referrer, partner"><Input id="nl-sourceDetail" name="sourceDetail" maxLength={200} /></Field>
-        <Field label="Campaign" htmlFor="nl-campaign"><Input id="nl-campaign" name="campaign" maxLength={200} /></Field>
+        {campaigns && campaigns.length > 0 && (
+          <Field label="Campaign" htmlFor="nl-campaignId" hint="Credits this inquiry to the campaign in campaign reports">
+            <CampaignPicker id="nl-campaignId" name="campaignId" options={campaigns} />
+          </Field>
+        )}
+        <Field label={campaigns && campaigns.length > 0 ? 'Campaign note' : 'Campaign'} htmlFor="nl-campaign" hint={campaigns && campaigns.length > 0 ? 'Free text; the campaign name is used when empty' : undefined}>
+          <Input id="nl-campaign" name="campaign" maxLength={200} />
+        </Field>
         {assignees.length > 0 ? (
           <Field
             label="Owner"

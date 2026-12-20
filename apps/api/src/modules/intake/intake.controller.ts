@@ -37,6 +37,7 @@ const source = (s: SourceRow) => ({
   channel: s.channel,
   project: s.project,
   campaign: s.campaign,
+  campaignRecord: s.campaignRef,
   owner: s.owner ? { id: s.owner.id, fullName: s.owner.user.fullName, active: s.owner.status === 'ACTIVE' } : null,
   allowedOrigins: s.allowedOrigins,
   allowedSenders: s.allowedSenders,

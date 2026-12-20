@@ -92,6 +92,7 @@ model Company {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branches     Branch[]
   projects     Project[]
+  campaigns    Campaign[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -237,6 +238,8 @@ model Membership {
   workflowsCreated       Workflow[]
   workflowVersions       WorkflowVersion[]
   notifications          Notification[]
+  campaignsOwned         Campaign[]              @relation("CampaignOwner")
+  campaignsCreated       Campaign[]              @relation("CampaignCreator")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -280,9 +283,9 @@ model Role {
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   version        Int       @default(0)
 
-  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  permissions  RolePermission[]
-  memberships  MembershipRole[]
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  permissions   RolePermission[]
+  memberships   MembershipRole[]
   approvalRules ApprovalRule[]
 
   @@unique([organizationId, key])
@@ -510,6 +513,7 @@ model Project {
   assignmentRules AssignmentRule[]
   siteVisits      SiteVisit[]
   bookings        Booking[]
+  campaigns       Campaign[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -1012,7 +1016,10 @@ model IntakeSource {
   /// What leads from here are tagged as (Website, Landing page, a portal...).
   channel               LeadSource
   projectId             String?    @map("project_id") @db.Uuid
+  /// Legacy campaign text, kept as history. New leads are linked through campaignId (ADR 0034).
   campaign              String?
+  /// The campaign every lead from this source belongs to, unless an ad id or UTM tag says otherwise (ADR 0034).
+  campaignId            String?    @map("campaign_id") @db.Uuid
   /// Who new leads go to. Empty means unassigned (visible to organization-wide roles).
   ownerId               String?    @map("owner_id") @db.Uuid
   /// Browser origins allowed to post to a web form source, e.g. https://www.example.com. Empty allows any.
@@ -1045,13 +1052,14 @@ model IntakeSource {
   updatedAt             DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   version               Int        @default(0)
 
-  project    Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  owner      Membership?     @relation("IntakeSourceOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  intakes    LeadIntake[]
-  metaEvents MetaLeadEvent[]
-  messages   Message[]
-  calls      Call[]
-  touches    LeadTouch[]
+  project     Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  owner       Membership?     @relation("IntakeSourceOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  campaignRef Campaign?       @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  intakes     LeadIntake[]
+  metaEvents  MetaLeadEvent[]
+  messages    Message[]
+  calls       Call[]
+  touches     LeadTouch[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, name])
@@ -2240,8 +2248,10 @@ model LeadTouch {
   source             LeadSource
   sourceDetail       String?    @map("source_detail")
   intakeSourceId     String?    @map("intake_source_id") @db.Uuid
-  /// The campaign record (Milestone M1). Null until campaigns exist.
+  /// The campaign record (ADR 0034), set when the touch is written, or later by the campaign backfill. Once set it never changes.
   campaignId         String?    @map("campaign_id") @db.Uuid
+  /// How the campaign was found: MANUAL, AD_ID, UTM, SOURCE, NAME or IMPORTED.
+  campaignMatch      String?    @map("campaign_match")
   /// The campaign as text, as the lead or source carried it.
   campaignText       String?    @map("campaign_text")
   utmSource          String?    @map("utm_source")
@@ -2267,10 +2277,167 @@ model LeadTouch {
   lead         Lead          @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   contact      Contact       @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   intakeSource IntakeSource? @relation(fields: [organizationId, intakeSourceId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  campaign     Campaign?     @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([organizationId, id])
   @@unique([organizationId, eventType, eventId])
   @@unique([organizationId, activityId])
   @@index([organizationId, leadId, occurredAt])
+  @@index([organizationId, campaignId])
   @@map("lead_touches")
+}
+
+// ─── Campaigns (Milestone M1, ADR 0034) ──────────────────────────────────────
+
+enum CampaignStatus {
+  DRAFT
+  /// Reserved for budget approval (Milestone M3); nothing moves a campaign here yet.
+  WAITING_APPROVAL
+  APPROVED
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  REJECTED
+  COMPLETED
+  ARCHIVED
+}
+
+enum CampaignType {
+  PAID
+  ORGANIC
+  OFFLINE
+}
+
+enum AdPlatform {
+  META
+  GOOGLE
+}
+
+enum ExternalRefLevel {
+  CAMPAIGN
+  AD_SET
+  AD
+  LEAD_FORM
+}
+
+/// A marketing campaign of one company. Leads are linked to it only through lead touches.
+model Campaign {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  organizationId  String         @map("organization_id") @db.Uuid
+  companyId       String         @map("company_id") @db.Uuid
+  projectId       String?        @map("project_id") @db.Uuid
+  /// Letters, digits and dashes, upper case, unique in the organization; also the utm_campaign tag.
+  code            String
+  name            String
+  description     String?
+  /// Key of a campaign objective (campaign_objectives). Null for imported campaigns.
+  objective       String?
+  type            CampaignType
+  /// Key of a campaign channel (campaign_channels).
+  channel         String
+  ownerId         String?        @map("owner_id") @db.Uuid
+  status          CampaignStatus @default(DRAFT)
+  startDate       DateTime?      @map("start_date") @db.Date
+  endDate         DateTime?      @map("end_date") @db.Date
+  targetLocation  String?        @map("target_location")
+  targetAudience  String?        @map("target_audience")
+  landingPage     String?        @map("landing_page")
+  utmSource       String?        @map("utm_source")
+  utmMedium       String?        @map("utm_medium")
+  /// Made by the backfill from old free-text campaign names.
+  imported        Boolean        @default(false)
+  statusChangedAt DateTime       @default(now()) @map("status_changed_at") @db.Timestamptz(3)
+  createdById     String?        @map("created_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int            @default(0)
+
+  company      Company               @relation(fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project      Project?              @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  owner        Membership?           @relation("CampaignOwner", fields: [organizationId, ownerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy    Membership?           @relation("CampaignCreator", fields: [organizationId, createdById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  channelRef   CampaignChannel       @relation(fields: [organizationId, channel], references: [organizationId, key], onDelete: Restrict, onUpdate: Restrict)
+  objectiveRef CampaignObjective?    @relation(fields: [organizationId, objective], references: [organizationId, key], onDelete: Restrict, onUpdate: Restrict)
+  externalRefs CampaignExternalRef[]
+  touches      LeadTouch[]
+  sources      IntakeSource[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@unique([organizationId, companyId, name])
+  @@index([organizationId, status])
+  @@map("campaigns")
+}
+
+/// An ad platform's id for a campaign, ad set, ad or lead form, entered by hand (synced in a later phase).
+/// One id belongs to one campaign, so a lead with that id has exactly one campaign.
+model CampaignExternalRef {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  campaignId     String           @map("campaign_id") @db.Uuid
+  platform       AdPlatform
+  level          ExternalRefLevel
+  externalId     String           @map("external_id")
+  label          String?
+  createdById    String?          @map("created_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  campaign Campaign @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, platform, level, externalId])
+  @@index([organizationId, campaignId])
+  @@map("campaign_external_refs")
+}
+
+model CampaignChannel {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// Lower case letters, digits and underscores; never changes once made.
+  key            String
+  label          String
+  active         Boolean  @default(true)
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaigns Campaign[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@map("campaign_channels")
+}
+
+model CampaignObjective {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  key            String
+  label          String
+  active         Boolean  @default(true)
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaigns Campaign[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@map("campaign_objectives")
+}
+
+/// How new inquiries find their campaign. One row per organization; defaults apply until it is saved.
+model MarketingSettings {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @unique @map("organization_id") @db.Uuid
+  /// The order of the matching steps: AD_ID, UTM, SOURCE, NAME.
+  attributionOrder String[] @map("attribution_order")
+  /// Whether a campaign name alone (for example a CSV column) may find a campaign. Off by default.
+  nameMatching     Boolean  @default(false) @map("name_matching")
+  updatedById      String?  @map("updated_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version          Int      @default(0)
+
+  @@unique([organizationId, id])
+  @@map("marketing_settings")
 }

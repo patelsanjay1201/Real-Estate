@@ -39,6 +39,7 @@ import { PlatformModule } from './modules/platform/platform.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
+import { CampaignsModule } from './modules/campaigns/campaigns.module';
 
 @Module({
   imports: [
@@ -72,6 +73,7 @@ import { ApprovalsModule } from './modules/approvals/approvals.module';
     AuditModule,
     NotificationsModule,
     ApprovalsModule,
+    CampaignsModule,
     AuthModule,
     OrganizationModule,
     MembersModule,

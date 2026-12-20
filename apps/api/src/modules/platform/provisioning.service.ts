@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { DEFAULT_PIPELINE, PERMISSIONS, SYSTEM_ROLES } from '@reos/db';
+import { seedCampaignLists } from '../campaigns/campaign-lists';
 import { conflict } from '../../common/errors';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -83,6 +84,15 @@ export class ProvisioningService implements OnApplicationBootstrap {
     await this.db.platform(async (tx) => {
       const orgs = await tx.organization.findMany({ select: { id: true } });
       for (const org of orgs) {
+        const lists = await seedCampaignLists(tx, org.id);
+        if (lists.channels || lists.objectives) {
+          await this.audit.record(
+            tx,
+            { organizationId: org.id },
+            { action: 'campaign_lists.seeded', entityType: 'organization', entityId: org.id, after: lists },
+            'SYSTEM',
+          );
+        }
         for (const def of SYSTEM_ROLES) {
           const role =
             (await tx.role.findUnique({
@@ -163,6 +173,7 @@ export class ProvisioningService implements OnApplicationBootstrap {
         },
       });
       await this.seedPipeline(tx, org.id);
+      await seedCampaignLists(tx, org.id);
       await this.audit.record(
         tx,
         { organizationId: org.id },
