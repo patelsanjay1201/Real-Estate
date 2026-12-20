@@ -125,3 +125,14 @@
 | Campaign company scope needs a company on the member | A Marketing Manager whose branch is not set sees only campaigns they own or created | Set the member's branch on the Members page (same safe default as leads) |
 | Campaign results load the matching lead ids in memory | Fine to tens of thousands of leads per campaign; slower beyond that | Move to SQL aggregation or a nightly summary table if a campaign passes ~50,000 leads |
 | Analytics campaign table still groups campaign text | Two spellings of one campaign show as two rows there | Switch it to campaign records in M2 once the comparison report on Campaign settings matches |
+
+## Scheduled social posts (M2)
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Not yet published to a real Facebook Page or Instagram account | Publishing is tested against a local stand-in for the Graph API that follows Meta's documented replies; Meta's real behaviour may differ in details | Set up the Meta app (docs/social-setup.md), connect a test Page and Instagram account, publish one post of each kind (single image, carousel, text) and record the result here |
+| Instagram needs a public https address for images | Local development cannot publish to Instagram without a tunnel; with no `PUBLIC_API_URL` posts fail with a clear reason | Set `PUBLIC_API_URL` in production; use a tunnel for a local test |
+| Images only | No video, reels, stories, first comments or post insights | Add them in a later milestone if the team asks |
+| Festival dates are typed in each year | Nothing is suggested, so a missing festival gets no reminder | Safe default, because dates move each year; add a yearly reminder to fill in the calendar if needed |
+| Meta app review | In development mode only people with a role on the Meta app can connect Pages | Fine for the organization's own Pages; app review and business verification are needed to offer this to other businesses |
+| The calendar loads up to 200 posts per view | A month with more than 200 posts shows a Load more button rather than all of them at once | Raise the limit or add a per-day count endpoint if a team plans that many |

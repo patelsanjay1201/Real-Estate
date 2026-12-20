@@ -19,6 +19,7 @@ export const RECORDED_EVENTS = {
   'booking.cancelled': 'A confirmed booking is cancelled',
   'payment.confirmed': 'A payment is confirmed',
   'refund.paid': 'A refund is paid out',
+  'social_post.published': 'A scheduled post is published on every account',
 } as const;
 export type RecordedEventType = keyof typeof RECORDED_EVENTS;
 

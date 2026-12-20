@@ -90,6 +90,19 @@ export async function downloadFile(path: string, fallbackName: string, retry = t
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** A file from the API as an object URL, for showing an image that needs the access token. Revoke it when done. */
+export async function apiBlobUrl(path: string, retry = true): Promise<string> {
+  const headers = new Headers();
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  const res = await fetch(`/api/v1${path}`, { headers, credentials: 'include' });
+  if (res.status === 401 && retry && (await refreshSession())) return apiBlobUrl(path, false);
+  if (!res.ok) {
+    const problem = (await res.json().catch(() => ({ status: res.status, code: 'NETWORK', title: res.statusText }))) as Problem;
+    throw new ApiError(problem);
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
 export interface Page<T> {
   data: T[];
   page: { nextCursor: string | null; hasMore: boolean };
