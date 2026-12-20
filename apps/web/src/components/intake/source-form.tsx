@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CampaignPicker, useCampaignOptions } from '@/components/campaigns/campaign-picker';
 import { useProjects } from '@/components/leads/use-projects';
 import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -29,6 +30,7 @@ export function SourceForm({
   onCancel?: () => void;
 }) {
   const projects = useProjects();
+  const campaigns = useCampaignOptions();
   const [owners, setOwners] = useState<{ id: string; fullName: string }[]>([]);
   const [kind, setKind] = useState<IntakeSource['kind']>(source?.kind ?? 'WEB_FORM');
   const [busy, setBusy] = useState(false);
@@ -53,6 +55,7 @@ export function SourceForm({
       channel: text('channel'),
       projectId: text('projectId') || (source ? null : undefined),
       campaign: text('campaign') || (source ? null : undefined),
+      ...(campaigns && campaigns.length > 0 ? { campaignId: text('campaignId') || (source ? null : undefined) } : {}),
       ownerId: text('ownerId') || (source ? null : undefined),
       allowedOrigins: text('allowedOrigins')
         .split(/[\s,]+/)
@@ -167,7 +170,16 @@ export function SourceForm({
               ))}
             </Select>
           </Field>
-          <Field label="Campaign (optional)" htmlFor={`${p}-campaign`} hint="Used when the visit has no utm_campaign tag.">
+          {campaigns && campaigns.length > 0 && (
+            <Field
+              label="Campaign record (optional)"
+              htmlFor={`${p}-campaignId`}
+              hint="Every lead from here counts for this campaign, unless its ad id or utm_campaign tag names another."
+            >
+              <CampaignPicker id={`${p}-campaignId`} name="campaignId" options={campaigns} defaultValue={source?.campaignRecord?.id} />
+            </Field>
+          )}
+          <Field label="Campaign text (optional)" htmlFor={`${p}-campaign`} hint="Kept on the lead as written; used when the visit has no utm_campaign tag.">
             <Input id={`${p}-campaign`} name="campaign" maxLength={120} defaultValue={source?.campaign ?? ''} />
           </Field>
           <Field

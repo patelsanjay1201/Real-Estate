@@ -7,6 +7,8 @@ export interface IntakeSource {
   channel: string;
   project: { id: string; name: string } | null;
   campaign: string | null;
+  /** The campaign record its leads count for (ADR 0034). */
+  campaignRecord: { id: string; code: string; name: string; status: string } | null;
   owner: { id: string; fullName: string; active: boolean } | null;
   allowedOrigins: string[];
   allowedSenders: string[];
