@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../common/uuid';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Lead, Prisma } from '@reos/db';
@@ -192,6 +193,7 @@ export class LeadsService {
           ownerId,
           fallbackOwnerId: ctx.membershipId,
           origin: 'HUMAN',
+          touch: { type: 'manual', id: uuidv7() },
         },
       );
       if (entry.kind === 'repeat') {

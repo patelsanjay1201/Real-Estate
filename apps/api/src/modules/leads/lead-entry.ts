@@ -5,6 +5,7 @@ import type { AuditActor, AuditService } from '../audit/audit.service';
 import { assignByRules } from '../assignment/assignment-engine';
 import { emitEvent } from '../workflows/events';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
+import { recordTouch, type TouchEvent } from './lead-touches';
 
 /** Who is entering the lead: a member (manual entry) or the system (capture from a form, portal or import). */
 export interface EntryActor extends AuditActor {
@@ -45,6 +46,8 @@ export interface LeadEntry {
   origin: DataOrigin;
   /** Extra attribution kept on the CREATED or REPEAT_INQUIRY timeline entry (UTM tags, page, intake id). */
   attribution?: Record<string, string | null>;
+  /** The event that brought the inquiry; it keys the lead touch (ADR 0033), so a resent event adds none. */
+  touch: TouchEvent;
 }
 
 export type EntryResult = { kind: 'created'; lead: LeadRow; newContact: boolean } | { kind: 'repeat'; leadId: string };
@@ -94,7 +97,7 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
       where: { organizationId: org, contactId: contact.id, projectId: e.projectId, stage: { category: 'OPEN' } },
     });
     if (open) {
-      await tx.leadActivity.create({
+      const repeat = await tx.leadActivity.create({
         data: {
           organizationId: org,
           leadId: open.id,
@@ -104,6 +107,21 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
           body: e.requirements ?? null,
           data: { source: e.source, sourceDetail: e.sourceDetail ?? null, campaign: e.campaign ?? null, ...e.attribution },
         },
+        select: { id: true },
+      });
+      await recordTouch(tx, {
+        organizationId: org,
+        leadId: open.id,
+        contactId: open.contactId,
+        kind: 'REPEAT_INQUIRY',
+        occurredAt: e.touch.occurredAt ?? new Date(),
+        source: e.source,
+        sourceDetail: e.sourceDetail ?? null,
+        campaignText: e.campaign ?? null,
+        attribution: e.attribution,
+        event: e.touch,
+        activityId: repeat.id,
+        intakeSourceId: e.touch.intakeSourceId ?? null,
       });
       await tx.lead.update({ where: { id: open.id }, data: { lastInteractionAt: new Date() } });
       await audit.record(
@@ -142,7 +160,7 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
     },
     include: LEAD_INCLUDE,
   });
-  await tx.leadActivity.create({
+  const created = await tx.leadActivity.create({
     data: {
       organizationId: org,
       leadId: lead.id,
@@ -151,6 +169,21 @@ export async function enterLead(tx: Tx, audit: AuditService, actor: EntryActor, 
       actorId: actor.membershipId,
       data: { source: e.source, campaign: e.campaign ?? null, ownerId, repeatContact: !!existing, ...e.attribution },
     },
+    select: { id: true },
+  });
+  await recordTouch(tx, {
+    organizationId: org,
+    leadId: lead.id,
+    contactId: contact.id,
+    kind: 'NEW_LEAD',
+    occurredAt: e.touch.occurredAt ?? new Date(),
+    source: e.source,
+    sourceDetail: e.sourceDetail ?? null,
+    campaignText: e.campaign ?? null,
+    attribution: e.attribution,
+    event: e.touch,
+    activityId: created.id,
+    intakeSourceId: e.touch.intakeSourceId ?? null,
   });
   await audit.record(
     tx,

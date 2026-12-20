@@ -35,8 +35,8 @@
 | A sales head with no branch can only put themselves in a rule's pool | Same safe scope default as manual assignment | Set the sales head's branch on the Members page, or let an admin build the rule |
 | Assignment rules apply only to leads that arrive without an owner | A lead source with its own owner, or manual entry, never uses the rules | By design (ADR 0008); clear a source's owner to let the rules decide |
 | Working hours are the same every day | No weekly off days, half days or public holidays | Add a holiday calendar and per-weekday hours |
-| SLA alerts go by email only | With the default `log` email adapter nobody receives them; the lead page and list still show "First call overdue" | Set EMAIL_PROVIDER=smtp (free Brevo or Gmail SMTP); WhatsApp and in-app notifications come with the notification module |
-| An SLA email can be lost if the server stops between saving a step and sending | That reminder is not resent | Deliberate: never double-send (ADR 0009); move to the outbox with retries when the notification module lands |
+| SLA alerts reach email only when it is connected | Every escalation is also an in-app notice (bell and Notifications page, ADR 0031); with `EMAIL_PROVIDER=log` the email copy is marked Skipped, not sent | Set EMAIL_PROVIDER=smtp (free Brevo or Gmail SMTP) for the email copies |
+| A notification email can be lost if the server stops while sending it | It is marked Failed and not resent; the in-app notice is kept. Other failures are retried 5 times (1, 5, 15, 15 minutes) | Deliberate: never double-send (ADR 0031) |
 | The SLA sweep runs inside the API process | Fine for one or a few API instances | Split into a worker process when load needs it (same code, JOBS_ENABLED switch) |
 | A merge cannot be undone in the app | A wrong merge needs a manual fix | The merged lead is kept intact, so an unmerge can be added if needed |
 | Leads for two different projects cannot be merged | The same person with two interests keeps two leads, and two contacts if the numbers differ | Add a contact-only merge if that turns out to be common |
@@ -109,3 +109,14 @@
 | Masking does not reach free text | A lead named "WhatsApp +91…" or "Caller +91…" (no name given), voice escalation task titles, call transcripts, AI summaries and notes can contain a number or email | Name such leads without the number, and mask phone-like text in these fields for members without `customer:pii:read` |
 | A masked member can search by a full phone number | Marketing Manager can confirm that a number belongs to a lead (the result still shows it masked) | By design for de-duplication checks; restrict search to name for masked members if this matters |
 
+
+## Marketing foundation (M0)
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Approval limits are stored but nothing uses them yet | Setting a limit has no effect until campaign budgets (M3) | M3 budget requests store the rule snapshot and call the check (ADR 0032) |
+| Only the Owner approves until limits are set | Safe default; suggested limits (Marketing Manager ₹50,000, Org Admin ₹5,00,000) are not set for you | Set them under Organization, Approval limits |
+| Leads entered before M0 have no attribution history until the backfill runs | Their Attribution card is empty | Run `pnpm --filter @reos/api backfill:touches -- --org <slug>` once per organization; it is safe to run again |
+| New booking and payment events are recorded but not yet offered as workflow triggers | The workflow builder still lists four triggers | They feed campaign results in M1; builder support later (plan R9) |
+| Notices have no per-member preferences, WhatsApp copy or digest | Everyone gets each notice in the app and by email | Add channels and preferences on the same outbox when needed |
+| Company and branch scope need the member's branch set (plan R1) | Marketing members without a branch see too little in company-scoped lists | Set each marketing member's branch on the Members page |

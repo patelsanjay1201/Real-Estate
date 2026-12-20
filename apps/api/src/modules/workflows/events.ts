@@ -10,10 +10,23 @@ export const TRIGGERS = {
 export type TriggerType = keyof typeof TRIGGERS;
 export const TRIGGER_TYPES = Object.keys(TRIGGERS) as TriggerType[];
 
+/**
+ * Events recorded for reports (campaign results from Milestone M1) and, later, the workflow builder.
+ * They are not yet offered as workflow triggers; the engine marks them dispatched and starts nothing.
+ */
+export const RECORDED_EVENTS = {
+  'booking.confirmed': 'A booking is approved',
+  'booking.cancelled': 'A confirmed booking is cancelled',
+  'payment.confirmed': 'A payment is confirmed',
+  'refund.paid': 'A refund is paid out',
+} as const;
+export type RecordedEventType = keyof typeof RECORDED_EVENTS;
+
 export interface DomainEventInput {
   organizationId: string;
-  type: TriggerType;
-  leadId: string;
+  type: TriggerType | RecordedEventType;
+  /** The lead it concerns, if any (campaign and post events have none). */
+  leadId: string | null;
   entityType: string;
   entityId: string;
   /** Ids and keys only: no names, phone numbers or emails. */
