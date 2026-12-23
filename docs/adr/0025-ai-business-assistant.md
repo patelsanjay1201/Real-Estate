@@ -19,4 +19,4 @@ Owners and staff want to ask plain questions ("which of my leads have a follow-u
 
 - Answer quality depends on the local model; the data shown with each answer lets people check it.
 - Stored answers keep what the member could read at the time.
-- A hosted model (Gemini, Anthropic, OpenAI) can be added as another adapter later; it would send lead names and details off the server, so it needs the owner's decision.
+- A hosted model sends lead names and details off the server, so it needs the owner's decision. Claude was added as an option with it: see ADR 0037.

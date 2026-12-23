@@ -136,3 +136,10 @@
 | Festival dates are typed in each year | Nothing is suggested, so a missing festival gets no reminder | Safe default, because dates move each year; add a yearly reminder to fill in the calendar if needed |
 | Meta app review | In development mode only people with a role on the Meta app can connect Pages | Fine for the organization's own Pages; app review and business verification are needed to offer this to other businesses |
 | The calendar loads up to 200 posts per view | A month with more than 200 posts shows a Load more button rather than all of them at once | Raise the limit or add a per-day count endpoint if a team plans that many |
+
+## Hosted AI model (Claude)
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Not yet tried with a real API key | Tested through the official SDK against a local stand-in that follows the documented replies; answer quality, speed and cost are not measured | Set a key (docs/ai-setup.md), try "Suggest" and the assistant on test leads, read the token counts in the API log and record the results here |
+| One key and one model for the whole server | Every organization on the server shares the owner's AI bill; there is no monthly cap in the app, only 30 assistant questions per member per hour and the request limits | Set a spend limit in the Claude Console; per-organization usage records and caps before selling to several organizations |
