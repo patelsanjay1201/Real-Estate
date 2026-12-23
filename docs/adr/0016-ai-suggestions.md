@@ -16,7 +16,7 @@ The owner wants no paid API keys during the build.
 - **Language model port** `Llm`, chosen by `LLM_PROVIDER`:
   - `none` (default, "not connected")
   - `ollama`: a local model (free; set with `OLLAMA_URL`, `OLLAMA_MODEL`, `LLM_TIMEOUT_SECONDS`). The model's answer must follow a JSON schema (Ollama structured output) at temperature 0. Lead data never leaves the server.
-  - Hosted providers can be added as adapters later. They would send lead details outside the server, so they need the owner's decision.
+  - Hosted providers send lead details outside the server, so they need the owner's decision. The owner approved a paid one as an option: see ADR 0037.
 - **The tool is the service.** `POST /leads/:id/ai-suggestions/qualification` (permission `lead:update`, within the member's data scope) reads the lead through the same scope rules as the API.
   - The model sees: source, stage, project, unit type, bedrooms, budget (in rupees with the lakh or crore form), city, requirements, and the last 20 notes, calls, messages and AI call summaries.
   - It never sees the name, phone number or email.
