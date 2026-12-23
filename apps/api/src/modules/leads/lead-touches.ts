@@ -5,8 +5,8 @@ import { matchCampaign } from '../campaigns/campaign-match';
 
 /** What caused a touch, and its id. The pair is unique per organization, so a resent event adds nothing. */
 export interface TouchEvent {
-  /** intake (a lead source submission), manual, csv_import, or timeline (the backfill). */
-  type: 'intake' | 'manual' | 'csv_import' | 'timeline';
+  /** intake (a lead source submission), manual, csv_import, partner (a partner registration), or timeline (the backfill). */
+  type: 'intake' | 'manual' | 'csv_import' | 'partner' | 'timeline';
   id: string;
   /** When the customer made the inquiry, if not now (an ad platform's submission time). */
   occurredAt?: Date;
