@@ -268,3 +268,17 @@ export function splitProblem(lines: SplitLine[], totalMinor: bigint): string | n
   for (const [d, sum] of sums) if (sum > totalMinor) return `The ${d.toLowerCase()} split adds up to more than the total`;
   return null;
 }
+
+/** Minor units as money for notices, for example ₹1,50,000.00 or $1,200.00. */
+export function formatMinor(minor: string | bigint, currency: string): string {
+  const v = BigInt(minor);
+  const neg = v < 0n;
+  const abs = neg ? -v : v;
+  const major = Number(abs / 100n) + Number(abs % 100n) / 100;
+  const text = new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+  }).format(major);
+  return neg ? `-${text}` : text;
+}
