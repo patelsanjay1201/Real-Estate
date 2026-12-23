@@ -86,7 +86,7 @@
 | Finance members without a branch see only their own bookings | Finance has company scope, which needs a branch | Set the member's branch; this is the existing data-scope rule |
 | Payment reminders are not sent | Overdue installments show only on the Payments page and the booking | Add reminders with notifications or the workflow builder (Phase 5) |
 | Portal codes need real email | With `EMAIL_PROVIDER=log` the sign-in code only goes to the server log | Set `EMAIL_PROVIDER=smtp` (a free SMTP account works) before customers use the portal |
-| Customers cannot upload documents or raise requests in the portal | The portal is read-only | Add customer uploads (reviewed by staff) and support tickets in later milestones |
+| Customers cannot upload KYC documents in the portal | They can raise requests and add files to them (ADR 0040), but those files do not join the reviewed documents | Add customer document uploads, reviewed by staff |
 | Onboarding step names are written for staff | Customers see names like "Collect KYC documents" | Reword the steps under Onboarding, or add customer-facing names later |
 | Portal access is per contact | A customer whose contact was merged keeps the access of the contact it was given to | Give access again on the surviving lead if needed |
 | Analytics runs live queries | Large organizations may see a slow Analytics page | Add summary tables or a read replica when data grows |
@@ -116,7 +116,7 @@
 | --- | --- | --- |
 | Only the Owner approves until limits are set | Safe default; suggested limits (Marketing Manager ₹50,000, Org Admin ₹5,00,000) are not set for you | Set them under Organization, Approval limits |
 | Leads entered before M0 have no attribution history until the backfill runs | Their Attribution card is empty | Run `pnpm --filter @reos/api backfill:touches -- --org <slug>` once per organization; it is safe to run again |
-| New booking and payment events are recorded but not yet offered as workflow triggers | The workflow builder still lists four triggers | They feed campaign results in M1; builder support later (plan R9) |
+| New booking, payment and support ticket events are recorded but not yet offered as workflow triggers | The workflow builder still lists four triggers | They feed campaign results in M1; builder support later (plan R9) |
 | Notices have no per-member preferences, WhatsApp copy or digest | Everyone gets each notice in the app and by email | Add channels and preferences on the same outbox when needed |
 | Company and branch scope need the member's branch set (plan R1) | Marketing members without a branch see too little in company-scoped lists | Set each marketing member's branch on the Members page |
 | Scheduled campaigns are not started automatically | A campaign stays Scheduled after its start date until someone presses Start; leads still match it in the meantime | Add a daily job with the BullMQ scheduler (M2), with a notice to the owner |
@@ -161,11 +161,25 @@
 
 | Issue | Effect | Plan |
 | --- | --- | --- |
-| Protection rules are defaults, not confirmed | 90 days, across all projects, still counts when the customer comes back directly; a customer with any open lead is never protected | The owner confirms or changes them; the number of days is a setting on the Channel partners page |
-| Commission rules are defaults, not confirmed | Percentage of the agreed price (taken as before GST and stamp duty) or a fixed amount, drafted when the booking is confirmed, not tied to the customer's payments | The owner confirms the basis and when it falls due |
+| Protection rules | Accepted by the owner as built (23 Dec 2026): 90 days, across all projects, still counts when the customer comes back directly; a customer with any open lead is never protected | None needed; the number of days is a setting on the Channel partners page |
+| Commission rules | Accepted by the owner as built (23 Dec 2026): percentage of the agreed price (taken as before GST and stamp duty) or a fixed amount, drafted when the booking is confirmed, not tied to the customer's payments | None needed; change the code if the basis or due date changes |
 | GST and TDS on commissions are not worked out | Finance must handle them outside the app | Add once the owner's accountant gives the rules |
 | Commission approvals have no amount limit | Any approver other than the sender can approve any amount | Add an action to approval limits (ADR 0032) if wanted |
 | A commission already paid on a cancelled booking is only flagged | Nothing records the money coming back | Add recovery entries when the owner decides how it is recovered |
 | The portal tells a partner that a customer is already known | A partner can test phone numbers, up to 20 a minute | Watch the audit log; lower the limit if misused |
 | No notice before a protection ends | Partners and staff see the days left only on screen | Add a daily job |
 | No partner self sign-up, document upload, tiers, invoices or ranking | Staff add partners and keep papers elsewhere | Later, if wanted |
+
+## Support tickets
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Ticket rules are defaults, not confirmed | Categories, deadlines, the 7 days to reopen and who may handle tickets (ADR 0040) were chosen during the build | The owner confirms or changes them; deadlines and the person per category are settings on the Support page |
+| Customers write only through the portal | A WhatsApp message or an email from a customer does not become a ticket; staff raise it from the lead | Add when an email or WhatsApp account is connected |
+| Customers without portal access get no answer from the app | The ticket page warns staff to call them; no email is sent | Give portal access from the lead (needs a confirmed booking) |
+| A ticket email that fails is not tried again | The reply is in the portal and the ticket does not show "customer emailed" | Move customer emails onto a retrying outbox |
+| Working hours run every day | Deadlines count Sundays and holidays | Add weekly offs and a holiday list to the working-hours setting |
+| Members without a branch see too little | A CRM executive with no branch sees only tickets of their own leads and those assigned to them | Set the member's branch; this is the existing data-scope rule |
+| A refused message can leave its files in storage | Files are stored before the message is saved; if saving is then refused, the bytes stay with nothing pointing to them | Add a cleanup job for files no record points to |
+| Files follow the storage and virus-scan settings | Without a scanner they are marked "Not virus-scanned"; without storage no files can be added | Same as customer documents: connect ClamAV before production |
+| No satisfaction report, canned replies, knowledge base or AI drafts | Ratings show only on each ticket | Later, if wanted |

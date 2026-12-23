@@ -103,6 +103,10 @@ export interface Activity {
     | 'PORTAL_ACCESS_REVOKED'
     | 'PARTNER_REGISTERED'
     | 'PARTNER_PROTECTION_RELEASED'
+    | 'TICKET_RAISED'
+    | 'TICKET_RESOLVED'
+    | 'TICKET_REOPENED'
+    | 'TICKET_CLOSED'
     | 'WORKFLOW';
   leadId: string;
   origin: string;

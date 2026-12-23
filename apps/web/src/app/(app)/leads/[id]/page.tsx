@@ -10,6 +10,7 @@ import { AgentCalls } from '@/components/calls/agent-calls';
 import { AiQualification } from '@/components/ai/qualification-card';
 import { BookingLikelihood } from '@/components/scoring/booking-likelihood';
 import { useProjects, useUnitTypes } from '@/components/leads/use-projects';
+import { LeadTickets } from '@/components/tickets/lead-tickets';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { LeadVisits } from '@/components/visits/lead-visits';
 import { LeadBookings } from '@/components/bookings/lead-bookings';
@@ -130,6 +131,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
                 [can('booking:read'), 'bookings', 'Bookings, agreement, onboarding and payments'],
                 [can('portal:manage'), 'lead-portal', 'Customer portal'],
                 [can('document:read'), 'lead-documents', 'Documents'],
+                [can('ticket:read'), 'lead-tickets', 'Support tickets'],
                 [true, 'lead-messages', 'WhatsApp and calls'],
                 [true, 'lead-timeline', 'Timeline'],
               ] as const
@@ -153,6 +155,11 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
           {can('document:read') && (
             <div id="lead-documents" className="scroll-mt-4">
               <LeadDocuments lead={lead} onChanged={reload} />
+            </div>
+          )}
+          {can('ticket:read') && (
+            <div id="lead-tickets" className="scroll-mt-4">
+              <LeadTickets lead={lead} />
             </div>
           )}
           <div id="lead-messages" className="scroll-mt-4 space-y-6">
@@ -342,6 +349,14 @@ function describe(a: Activity, at: (iso: string) => string): string {
         : `Channel partner ${d.partner} also registered this customer (not protected)`;
     case 'PARTNER_PROTECTION_RELEASED':
       return `Protection for channel partner ${d.partner} released early`;
+    case 'TICKET_RAISED':
+      return `Support ticket ${d.number} raised${(a.data as { byCustomer?: boolean } | null)?.byCustomer ? ' by the customer' : ''}: ${d.subject}`;
+    case 'TICKET_RESOLVED':
+      return `Support ticket ${d.number} resolved: ${d.subject}`;
+    case 'TICKET_REOPENED':
+      return `Support ticket ${d.number} reopened: ${d.subject}`;
+    case 'TICKET_CLOSED':
+      return `Support ticket ${d.number} closed: ${d.subject}`;
     case 'WORKFLOW':
       return `Workflow "${d.workflowName}"`;
     case 'REFUND_PAID':

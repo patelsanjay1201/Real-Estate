@@ -21,6 +21,9 @@ export const RECORDED_EVENTS = {
   'refund.paid': 'A refund is paid out',
   'partner.lead_registered': 'A channel partner registers a customer',
   'partner.commission_created': 'A partner commission is drafted for a confirmed booking',
+  'ticket.created': 'A support ticket is raised',
+  'ticket.sla_breached': 'A support ticket misses its response or resolution deadline',
+  'ticket.resolved': 'A support ticket is resolved',
   'social_post.published': 'A scheduled post is published on every account',
 } as const;
 export type RecordedEventType = keyof typeof RECORDED_EVENTS;
