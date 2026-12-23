@@ -303,6 +303,7 @@ export function PostEditor({
                   <label key={a.id} className="flex items-center gap-2 text-sm text-slate-800">
                     <input type="checkbox" checked={d.accountIds.includes(a.id)} onChange={() => toggleAccount(a.id)} />
                     {accountLabel(a)} <span className="text-slate-500">· {PLATFORM_LABEL[a.platform]}</span>
+                    {a.simulated && <span className="rounded bg-amber-100 px-1 text-xs text-amber-800">Simulated</span>}
                     {a.status !== 'CONNECTED' && <span className="text-xs text-amber-700">({a.status === 'NEEDS_RECONNECT' ? 'needs reconnecting' : 'disconnected'})</span>}
                   </label>
                 ))}

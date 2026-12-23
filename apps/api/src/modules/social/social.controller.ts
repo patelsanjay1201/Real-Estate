@@ -51,6 +51,7 @@ const account = (a: AccountRow) => ({
   status: a.status,
   statusReason: a.statusReason,
   connectMethod: a.connectMethod,
+  simulated: a.simulated,
   hasToken: !!a.tokenCiphertext,
   tokenExpiresAt: a.tokenExpiresAt,
   grantedPermissions: a.grantedPermissions,
@@ -201,6 +202,12 @@ export class SocialController {
   @RequirePermissions('social:connect')
   async check(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
     return { data: account(await this.accounts.check(ctx, id)) };
+  }
+
+  @Get('accounts/:id/simulated-feed')
+  @RequirePermissions('social:read')
+  async simulatedFeed(@Tenant() ctx: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.accounts.simulatedFeed(ctx, id), simulated: true };
   }
 
   @Put('accounts/:id/projects')

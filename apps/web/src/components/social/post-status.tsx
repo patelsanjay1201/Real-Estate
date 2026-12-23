@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, Field, Input } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -76,8 +77,19 @@ export function TargetList({ post, onChanged }: { post: SocialPost; onChanged: (
                 <span className="font-medium text-slate-900">{accountLabel(t.account)}</span>
                 <span className="text-slate-500"> · {PLATFORM_LABEL[t.platform]}</span>
               </div>
-              <Badge tone={targetTone(t.status)}>{TARGET_STATUS_LABEL[t.status]}</Badge>
+              <div className="flex gap-2">
+                {t.account.simulated && <Badge tone="amber">Simulated</Badge>}
+                <Badge tone={targetTone(t.status)}>{TARGET_STATUS_LABEL[t.status]}</Badge>
+              </div>
             </div>
+            {t.account.simulated && t.status === 'PUBLISHED' && (
+              <p className="text-xs text-amber-800">
+                Simulated: not on {PLATFORM_LABEL[t.platform]}.{' '}
+                <Link href={`/social/accounts/${t.account.id}/simulated`} className="underline">
+                  See what Meta would have received
+                </Link>
+              </p>
+            )}
             {t.permalink && (
               <a href={t.permalink} target="_blank" rel="noopener noreferrer" className="text-xs text-slate-700 underline">
                 View on {PLATFORM_LABEL[t.platform]}

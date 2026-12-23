@@ -30,6 +30,8 @@ export interface SocialAccount {
   status: SocialAccountStatus;
   statusReason: string | null;
   connectMethod: 'FACEBOOK_LOGIN' | 'PASTED_TOKEN';
+  /** Connected through the simulator: nothing it publishes reaches Facebook or Instagram. */
+  simulated: boolean;
   hasToken: boolean;
   tokenExpiresAt: string | null;
   grantedPermissions: string[];
@@ -43,7 +45,9 @@ export interface SocialAccount {
 }
 
 export interface SocialSetup {
-  provider: 'graph' | 'none';
+  provider: 'graph' | 'simulator' | 'none';
+  /** The server runs the Meta simulator (SOCIAL_PROVIDER=simulator). */
+  simulated: boolean;
   connected: boolean;
   facebookLogin: boolean;
   secretsConfigured: boolean;
@@ -96,7 +100,7 @@ export interface CheckResult {
 
 export interface PostTarget {
   id: string;
-  account: { id: string; platform: SocialPlatform; name: string; username: string | null; status: SocialAccountStatus };
+  account: { id: string; platform: SocialPlatform; name: string; username: string | null; status: SocialAccountStatus; simulated: boolean };
   platform: SocialPlatform;
   status: SocialTargetStatus;
   metaPostId: string | null;
@@ -164,6 +168,17 @@ export interface ComplianceRule {
   project: { id: string; name: string } | null;
   active: boolean;
   createdAt: string;
+}
+
+/** What the simulator recorded for one simulated post: exactly what Meta would have received. */
+export interface SimulatedPost {
+  id: string;
+  platform: SocialPlatform;
+  accountExternalId: string;
+  message: string | null;
+  images: { contentType: string; bytes: number }[];
+  createdAt: string;
+  postId: string;
 }
 
 /** Limits Meta sets (mirrors the API's checks, which have the final say). */

@@ -135,6 +135,8 @@
 | Festival dates are typed in each year | Nothing is suggested, so a missing festival gets no reminder | Safe default, because dates move each year; add a yearly reminder to fill in the calendar if needed |
 | Meta app review | In development mode only people with a role on the Meta app can connect Pages | Fine for the organization's own Pages; app review and business verification are needed to offer this to other businesses |
 | The calendar loads up to 200 posts per view | A month with more than 200 posts shows a Load more button rather than all of them at once | Raise the limit or add a per-day count endpoint if a team plans that many |
+| Simulated posts are kept in Redis | They vanish after 30 days or when Redis is cleared; the posts in the planner stay, marked Simulated | Fine for testing; the simulator is not for production |
+| The simulator cannot prove Meta accepts a post | It follows Meta's documented replies, but Meta may refuse something it accepts | Do the real-Page test with `SOCIAL_PROVIDER=graph` before relying on publishing |
 
 ## Hosted AI model (Claude)
 

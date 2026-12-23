@@ -25,7 +25,7 @@ export const POST_INCLUDE = {
   },
   targets: {
     orderBy: { id: 'asc' },
-    include: { account: { select: { id: true, platform: true, name: true, username: true, status: true } } },
+    include: { account: { select: { id: true, platform: true, name: true, username: true, status: true, simulated: true } } },
   },
 } satisfies Prisma.SocialPostInclude;
 export type PostRow = Prisma.SocialPostGetPayload<{ include: typeof POST_INCLUDE }>;
@@ -524,17 +524,27 @@ export class SocialPostsService {
 
   async runChecks(tx: Tx, organizationId: string, post: PostRow): Promise<CheckResult[]> {
     const rules = await tx.complianceRule.findMany({ where: { organizationId, active: true } });
-    return checkPost({
-      caption: post.caption,
-      captionFacebook: post.captionFacebook,
-      captionInstagram: post.captionInstagram,
-      hashtags: post.hashtags,
-      images: post.media.map((m) => m.media),
-      platforms: post.targets.filter((t) => t.status !== 'CANCELLED').map((t) => t.account.platform),
-      projectId: post.projectId,
-      projectRera: post.project?.reraNumber ?? null,
-      rules: rules.map((r) => ({ id: r.id, kind: r.kind, value: r.value, projectId: r.projectId })),
-    });
+    const simulated = post.targets.filter((t) => t.status !== 'CANCELLED' && t.account.simulated);
+    const notes: CheckResult[] = simulated.map((t) => ({
+      level: 'warning',
+      code: 'SIMULATED_ACCOUNT',
+      platform: t.account.platform,
+      message: `${t.account.name} is a simulated test account: nothing is posted to Facebook or Instagram`,
+    }));
+    return [
+      ...checkPost({
+        caption: post.caption,
+        captionFacebook: post.captionFacebook,
+        captionInstagram: post.captionInstagram,
+        hashtags: post.hashtags,
+        images: post.media.map((m) => m.media),
+        platforms: post.targets.filter((t) => t.status !== 'CANCELLED').map((t) => t.account.platform),
+        projectId: post.projectId,
+        projectRera: post.project?.reraNumber ?? null,
+        rules: rules.map((r) => ({ id: r.id, kind: r.kind, value: r.value, projectId: r.projectId })),
+      }),
+      ...notes,
+    ];
   }
 
   private offer(caption: string, fb: string | null | undefined, ig: string | null | undefined, hashtags: string[]) {
