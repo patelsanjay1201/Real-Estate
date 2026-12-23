@@ -1339,6 +1339,11 @@ describe('Scheduled social posts (M2)', () => {
         run: async (tk) => (await post(`/social/accounts/${uuidv7()}/check`, tk)).status,
       },
       {
+        name: 'GET /social/accounts/:id/simulated-feed',
+        allowed: has('social:read'),
+        run: async (tk) => (await get(`/social/accounts/${uuidv7()}/simulated-feed`, tk)).status,
+      },
+      {
         name: 'PUT /social/accounts/:id/projects',
         allowed: has('social:connect'),
         run: async (tk) => (await put(`/social/accounts/${uuidv7()}/projects`, tk, { projectIds: [], posterIds: [] })).status,

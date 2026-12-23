@@ -19,6 +19,7 @@ function FacebookReturn() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sent = useRef(false);
+  const simulated = params.get('simulated') === '1';
 
   useEffect(() => {
     if (sent.current) return;
@@ -31,7 +32,7 @@ function FacebookReturn() {
       return;
     }
     // Drop the code from the address bar; it works only once anyway.
-    window.history.replaceState(null, '', '/social/accounts/facebook');
+    window.history.replaceState(null, '', `/social/accounts/facebook${params.get('simulated') === '1' ? '?simulated=1' : ''}`);
     api<{ data: LoginSelection }>('/social/accounts/facebook/callback', { method: 'POST', json: { code, state } })
       .then((r) => {
         setSelection(r.data);
@@ -88,6 +89,9 @@ function FacebookReturn() {
   }
   return (
     <Card>
+      {simulated && (
+        <Alert tone="warning">Simulated sign-in: no Facebook account was used, and these are test accounts. Nothing will be posted to Facebook or Instagram.</Alert>
+      )}
       {selection.missingPermissions.length > 0 && (
         <Alert tone="warning">
           Facebook did not grant {selection.missingPermissions.join(', ')}. Accounts that need it cannot publish until you sign in again and allow it.

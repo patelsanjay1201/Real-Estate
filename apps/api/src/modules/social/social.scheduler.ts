@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue, Worker } from 'bullmq';
-import { MetaGraph } from '../../infrastructure/meta/meta-graph';
+import { SocialGraph } from '../../infrastructure/meta/social-graph';
 import { bullConnection } from '../sla/sla.scheduler';
 import { SocialAccountsService } from './social-accounts.service';
 import { SocialPublisherService } from './social-publisher.service';
@@ -22,7 +22,7 @@ export class SocialScheduler implements OnApplicationBootstrap, OnModuleDestroy 
 
   constructor(
     private readonly config: ConfigService,
-    private readonly graph: MetaGraph,
+    private readonly graph: SocialGraph,
     private readonly publisher: SocialPublisherService,
     private readonly accounts: SocialAccountsService,
     private readonly settings: SocialSettingsService,

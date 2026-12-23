@@ -2503,6 +2503,8 @@ model SocialAccount {
   status             SocialAccountStatus @default(CONNECTED)
   statusReason       String?             @map("status_reason")
   connectMethod      SocialConnectMethod @map("connect_method")
+  /// Connected through the simulator (SOCIAL_PROVIDER=simulator): nothing it "publishes" reaches Meta. Fixed once set.
+  simulated          Boolean             @default(false)
   /// The Facebook user who granted access through Facebook Login, to revoke on disconnect.
   facebookUserId     String?             @map("facebook_user_id")
   lastCheckedAt      DateTime?           @map("last_checked_at") @db.Timestamptz(3)

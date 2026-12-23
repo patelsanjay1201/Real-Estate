@@ -88,7 +88,12 @@ export default function SocialPostPage() {
       <PageHeader
         title={post.caption.split('\n')[0].slice(0, 80) || 'Post'}
         description={`Publishes ${dateTime(post.scheduledAt)}${post.project ? ` · ${post.project.name}` : ''}${post.campaign ? ` · ${post.campaign.name}` : ''}`}
-        actions={<Badge tone={postTone(post.status)}>{POST_STATUS_LABEL[post.status]}</Badge>}
+        actions={
+          <div className="flex gap-2">
+            {post.targets.some((t) => t.account.simulated) && <Badge tone="amber">Simulated</Badge>}
+            <Badge tone={postTone(post.status)}>{POST_STATUS_LABEL[post.status]}</Badge>
+          </div>
+        }
       />
       <SocialTabs />
       <div className="space-y-4">

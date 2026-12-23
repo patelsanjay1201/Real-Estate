@@ -1,6 +1,11 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type Redis from 'ioredis';
 import { MalwareScannerFactory } from '../../infrastructure/malware/malware-scanner';
 import { MetaGraph } from '../../infrastructure/meta/meta-graph';
+import { SimulatedSocialGraph } from '../../infrastructure/meta/simulated-social-graph';
+import { SocialGraph } from '../../infrastructure/meta/social-graph';
+import { REDIS } from '../../infrastructure/redis/redis.module';
 import { SecretBox } from '../../infrastructure/secrets/secret-box';
 import { StorageFactory } from '../../infrastructure/storage/storage';
 import { MediaService } from './media.service';
@@ -22,6 +27,13 @@ import { SocialSettingsService } from './social-settings.service';
     SocialScheduler,
     MediaService,
     MetaGraph,
+    {
+      // SOCIAL_PROVIDER picks the adapter (ADR 0035, 0038): simulator stays inside the server; anything else is the real Graph API.
+      provide: SocialGraph,
+      inject: [ConfigService, MetaGraph, REDIS],
+      useFactory: (config: ConfigService, meta: MetaGraph, redis: Redis) =>
+        config.get<string>('SOCIAL_PROVIDER') === 'simulator' ? new SimulatedSocialGraph(redis) : meta,
+    },
     SecretBox,
     StorageFactory,
     MalwareScannerFactory,

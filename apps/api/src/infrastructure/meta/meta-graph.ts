@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { SocialGraph } from './social-graph';
 import { ConfigService } from '@nestjs/config';
 
 /** One lead as the Graph API returns it (GET /{leadgen-id}). */
@@ -76,13 +77,15 @@ const TIMEOUT_MS = 10_000;
  * goes in the request only; it is never logged and never appears in an error message.
  */
 @Injectable()
-export class MetaGraph {
+export class MetaGraph implements SocialGraph {
   readonly configured: boolean;
   /** WHATSAPP_PROVIDER=cloud: WhatsApp messages are received and sent through the Cloud API. */
   readonly whatsappConfigured: boolean;
   /** SOCIAL_PROVIDER=graph: Pages and Instagram accounts are connected and posts published through the Graph API. */
   readonly socialConfigured: boolean;
   readonly version: string;
+  /** The real Graph API: never simulated. */
+  readonly simulated = false;
   private readonly base: string;
   private readonly appId?: string;
   private readonly appSecret?: string;

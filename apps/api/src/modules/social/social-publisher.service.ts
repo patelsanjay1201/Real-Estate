@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { SocialAccount, SocialPostTarget, SocialTargetStatus } from '@reos/db';
 import { randomUUID } from 'node:crypto';
-import { MetaGraph, MetaGraphError } from '../../infrastructure/meta/meta-graph';
+import { MetaGraphError } from '../../infrastructure/meta/meta-graph';
+import { SocialGraph } from '../../infrastructure/meta/social-graph';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { emitEvent } from '../workflows/events';
@@ -44,7 +45,7 @@ export class SocialPublisherService {
 
   constructor(
     private readonly db: PrismaService,
-    private readonly graph: MetaGraph,
+    private readonly graph: SocialGraph,
     private readonly media: MediaService,
     private readonly accounts: SocialAccountsService,
     private readonly audit: AuditService,
@@ -114,6 +115,14 @@ export class SocialPublisherService {
       return this.finish(t, 'CANCELLED', { lastError: 'The post is no longer approved' });
     }
     if (account.status !== 'CONNECTED') return this.finish(t, 'HELD', { lastError: 'The account is not connected' });
+    // A simulated account is never published to Meta, and the simulator never "publishes" for a real one (ADR 0038).
+    if (account.simulated !== this.graph.simulated) {
+      return this.finish(t, 'HELD', {
+        lastError: account.simulated
+          ? 'This is a simulated test account; the server now publishes to Meta, so it is not used'
+          : 'The server runs the simulator (SOCIAL_PROVIDER=simulator), so nothing is published to this real account',
+      });
+    }
     const token = this.accounts.tokenOf(account);
     if (!token) return this.finish(t, 'HELD', { lastError: 'No token is saved for this account; reconnect it' });
 
@@ -293,7 +302,14 @@ export class SocialPublisherService {
           action: `social_post.target_${status.toLowerCase()}`,
           entityType: 'social_post',
           entityId: t.postId,
-          after: { targetId: t.id, accountId: t.accountId, attempts: t.attempts, metaPostId: o.postId ?? null, error: o.lastError ?? null },
+          after: {
+            targetId: t.id,
+            accountId: t.accountId,
+            attempts: t.attempts,
+            metaPostId: o.postId ?? null,
+            error: o.lastError ?? null,
+            ...(this.graph.simulated ? { simulated: true } : {}),
+          },
         },
         'SYSTEM',
       );
@@ -304,7 +320,7 @@ export class SocialPublisherService {
           leadId: null,
           entityType: 'social_post',
           entityId: t.postId,
-          data: { postId: t.postId },
+          data: { postId: t.postId, simulated: this.graph.simulated },
           actorId: null,
         });
       }
@@ -327,9 +343,9 @@ export class SocialPublisherService {
   private async tellAuthor(tx: Tx, organizationId: string, postId: string, status: string, targetId?: string) {
     const post = await tx.socialPost.findFirstOrThrow({
       where: { id: postId, organizationId },
-      select: { authorId: true, submittedById: true, caption: true },
+      select: { authorId: true, submittedById: true, caption: true, targets: { select: { account: { select: { simulated: true } } } } },
     });
-    const title =
+    const base =
       status === 'PUBLISHED'
         ? 'Post published'
         : status === 'PARTLY_PUBLISHED'
@@ -337,6 +353,8 @@ export class SocialPublisherService {
           : targetId
             ? 'A post failed on one account'
             : 'Post failed';
+    // Never let a simulated result read like a live one (ADR 0038).
+    const title = post.targets.some((t) => t.account.simulated) ? `${base} (simulated, not on Facebook or Instagram)` : base;
     await notifyMany(tx, organizationId, [post.authorId, post.submittedById], {
       kind: status === 'PUBLISHED' ? 'social.post_published' : 'social.post_failed',
       title,
