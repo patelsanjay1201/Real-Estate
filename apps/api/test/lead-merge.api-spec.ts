@@ -97,6 +97,25 @@ describe('Duplicate leads and merging', () => {
   });
 
   describe('merging', () => {
+    it('merges two leads that each have an automatic follow-up, keeping one at the earlier time', async () => {
+      const email = 'two-follow-ups@example.com';
+      const a = await newLead(tk.exec1, { fullName: 'Follow Up A', email });
+      const b = await newLead(tk.exec1, { fullName: 'Follow Up B', email });
+      const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+      for (const [id, due] of [
+        [a, at(3)],
+        [b, at(1)],
+      ]) {
+        const note = { type: 'NOTE', body: 'Call later', nextFollowUpAt: due };
+        await t.http().post(`${api}/leads/${id}/activities`).auth(tk.exec1, bearer).send(note).expect(201);
+      }
+      const due = (await t.http().get(`${api}/leads/${b}`).auth(tk.owner, bearer)).body.data.nextFollowUpAt;
+      const s = (await merge(a, b).expect(200)).body.data;
+      expect(s.nextFollowUpAt).toBe(due);
+      const open = await ownerTx(t, (tx) => tx.task.findMany({ where: { leadId: { in: [a, b] }, status: 'OPEN' } }));
+      expect(open).toEqual([expect.objectContaining({ leadId: a, type: 'FOLLOW_UP' })]);
+    });
+
     it('keeps the survivor, closes the other, moves tasks and shows both histories', async () => {
       const a = await newLead(tk.exec1, { fullName: 'Meera Joshi', email: 'meera@example.com' }, { projectId: p1, requirements: '2 BHK' });
       const b = await newLead(

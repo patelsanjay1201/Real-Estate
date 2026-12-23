@@ -13,6 +13,7 @@ import { cancelLeadTasks } from '../tasks/follow-ups';
 import * as D from './bookings.dto';
 import { today } from '../payments/allocate';
 import { setSystemStage, syncDealStage } from './deal-stage';
+import { cancelPartnerCommission, createPartnerCommission } from '../partners/partner-lifecycle';
 import { emitEvent } from '../workflows/events';
 
 export const BOOKING_INCLUDE = {
@@ -191,6 +192,7 @@ export class BookingsService {
       });
       await this.activity(tx, ctx, b.leadId, 'BOOKING_APPROVED', null, after);
       await startOnboarding(tx, ctx, this.audit, after, now);
+      await createPartnerCommission(tx, ctx, this.audit, after);
       await this.audit.record(tx, ctx, {
         action: 'booking.approved',
         entityType: 'booking',
@@ -305,6 +307,7 @@ export class BookingsService {
       });
       await this.activity(tx, ctx, b.leadId, 'BOOKING_CANCELLED', b.cancelReason, after);
       await cancelOnboarding(tx, ctx, this.audit, id);
+      await cancelPartnerCommission(tx, ctx, this.audit, id);
       await emitEvent(tx, {
         organizationId: ctx.organizationId,
         type: 'booking.cancelled',

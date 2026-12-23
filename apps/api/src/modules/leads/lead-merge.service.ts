@@ -6,6 +6,7 @@ import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { markResponded } from '../sla/sla-clock';
 import { refreshNextFollowUp } from '../tasks/follow-ups';
+import { movePartnerRegistrations } from '../partners/partner-lifecycle';
 import { emitEvent } from '../workflows/events';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 import { leadScopeWhere } from './lead-scope';
@@ -173,6 +174,27 @@ export class LeadMergeService {
       // Anything merged into the other lead earlier now points at the survivor too.
       await tx.lead.updateMany({ where: { organizationId: ctx.organizationId, mergedIntoId: other.id }, data: { mergedIntoId: keep.id } });
 
+      // A lead has at most one automatic follow-up. When both have one, the survivor's stays, at the earlier time.
+      const autoFollowUp = (leadId: string) =>
+        tx.task.findFirst({
+          where: { organizationId: ctx.organizationId, leadId, status: 'OPEN', origin: 'SYSTEM', type: 'FOLLOW_UP' },
+          select: { id: true, dueAt: true },
+        });
+      const [mine, theirs] = [await autoFollowUp(keep.id), await autoFollowUp(other.id)];
+      if (mine && theirs) {
+        await tx.task.update({
+          where: { id: theirs.id },
+          data: {
+            status: 'CANCELLED',
+            outcome: 'Leads merged; the other lead has a follow-up',
+            completedById: ctx.membershipId,
+            version: { increment: 1 },
+          },
+        });
+        if (theirs.dueAt < mine.dueAt)
+          await tx.task.update({ where: { id: mine.id }, data: { dueAt: theirs.dueAt, version: { increment: 1 } } });
+      }
+
       // Open tasks follow the person; the other owner's tasks go to the survivor's owner.
       const tasks = await tx.task.findMany({
         where: { organizationId: ctx.organizationId, leadId: other.id, status: 'OPEN' },
@@ -216,6 +238,8 @@ export class LeadMergeService {
       });
       await refreshNextFollowUp(tx, ctx, keep.id);
       await refreshNextFollowUp(tx, ctx, other.id);
+
+      await movePartnerRegistrations(tx, ctx, keep, other);
 
       // Contacts: the survivor's details win; the other number becomes its second number.
       const contactChanges: Record<string, unknown> = {};

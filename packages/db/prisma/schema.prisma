@@ -66,11 +66,15 @@ model Organization {
   /// Two-step sign-in methods members may set up in this organization (at least one).
   mfaMethods           MfaMethod[] @default([TOTP, EMAIL]) @map("mfa_methods")
   /// false: the roles in MFA_REQUIRED_ROLES must use two-step sign-in; true: mfaRequiredRoles decides.
-  mfaPolicyCustomized  Boolean     @default(false) @map("mfa_policy_customized")
+
+  /// Days a channel partner keeps the credit for a customer they registered first (new registrations only).
+  partnerProtectionDays Int @default(90) @map("partner_protection_days")
+
+  mfaPolicyCustomized Boolean  @default(false) @map("mfa_policy_customized")
   /// Role keys (system or custom) whose members must use two-step sign-in, once customized.
-  mfaRequiredRoles     String[]    @default([]) @map("mfa_required_roles")
-  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mfaRequiredRoles    String[] @default([]) @map("mfa_required_roles")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   companies      Company[]
   memberships    Membership[]
@@ -247,9 +251,19 @@ model Membership {
   socialPostsSubmitted   SocialPost[]            @relation("SocialPostSubmitter")
   socialPostsDecided     SocialPost[]            @relation("SocialPostDecider")
   festivalsConfirmed     FestivalDay[]           @relation("FestivalConfirmer")
-  budgetsRequested       CampaignBudget[]        @relation("BudgetRequester")
-  budgetsDecided         CampaignBudget[]        @relation("BudgetDecider")
-  spendEntered           CampaignSpend[]         @relation("SpendEnteredBy")
+
+  partnersManaged      ChannelPartner[]          @relation("PartnerManager")
+  partnersCreated      ChannelPartner[]          @relation("PartnerCreator")
+  partnerUsersInvited  PartnerUser[]             @relation("PartnerUserInviter")
+  partnerUsersRevoked  PartnerUser[]             @relation("PartnerUserRevoker")
+  partnerRegistrations PartnerLeadRegistration[] @relation("PartnerRegistrar")
+  partnerReleases      PartnerLeadRegistration[] @relation("PartnerReleaser")
+  commissionsSubmitted PartnerCommission[]       @relation("CommissionSubmitter")
+  commissionsDecided   PartnerCommission[]       @relation("CommissionDecider")
+  commissionsPaid      PartnerCommission[]       @relation("CommissionPayer")
+  budgetsRequested     CampaignBudget[]          @relation("BudgetRequester")
+  budgetsDecided       CampaignBudget[]          @relation("BudgetDecider")
+  spendEntered         CampaignSpend[]           @relation("SpendEnteredBy")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -529,6 +543,8 @@ model Project {
   socialPosts     SocialPost[]
   complianceRules ComplianceRule[]
 
+  partnerRegistrations PartnerLeadRegistration[]
+
   @@unique([organizationId, name])
   @@unique([organizationId, id])
   @@index([organizationId, status])
@@ -752,6 +768,9 @@ enum ActivityType {
   PORTAL_ACCESS_REVOKED
   /// A workflow acted on the lead (Milestone 5.4).
   WORKFLOW
+  /// Channel partners: a partner registered this customer, or their protection was released.
+  PARTNER_REGISTERED
+  PARTNER_PROTECTION_RELEASED
 }
 
 enum DataOrigin {
@@ -793,6 +812,8 @@ model Contact {
   messages Message[]
   calls    Call[]
   touches  LeadTouch[]
+
+  partnerRegistrations PartnerLeadRegistration[]
 
   @@unique([organizationId, phone])
   @@unique([organizationId, id])
@@ -901,6 +922,8 @@ model Lead {
   bookings      Booking[]
   onboardings   OnboardingChecklist[]
   documents     Document[]
+
+  partnerRegistrations PartnerLeadRegistration[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -1530,6 +1553,8 @@ model Booking {
   paymentPlan          PaymentPlan?
   payments             Payment[]
   refunds              Refund[]
+
+  partnerCommission PartnerCommission?
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
@@ -2973,4 +2998,230 @@ model BudgetAlert {
   @@unique([organizationId, budgetId, key])
   @@index([organizationId, campaignId])
   @@map("budget_alerts")
+}
+
+// ─── Channel partners (module 21, ADR 0039) ──────────────────────────────────
+
+enum PartnerStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum CommissionType {
+  PERCENT
+  FIXED
+}
+
+enum PartnerUserStatus {
+  ACTIVE
+  REVOKED
+}
+
+/// EXPIRED is also read from protected_until: a protected row past that time counts as expired before it is marked.
+enum PartnerRegistrationStatus {
+  PROTECTED
+  DUPLICATE
+  EXPIRED
+  RELEASED
+}
+
+enum PartnerCommissionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+/// A broker firm that brings customers.
+model ChannelPartner {
+  id                   String          @id @default(uuid(7)) @db.Uuid
+  organizationId       String          @map("organization_id") @db.Uuid
+  firmName             String          @map("firm_name")
+  /// RERA agent registration number, upper case. Required before the partner is active.
+  reraNumber           String?         @map("rera_number")
+  contactName          String          @map("contact_name")
+  /// E.164
+  phone                String
+  email                String?
+  city                 String?
+  pan                  String?
+  gstin                String?
+  status               PartnerStatus   @default(PENDING)
+  suspendReason        String?         @map("suspend_reason")
+  /// Commission terms for customers registered from now on; each registration keeps the terms it was made under.
+  commissionType       CommissionType? @map("commission_type")
+  /// Hundredths of a percent of the agreed price, for PERCENT: 200 is 2%.
+  commissionRateBps    Int?            @map("commission_rate_bps")
+  commissionFixedMinor BigInt?         @map("commission_fixed_minor")
+  notes                String?
+  /// The member who looks after this partner: told about registrations, and owner of leads no assignment rule takes.
+  managerId            String?         @map("manager_id") @db.Uuid
+  createdById          String          @map("created_by_id") @db.Uuid
+  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version              Int             @default(0)
+
+  manager       Membership?               @relation("PartnerManager", fields: [organizationId, managerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy     Membership                @relation("PartnerCreator", fields: [organizationId, createdById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  users         PartnerUser[]
+  registrations PartnerLeadRegistration[]
+  commissions   PartnerCommission[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, reraNumber])
+  @@index([organizationId, status])
+  @@map("channel_partners")
+}
+
+/// A person at the partner who signs in to the partner portal with an email code.
+model PartnerUser {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  partnerId      String            @map("partner_id") @db.Uuid
+  fullName       String            @map("full_name")
+  /// Lower-case; the address codes are sent to.
+  email          String
+  status         PartnerUserStatus @default(ACTIVE)
+  invitedById    String            @map("invited_by_id") @db.Uuid
+  revokedById    String?           @map("revoked_by_id") @db.Uuid
+  revokedAt      DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  lastLoginAt    DateTime?         @map("last_login_at") @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  partner       ChannelPartner            @relation(fields: [organizationId, partnerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  invitedBy     Membership                @relation("PartnerUserInviter", fields: [organizationId, invitedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  revokedBy     Membership?               @relation("PartnerUserRevoker", fields: [organizationId, revokedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  codes         PartnerLoginCode[]
+  sessions      PartnerSession[]
+  registrations PartnerLeadRegistration[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, email])
+  @@index([organizationId, partnerId])
+  @@map("partner_users")
+}
+
+model PartnerLoginCode {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  codeHash       String    @map("code_hash") @db.Char(64)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  attempts       Int       @default(0)
+  usedAt         DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user PartnerUser @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([organizationId, userId, createdAt])
+  @@map("partner_login_codes")
+}
+
+model PartnerSession {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ip             String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user PartnerUser @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([organizationId, userId])
+  @@map("partner_sessions")
+}
+
+/// A customer a partner registered. A protected one gives the partner the credit for that customer until protected_until.
+model PartnerLeadRegistration {
+  id                   String                    @id @default(uuid(7)) @db.Uuid
+  organizationId       String                    @map("organization_id") @db.Uuid
+  partnerId            String                    @map("partner_id") @db.Uuid
+  status               PartnerRegistrationStatus
+  /// The customer the protection covers. For a duplicate, the customer already known.
+  contactId            String                    @map("contact_id") @db.Uuid
+  /// The lead made by this registration. For a duplicate, the lead that was already there (never shown to the partner).
+  leadId               String                    @map("lead_id") @db.Uuid
+  projectId            String?                   @map("project_id") @db.Uuid
+  /// What the partner typed. The partner sees only this, never our own record of the customer.
+  customerName         String                    @map("customer_name")
+  customerPhone        String                    @map("customer_phone")
+  customerEmail        String?                   @map("customer_email")
+  requirements         String?
+  registeredAt         DateTime                  @default(now()) @map("registered_at") @db.Timestamptz(3)
+  protectedUntil       DateTime?                 @map("protected_until") @db.Timestamptz(3)
+  /// The partner's commission terms on the day of the registration.
+  commissionType       CommissionType            @map("commission_type")
+  commissionRateBps    Int?                      @map("commission_rate_bps")
+  commissionFixedMinor BigInt?                   @map("commission_fixed_minor")
+  /// Who registered it: a member for the partner, or the partner's own user.
+  registeredById       String?                   @map("registered_by_id") @db.Uuid
+  partnerUserId        String?                   @map("partner_user_id") @db.Uuid
+  releasedById         String?                   @map("released_by_id") @db.Uuid
+  releasedAt           DateTime?                 @map("released_at") @db.Timestamptz(3)
+  releaseReason        String?                   @map("release_reason")
+
+  partner      ChannelPartner      @relation(fields: [organizationId, partnerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  contact      Contact             @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lead         Lead                @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  registeredBy Membership?         @relation("PartnerRegistrar", fields: [organizationId, registeredById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  partnerUser  PartnerUser?        @relation(fields: [organizationId, partnerUserId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  releasedBy   Membership?         @relation("PartnerReleaser", fields: [organizationId, releasedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  commissions  PartnerCommission[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, partnerId, registeredAt])
+  @@index([organizationId, contactId])
+  @@index([organizationId, leadId])
+  @@map("partner_lead_registrations")
+}
+
+/// What a partner earns on one confirmed booking. The app records it; it never moves money.
+model PartnerCommission {
+  id                 String                  @id @default(uuid(7)) @db.Uuid
+  organizationId     String                  @map("organization_id") @db.Uuid
+  partnerId          String                  @map("partner_id") @db.Uuid
+  registrationId     String                  @map("registration_id") @db.Uuid
+  bookingId          String                  @map("booking_id") @db.Uuid
+  status             PartnerCommissionStatus @default(DRAFT)
+  /// The agreed price of the booking, and the terms it was worked out with.
+  basisMinor         BigInt                  @map("basis_minor")
+  commissionType     CommissionType          @map("commission_type")
+  rateBps            Int?                    @map("rate_bps")
+  computedMinor      BigInt                  @map("computed_minor")
+  /// The amount sent for approval; differs from computed_minor only with a reason.
+  amountMinor        BigInt                  @map("amount_minor")
+  adjustReason       String?                 @map("adjust_reason")
+  currency           String                  @db.Char(3)
+  submittedById      String?                 @map("submitted_by_id") @db.Uuid
+  submittedAt        DateTime?               @map("submitted_at") @db.Timestamptz(3)
+  decidedById        String?                 @map("decided_by_id") @db.Uuid
+  decidedAt          DateTime?               @map("decided_at") @db.Timestamptz(3)
+  /// Why it was last sent back.
+  returnReason       String?                 @map("return_reason")
+  paidById           String?                 @map("paid_by_id") @db.Uuid
+  paidAt             DateTime?               @map("paid_at") @db.Timestamptz(3)
+  paidReference      String?                 @map("paid_reference")
+  /// Set when the booking was cancelled. On a paid commission it means money to get back from the partner.
+  bookingCancelledAt DateTime?               @map("booking_cancelled_at") @db.Timestamptz(3)
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version            Int                     @default(0)
+
+  partner      ChannelPartner          @relation(fields: [organizationId, partnerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  registration PartnerLeadRegistration @relation(fields: [organizationId, registrationId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  booking      Booking                 @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  submittedBy  Membership?             @relation("CommissionSubmitter", fields: [organizationId, submittedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy    Membership?             @relation("CommissionDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  paidBy       Membership?             @relation("CommissionPayer", fields: [organizationId, paidById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, bookingId])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, partnerId])
+  @@map("partner_commissions")
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
 import { Duplicates } from '@/components/leads/duplicates';
 import { LeadAttribution } from '@/components/leads/lead-attribution';
+import { LeadPartner } from '@/components/partners/lead-partner';
 import { WhatsAppConversation } from '@/components/messages/conversation';
 import { AgentCalls } from '@/components/calls/agent-calls';
 import { AiQualification } from '@/components/ai/qualification-card';
@@ -205,6 +206,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
         </div>
         <div className="space-y-6">
           {can('lead:merge') && open && !lead.mergedIntoId && <Duplicates lead={lead} onMerged={reload} />}
+          <LeadPartner leadId={lead.id} version={lead.version} />
           <BookingLikelihood leadId={lead.id} />
           <AiQualification leadId={lead.id} open={open && !lead.mergedIntoId} onChanged={reload} />
           {can('task:read') && <LeadTasks lead={lead} open={open} onChanged={reload} />}
@@ -334,6 +336,12 @@ function describe(a: Activity, at: (iso: string) => string): string {
       return `Customer portal access given (${d.email})`;
     case 'PORTAL_ACCESS_REVOKED':
       return 'Customer portal access taken away';
+    case 'PARTNER_REGISTERED':
+      return d.status === 'PROTECTED'
+        ? `Registered by channel partner ${d.partner}, protected until ${visitTime(d.protectedUntil)}`
+        : `Channel partner ${d.partner} also registered this customer (not protected)`;
+    case 'PARTNER_PROTECTION_RELEASED':
+      return `Protection for channel partner ${d.partner} released early`;
     case 'WORKFLOW':
       return `Workflow "${d.workflowName}"`;
     case 'REFUND_PAID':

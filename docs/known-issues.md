@@ -156,3 +156,16 @@
 | No spend or remaining columns on the Campaigns list yet | Spend shows on each campaign's Budget card | Add a batched summary to the list endpoint |
 | Budget thresholds are not yet workflow triggers | Companies cannot build their own automations on them | Add with the other marketing triggers (plan R9) |
 | Changing an active campaign's type to Paid does not check its budget | An organic campaign switched to Paid while running keeps running without one | Check the budget on a type change too |
+
+## Channel partners
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Protection rules are defaults, not confirmed | 90 days, across all projects, still counts when the customer comes back directly; a customer with any open lead is never protected | The owner confirms or changes them; the number of days is a setting on the Channel partners page |
+| Commission rules are defaults, not confirmed | Percentage of the agreed price (taken as before GST and stamp duty) or a fixed amount, drafted when the booking is confirmed, not tied to the customer's payments | The owner confirms the basis and when it falls due |
+| GST and TDS on commissions are not worked out | Finance must handle them outside the app | Add once the owner's accountant gives the rules |
+| Commission approvals have no amount limit | Any approver other than the sender can approve any amount | Add an action to approval limits (ADR 0032) if wanted |
+| A commission already paid on a cancelled booking is only flagged | Nothing records the money coming back | Add recovery entries when the owner decides how it is recovered |
+| The portal tells a partner that a customer is already known | A partner can test phone numbers, up to 20 a minute | Watch the audit log; lower the limit if misused |
+| No notice before a protection ends | Partners and staff see the days left only on screen | Add a daily job |
+| No partner self sign-up, document upload, tiers, invoices or ranking | Staff add partners and keep papers elsewhere | Later, if wanted |
