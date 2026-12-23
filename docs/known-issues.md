@@ -138,3 +138,10 @@
 | The calendar loads up to 200 posts per view | A month with more than 200 posts shows a Load more button rather than all of them at once | Raise the limit or add a per-day count endpoint if a team plans that many |
 | Simulated posts are kept in Redis | They vanish after 30 days or when Redis is cleared; the posts in the planner stay, marked Simulated | Fine for testing; the simulator is not for production |
 | The simulator cannot prove Meta accepts a post | It follows Meta's documented replies, but Meta may refuse something it accepts | Do the real-Page test with `SOCIAL_PROVIDER=graph` before relying on publishing |
+
+## Hosted AI model (Claude)
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Not yet tried with a real API key | Tested through the official SDK against a local stand-in that follows the documented replies; answer quality, speed and cost are not measured | Set a key (docs/ai-setup.md), try "Suggest" and the assistant on test leads, read the token counts in the API log and record the results here |
+| One key and one model for the whole server | Every organization on the server shares the owner's AI bill; there is no monthly cap in the app, only 30 assistant questions per member per hour and the request limits | Set a spend limit in the Claude Console; per-organization usage records and caps before selling to several organizations |

@@ -185,7 +185,7 @@ export default function AssistantPage() {
         <div className="mb-4">
           <Alert tone="info">
             The assistant is not set up yet. Please ask your admin to connect an AI model.
-            {technical && ' (Admins: set LLM_PROVIDER=ollama on the server to use a free local model.)'}
+            {technical && ' (Admins: set LLM_PROVIDER on the server: ollama is a free local model, anthropic is the paid Claude API.)'}
           </Alert>
         </div>
       )}
@@ -283,6 +283,8 @@ export default function AssistantPage() {
           <p className="mt-2 text-xs text-slate-500">
             AI answers can be wrong. Numbers the assistant did not find in your data are marked. Up to {status?.questionsPerHour ?? 30}{' '}
             questions an hour.
+            {status?.provider === 'anthropic' &&
+              ' Your questions and the data read to answer them are sent to Anthropic, which runs the AI model.'}
           </p>
         </Card>
       </div>

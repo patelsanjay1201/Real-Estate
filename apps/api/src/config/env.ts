@@ -150,11 +150,25 @@ export class Env {
   MEDIA_MAX_MB = 20;
 
   /**
-   * none | ollama. The language model for AI suggestions (lead qualification). ollama runs locally and
-   * is free; lead details never leave your server with it.
+   * none | ollama | anthropic. The language model for AI suggestions and the assistant. ollama runs
+   * locally and is free; lead details never leave your server with it. anthropic is the hosted Claude
+   * API, paid per use; lead details are sent to Anthropic (ADR 0037).
    */
-  @IsIn(['none', 'ollama'])
+  @IsIn(['none', 'ollama', 'anthropic'])
   LLM_PROVIDER = 'none';
+
+  /** A key from the Claude Console (platform.claude.com). Secret: set it on the server only. */
+  @ValidateIf((e: Env) => e.LLM_PROVIDER === 'anthropic')
+  @IsString()
+  @MinLength(20)
+  ANTHROPIC_API_KEY?: string;
+
+  /** A current Claude model (Claude 5 family). It decides the price of each question. */
+  @Matches(/^claude-[a-z0-9-]+$/, { message: 'ANTHROPIC_MODEL must be a Claude model id, e.g. claude-opus-5-6' })
+  ANTHROPIC_MODEL = 'claude-opus-5-6';
+
+  @Matches(/^https?:\/\/\S+$/, { message: 'ANTHROPIC_BASE_URL must be an http(s) address' })
+  ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 
   @IsString()
   OLLAMA_URL = 'http://localhost:11434';
