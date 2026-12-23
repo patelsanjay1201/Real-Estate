@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useProjects } from '@/components/leads/use-projects';
 import { SocialTabs } from '@/components/social/social-tabs';
@@ -84,23 +85,33 @@ export default function SocialAccountsPage() {
       <div className="space-y-4">
         {error && <Alert>{error}</Alert>}
         {notice && <Alert tone="success">{notice}</Alert>}
+        {setup?.simulated && (
+          <Alert tone="warning">
+            <strong>Simulator.</strong> The server runs a stand-in for Meta (SOCIAL_PROVIDER=simulator). Only test accounts marked Simulated can be
+            connected, and nothing is posted to Facebook or Instagram. Each simulated account shows what Meta would have received.
+          </Alert>
+        )}
         {setup && <SetupChecklist setup={setup} />}
 
         {manage && ready && (
           <Card>
-            <h2 className="mb-2 text-sm font-semibold text-slate-900">Connect an account</h2>
+            <h2 className="mb-2 text-sm font-semibold text-slate-900">{setup.simulated ? 'Connect test accounts' : 'Connect an account'}</h2>
             <p className="mb-3 text-sm text-slate-600">
-              Sign in with Facebook as someone who manages the Page, then choose which Pages and their Instagram accounts to connect.
+              {setup.simulated
+                ? 'A simulated sign-in offers two test Pages, one with a test Instagram account. No Facebook account is used.'
+                : 'Sign in with Facebook as someone who manages the Page, then choose which Pages and their Instagram accounts to connect.'}
             </p>
             <div className="flex flex-wrap gap-2">
               {setup.facebookLogin && (
                 <Button busy={busy === 'login'} onClick={() => void startLogin()}>
-                  Connect with Facebook
+                  {setup.simulated ? 'Connect test accounts (simulated)' : 'Connect with Facebook'}
                 </Button>
               )}
-              <Button variant="secondary" onClick={() => setPasting((v) => !v)} aria-expanded={pasting}>
-                Paste a Page token instead
-              </Button>
+              {!setup.simulated && (
+                <Button variant="secondary" onClick={() => setPasting((v) => !v)} aria-expanded={pasting}>
+                  Paste a Page token instead
+                </Button>
+              )}
             </div>
             {pasting && (
               <form onSubmit={connectPasted} className="mt-3 space-y-2">
@@ -144,8 +155,30 @@ export default function SocialAccountsPage() {
                         {a.posters.length ? a.posters.map((p) => p?.fullName).join(', ') : 'anyone allowed to publish'}
                       </p>
                     </div>
-                    <Badge tone={a.status === 'CONNECTED' ? 'green' : a.status === 'NEEDS_RECONNECT' ? 'amber' : 'neutral'}>{ACCOUNT_STATUS_LABEL[a.status]}</Badge>
+                    <div className="flex gap-2">
+                      {a.simulated && <Badge tone="amber">Simulated</Badge>}
+                      <Badge tone={a.status === 'CONNECTED' ? 'green' : a.status === 'NEEDS_RECONNECT' ? 'amber' : 'neutral'}>
+                        {ACCOUNT_STATUS_LABEL[a.status]}
+                      </Badge>
+                    </div>
                   </div>
+                  {a.simulated && (
+                    <p className="mt-2 text-xs text-amber-800">
+                      A test account: posts to it are simulated and never reach {a.platform === 'INSTAGRAM' ? 'Instagram' : 'Facebook'}.{' '}
+                      {setup?.simulated && (
+                        <Link href={`/social/accounts/${a.id}/simulated`} className="font-medium underline">
+                          View simulated posts
+                        </Link>
+                      )}
+                    </p>
+                  )}
+                  {setup && a.simulated !== setup.simulated && a.status !== 'DISCONNECTED' && (
+                    <p className="mt-1 text-xs text-amber-800">
+                      {a.simulated
+                        ? 'The server now publishes to Meta, so posts for this test account are held. Disconnect it when you are done testing.'
+                        : 'The server runs the simulator, so posts for this real account are held until it publishes to Meta again.'}
+                    </p>
+                  )}
                   {manage && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Button
@@ -207,6 +240,18 @@ export default function SocialAccountsPage() {
 }
 
 function SetupChecklist({ setup }: { setup: SocialSetup }) {
+  if (setup.simulated) {
+    if (setup.publicUrl.set && setup.secretsConfigured) return null;
+    return (
+      <Card>
+        <h2 className="mb-2 text-sm font-semibold text-slate-900">Setup</h2>
+        <ul className="space-y-1 text-sm">
+          {!setup.secretsConfigured && <li>○ Encryption key set (SECRETS_KEY), so test tokens are stored like real ones</li>}
+          {!setup.publicUrl.set && <li>○ PUBLIC_API_URL set (http://localhost:4000 is fine), so the simulator fetches images the way Meta does</li>}
+        </ul>
+      </Card>
+    );
+  }
   const items = [
     { ok: setup.connected, label: 'Meta app set on the server (SOCIAL_PROVIDER=graph, META_APP_ID, META_APP_SECRET)' },
     { ok: setup.secretsConfigured, label: 'Encryption key set (SECRETS_KEY), so Page tokens can be stored safely' },
