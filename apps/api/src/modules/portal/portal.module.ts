@@ -9,5 +9,6 @@ import { PortalTokens } from './portal-tokens';
 @Module({
   controllers: [PortalAccessController, PortalAuthController, PortalController],
   providers: [PortalService, PortalTokens, PortalGuard, StorageFactory],
+  exports: [PortalTokens, PortalGuard],
 })
 export class PortalModule {}

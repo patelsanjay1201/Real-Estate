@@ -20,6 +20,14 @@ function localMsOfDay(t: number, timezone: string): number {
   return ((Number(parts.hour) * 60 + Number(parts.minute)) * 60 + Number(parts.second)) * 1000 + (t % 1000);
 }
 
+/** Opening time on the same day, from a moment before it (`m` is the local time of `t`). */
+function openingTime(t: number, m: number, start: number, timezone: string): number {
+  const at = t + start - m;
+  // A daylight-saving change before opening time shifts where we land; step back onto opening time.
+  const landed = localMsOfDay(at, timezone);
+  return landed > start && landed - start < 3 * 3_600_000 ? at - (landed - start) : at;
+}
+
 /**
  * The moment `minutes` of working time after `from`. Time outside working hours does not count, so a
  * lead that arrives at 11 pm with a 30-minute SLA is due 30 minutes after the next day starts.
@@ -33,10 +41,7 @@ export function addWorkingMinutes(from: Date, minutes: number, w: Workday): Date
   for (let guard = 0; guard < 10_000; guard++) {
     const m = localMsOfDay(t, w.timezone);
     if (m < start) {
-      t += start - m;
-      // A daylight-saving change before opening time shifts where we land; step back onto opening time.
-      const landed = localMsOfDay(t, w.timezone);
-      if (landed > start && landed - start < 3 * 3_600_000) t -= landed - start;
+      t = openingTime(t, m, start, w.timezone);
       continue;
     }
     if (m >= end) {
@@ -56,4 +61,25 @@ export function addWorkingMinutes(from: Date, minutes: number, w: Workday): Date
 export function isWorkingTime(at: Date, w: Workday): boolean {
   const m = localMsOfDay(at.getTime(), w.timezone);
   return m >= w.startMinute * 60_000 && m < w.endMinute * 60_000;
+}
+
+/** Whole minutes of working time between two moments: the reverse of addWorkingMinutes. 0 when `to` is not later. */
+export function workingMinutesBetween(from: Date, to: Date, w: Workday): number {
+  const start = w.startMinute * 60_000;
+  const end = w.endMinute * 60_000;
+  let t = from.getTime();
+  let total = 0;
+  while (t < to.getTime()) {
+    const m = localMsOfDay(t, w.timezone);
+    if (m < start) {
+      t = openingTime(t, m, start, w.timezone);
+    } else if (m >= end) {
+      t += DAY - m;
+    } else {
+      const take = Math.min(to.getTime() - t, end - m);
+      total += take;
+      t += take;
+    }
+  }
+  return Math.floor(total / 60_000);
 }

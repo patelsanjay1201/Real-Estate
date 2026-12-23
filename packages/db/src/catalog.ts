@@ -75,6 +75,9 @@ export const PERMISSIONS = {
   'partner:release': "End a channel partner's protection on a customer before it runs out, with a reason",
   'partner:commission:manage': 'Send partner commissions for approval, record their payment, and see full PAN and GST numbers of partners',
   'partner:commission:approve': 'Approve partner commissions, or send them back; never one you sent yourself',
+  'ticket:read': 'View support tickets of leads you can see, and tickets assigned to you',
+  'ticket:manage': 'Raise support tickets for customers, answer, assign, resolve and close them',
+  'ticket:configure': 'Choose who gets new support tickets and how fast each priority must be answered and resolved',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -101,6 +104,7 @@ const SOCIAL: PermissionKey[] = ['social:read', 'social:manage', 'social:approve
 const SOCIAL_PREPARE: PermissionKey[] = ['social:read', 'social:manage', 'social:publish', 'media:manage'];
 
 const PARTNERS: PermissionKey[] = ['partner:read', 'partner:manage', 'partner:commission:manage', 'partner:commission:approve'];
+const SUPPORT: PermissionKey[] = ['ticket:read', 'ticket:manage'];
 
 /** Seeded per organization; kept in sync on every API start. Matrix: design package, section 4. */
 export const SYSTEM_ROLES: SystemRoleDef[] = [
@@ -109,7 +113,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Org Admin',
     scope: 'ORGANIZATION',
-    permissions: [...PARTNERS, 'partner:release', ...CAMPAIGNS, ...BUDGETS, ...SOCIAL, 'approval_rule:manage', 'workflow:manage', 'scoring:manage', 'assistant:use', 
+    permissions: [...SUPPORT, 'ticket:configure', ...PARTNERS, 'partner:release', ...CAMPAIGNS, ...BUDGETS, ...SOCIAL, 'approval_rule:manage', 'workflow:manage', 'scoring:manage', 'assistant:use', 
       'org:read', 'org:update', 'member:read', 'member:manage', 'role:read', 'role:manage', 'audit:read',
       'project:read', 'project:manage', 'unit:read', 'unit:manage', 'unit:hold', 'price:read', 'price:manage',
       ...WORK_LEADS, ...BOOK, 'agreement:manage', ...ONBOARD, 'onboarding:configure', ...DOCS, 'document:verify', ...PAY, 'payment:approve', 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', 'pipeline:manage', ...OWN_TASKS, 'task:assign', 'intake:read', 'intake:manage', 'lead:import', 'assignment:read', 'assignment:manage',
@@ -119,15 +123,15 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'sales_head',
     name: 'Sales Head',
     scope: 'COMPANY',
-    permissions: ['partner:read', 'partner:release', 'partner:commission:approve', 'scoring:manage', 'assistant:use', 'org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
+    permissions: ['ticket:read', 'partner:read', 'partner:release', 'partner:commission:approve', 'scoring:manage', 'assistant:use', 'org:read', 'member:read', 'role:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', 'price:approve', ...WORK_LEADS, ...BOOK, 'booking:approve', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'intake:read', 'lead:import', 'assignment:read', 'assignment:manage'],
   },
   {
     key: 'sales_manager',
     name: 'Sales Manager',
     scope: 'TEAM',
-    permissions: ['partner:read', 'assistant:use', 'org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, 'booking:approve', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'assignment:read'],
+    permissions: ['ticket:read', 'partner:read', 'assistant:use', 'org:read', 'member:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, 'booking:approve', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', 'analytics:read', 'lead:assign', 'lead:merge', ...OWN_TASKS, 'task:assign', 'assignment:read'],
   },
-  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, ...ONBOARD, ...DOCS, ...PAY, ...OWN_TASKS] },
+  { key: 'sales_executive', name: 'Sales Executive', scope: 'OWN', permissions: ['ticket:read', 'assistant:use', 'org:read', ...VIEW_INVENTORY, 'unit:hold', 'price:read', ...WORK_LEADS, ...BOOK, ...ONBOARD, ...DOCS, ...PAY, ...OWN_TASKS] },
   { key: 'presales', name: 'Presales / Tele-caller', scope: 'OWN', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', ...WORK_LEADS, ...OWN_TASKS] },
   { key: 'marketing_manager', name: 'Marketing Manager', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'lead:read', ...OWN_TASKS, 'intake:read', 'intake:manage', 'lead:import', 'analytics:read', 'partner:read', ...CAMPAIGNS, ...BUDGETS, ...SOCIAL] },
   {
@@ -136,8 +140,8 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     scope: 'OWN',
     permissions: ['org:read', 'project:read', 'task:read', 'task:create', 'task:update', ...CAMPAIGNS, 'budget:request', ...SOCIAL_PREPARE],
   },
-  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', 'booking:read', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', ...OWN_TASKS] },
-  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', 'document:read', ...PAY, 'payment:approve', ...OWN_TASKS, 'campaign:read', 'marketing_reports:read', 'budget:approve', ...PARTNERS] },
+  { key: 'crm_executive', name: 'CRM / Post-sales Executive', scope: 'BRANCH', permissions: [...SUPPORT, 'assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'lead:read', 'visit:read', 'booking:read', 'agreement:manage', ...ONBOARD, ...DOCS, 'document:verify', ...PAY, 'portal:manage', ...OWN_TASKS] },
+  { key: 'finance', name: 'Finance', scope: 'COMPANY', permissions: ['ticket:read', 'assistant:use', 'org:read', ...VIEW_INVENTORY, 'price:read', 'booking:read', 'onboarding:read', 'document:read', ...PAY, 'payment:approve', ...OWN_TASKS, 'campaign:read', 'marketing_reports:read', 'budget:approve', ...PARTNERS] },
 ];
 
 /** Lead fields a stage can require before a lead may enter it. */

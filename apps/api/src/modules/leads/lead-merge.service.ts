@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { markResponded } from '../sla/sla-clock';
 import { refreshNextFollowUp } from '../tasks/follow-ups';
 import { movePartnerRegistrations } from '../partners/partner-lifecycle';
+import { moveTickets } from '../tickets/ticket-lifecycle';
 import { emitEvent } from '../workflows/events';
 import { LEAD_INCLUDE, type LeadRow } from './lead-include';
 import { leadScopeWhere } from './lead-scope';
@@ -240,6 +241,7 @@ export class LeadMergeService {
       await refreshNextFollowUp(tx, ctx, other.id);
 
       await movePartnerRegistrations(tx, ctx, keep, other);
+      await moveTickets(tx, ctx.organizationId, keep, other);
 
       // Contacts: the survivor's details win; the other number becomes its second number.
       const contactChanges: Record<string, unknown> = {};

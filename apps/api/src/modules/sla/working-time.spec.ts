@@ -1,4 +1,4 @@
-import { addWorkingMinutes, isWorkingTime } from './working-time';
+import { addWorkingMinutes, isWorkingTime, workingMinutesBetween } from './working-time';
 
 const IST = { timezone: 'Asia/Kolkata', startMinute: 9 * 60, endMinute: 20 * 60 };
 const NY = { timezone: 'America/New_York', startMinute: 9 * 60, endMinute: 17 * 60 };
@@ -29,5 +29,20 @@ describe('addWorkingMinutes', () => {
   it('knows when it is working time', () => {
     expect(isWorkingTime(new Date('2026-12-14T04:30:00Z'), IST)).toBe(true);
     expect(isWorkingTime(new Date('2026-12-14T17:30:00Z'), IST)).toBe(false);
+  });
+});
+
+describe('workingMinutesBetween', () => {
+  it('counts only working hours and undoes addWorkingMinutes', () => {
+    const from = new Date('2026-12-14T14:20:00Z'); // 19:50 IST
+    for (const minutes of [0, 5, 30, 700, 5000])
+      expect(workingMinutesBetween(from, addWorkingMinutes(from, minutes, IST), IST)).toBe(minutes);
+    // 21:00 to 08:00 IST: closed all night
+    expect(workingMinutesBetween(new Date('2026-12-14T15:30:00Z'), new Date('2026-12-15T02:30:00Z'), IST)).toBe(0);
+    expect(workingMinutesBetween(from, new Date(from.getTime() - 60_000), IST)).toBe(0);
+  });
+
+  it('counts a working day across a daylight-saving change as a normal day', () => {
+    expect(workingMinutesBetween(new Date('2026-03-07T14:00:00Z'), new Date('2026-03-09T13:00:00Z'), NY)).toBe(2 * 480);
   });
 });

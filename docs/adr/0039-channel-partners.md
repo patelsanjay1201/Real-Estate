@@ -1,6 +1,6 @@
 # ADR 0039: Channel partners, lead protection and commissions
 
-Date: 23 Dec 2026. Status: accepted for the build. The business rules marked "default" are safe defaults chosen during the build and still need the owner's confirmation.
+Date: 23 Dec 2026. Status: accepted. The business rules marked "default" were chosen during the build; the owner accepted them as built on 23 Dec 2026.
 
 ## Context
 

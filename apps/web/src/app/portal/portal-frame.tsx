@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Alert, Spinner } from '@/components/ui';
 import { ApiError } from '@/lib/api';
@@ -10,6 +10,7 @@ import { clearPortalSession, portalApi, PortalMe, portalSession } from '@/lib/po
 /** The signed-in portal frame: the developer's name, the customer, and sign out. Sends signed-out visitors to sign in. */
 export function PortalFrame({ children }: { children: (me: PortalMe) => React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [me, setMe] = useState<PortalMe | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,6 +51,25 @@ export function PortalFrame({ children }: { children: (me: PortalMe) => React.Re
             </div>
           )}
         </div>
+        {me && (
+          <nav aria-label="Portal" className="mx-auto flex max-w-3xl gap-4 px-4 text-sm">
+            {(
+              [
+                ['/portal', 'Bookings', !pathname.startsWith('/portal/help')],
+                ['/portal/help', 'Help', pathname.startsWith('/portal/help')],
+              ] as const
+            ).map(([href, text, active]) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? 'page' : undefined}
+                className={`border-b-2 py-2 ${active ? 'border-slate-900 font-medium text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+              >
+                {text}
+              </Link>
+            ))}
+          </nav>
+        )}
       </header>
       <main className="mx-auto max-w-3xl p-4">
         {error ? (

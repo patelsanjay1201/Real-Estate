@@ -31,6 +31,7 @@ import { PortalModule } from './modules/portal/portal.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
 import { ScoringModule } from './modules/scoring/scoring.module';
+import { TicketsModule } from './modules/tickets/tickets.module';
 import { WorkflowsModule } from './modules/workflows/workflows.module';
 import { VoiceModule } from './modules/voice/voice.module';
 import { TasksModule } from './modules/tasks/tasks.module';
@@ -97,6 +98,7 @@ import { PartnersModule } from './modules/partners/partners.module';
     DocumentsModule,
     PaymentsModule,
     PortalModule,
+    TicketsModule,
     AnalyticsModule,
     AssistantModule,
     ScoringModule,

@@ -265,6 +265,12 @@ model Membership {
   budgetsDecided       CampaignBudget[]          @relation("BudgetDecider")
   spendEntered         CampaignSpend[]           @relation("SpendEnteredBy")
 
+  ticketsAssigned Ticket[]              @relation("TicketAssignee")
+  ticketsRaised   Ticket[]              @relation("TicketRaiser")
+  ticketsResolved Ticket[]              @relation("TicketResolver")
+  ticketMessages  TicketMessage[]
+  ticketRoutes    TicketCategoryRoute[]
+
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
   @@unique([organizationId, id])
@@ -771,6 +777,11 @@ enum ActivityType {
   /// Channel partners: a partner registered this customer, or their protection was released.
   PARTNER_REGISTERED
   PARTNER_PROTECTION_RELEASED
+  /// Customer support tickets.
+  TICKET_RAISED
+  TICKET_RESOLVED
+  TICKET_REOPENED
+  TICKET_CLOSED
 }
 
 enum DataOrigin {
@@ -814,6 +825,7 @@ model Contact {
   touches  LeadTouch[]
 
   partnerRegistrations PartnerLeadRegistration[]
+  tickets              Ticket[]
 
   @@unique([organizationId, phone])
   @@unique([organizationId, id])
@@ -924,6 +936,7 @@ model Lead {
   documents     Document[]
 
   partnerRegistrations PartnerLeadRegistration[]
+  tickets              Ticket[]
 
   @@unique([organizationId, id])
   @@index([organizationId, stageId])
@@ -1555,6 +1568,7 @@ model Booking {
   refunds              Refund[]
 
   partnerCommission PartnerCommission?
+  tickets           Ticket[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
@@ -1888,6 +1902,8 @@ model PortalAccount {
   revokedBy Membership?       @relation("PortalRevoker", fields: [organizationId, revokedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   codes     PortalLoginCode[]
   sessions  PortalSession[]
+  tickets   Ticket[]
+  messages  TicketMessage[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, contactId])
@@ -3224,4 +3240,188 @@ model PartnerCommission {
   @@index([organizationId, status, createdAt])
   @@index([organizationId, partnerId])
   @@map("partner_commissions")
+}
+
+// ─── Customer support tickets (module 20, ADR 0040) ───────────────────────────
+
+enum TicketCategory {
+  PAYMENT
+  DOCUMENTS
+  CONSTRUCTION
+  POSSESSION
+  MAINTENANCE
+  OTHER
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum TicketAuthor {
+  STAFF
+  CUSTOMER
+  SYSTEM
+}
+
+enum TicketMessageKind {
+  REPLY
+  /// Staff only; the customer never sees it.
+  NOTE
+  RESOLUTION
+  REOPEN
+  CLOSURE
+}
+
+/// A customer's request or complaint, raised by the customer in the portal or by staff for them.
+model Ticket {
+  id                   String         @id @default(uuid(7)) @db.Uuid
+  organizationId       String         @map("organization_id") @db.Uuid
+  /// Per organization, shown as TK-<number>.
+  number               Int
+  /// The customer who sees it in the portal.
+  contactId            String         @map("contact_id") @db.Uuid
+  /// The lead that decides which staff see it (data scope).
+  leadId               String         @map("lead_id") @db.Uuid
+  bookingId            String?        @map("booking_id") @db.Uuid
+  subject              String
+  category             TicketCategory
+  priority             TicketPriority @default(NORMAL)
+  status               TicketStatus   @default(OPEN)
+  assigneeId           String?        @map("assignee_id") @db.Uuid
+  /// Who raised it: a member for the customer, or the customer in the portal.
+  raisedById           String?        @map("raised_by_id") @db.Uuid
+  raisedByAccountId    String?        @map("raised_by_account_id") @db.Uuid
+  /// The last word is the customer's and nobody has answered it yet.
+  needsReply           Boolean        @default(false) @map("needs_reply")
+  /// Targets in working minutes when the priority was set; 0 means none. Changing the settings leaves them alone.
+  firstResponseMinutes Int            @map("first_response_minutes")
+  resolveMinutes       Int            @map("resolve_minutes")
+  firstResponseDueAt   DateTime?      @map("first_response_due_at") @db.Timestamptz(3)
+  firstRespondedAt     DateTime?      @map("first_responded_at") @db.Timestamptz(3)
+  /// When the resolution clock started: at creation, or when last reopened.
+  resolveFrom          DateTime       @default(now()) @map("resolve_from") @db.Timestamptz(3)
+  /// Working minutes spent waiting for the customer; they do not count.
+  pausedMinutes        Int            @default(0) @map("paused_minutes")
+  waitingSince         DateTime?      @map("waiting_since") @db.Timestamptz(3)
+  /// Null while waiting for the customer, or without a target.
+  resolveDueAt         DateTime?      @map("resolve_due_at") @db.Timestamptz(3)
+  /// When the job reported the missed deadline, so it is reported once.
+  responseBreachedAt   DateTime?      @map("response_breached_at") @db.Timestamptz(3)
+  resolveBreachedAt    DateTime?      @map("resolve_breached_at") @db.Timestamptz(3)
+  resolvedAt           DateTime?      @map("resolved_at") @db.Timestamptz(3)
+  resolvedById         String?        @map("resolved_by_id") @db.Uuid
+  closedAt             DateTime?      @map("closed_at") @db.Timestamptz(3)
+  reopenCount          Int            @default(0) @map("reopen_count")
+  /// The customer's rating of how it was handled, 1 to 5.
+  rating               Int?
+  ratingComment        String?        @map("rating_comment")
+  ratedAt              DateTime?      @map("rated_at") @db.Timestamptz(3)
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version              Int            @default(0)
+
+  contact         Contact            @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lead            Lead               @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  booking         Booking?           @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignee        Membership?        @relation("TicketAssignee", fields: [organizationId, assigneeId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  raisedBy        Membership?        @relation("TicketRaiser", fields: [organizationId, raisedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  raisedByAccount PortalAccount?     @relation(fields: [organizationId, raisedByAccountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  resolvedBy      Membership?        @relation("TicketResolver", fields: [organizationId, resolvedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  messages        TicketMessage[]
+  attachments     TicketAttachment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, assigneeId, status])
+  @@index([organizationId, leadId])
+  @@index([organizationId, contactId])
+  @@map("tickets")
+}
+
+/// The conversation on a ticket. Append-only.
+model TicketMessage {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  organizationId     String            @map("organization_id") @db.Uuid
+  ticketId           String            @map("ticket_id") @db.Uuid
+  author             TicketAuthor
+  kind               TicketMessageKind @default(REPLY)
+  memberId           String?           @map("member_id") @db.Uuid
+  accountId          String?           @map("account_id") @db.Uuid
+  body               String
+  /// When the customer was emailed that there is something new. Null: not emailed.
+  customerNotifiedAt DateTime?         @map("customer_notified_at") @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket      Ticket             @relation(fields: [organizationId, ticketId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  member      Membership?        @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  account     PortalAccount?     @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  attachments TicketAttachment[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, ticketId, createdAt])
+  @@map("ticket_messages")
+}
+
+/// A file sent with a ticket message. Whoever may read the message may download it.
+model TicketAttachment {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  ticketId        String             @map("ticket_id") @db.Uuid
+  messageId       String             @map("message_id") @db.Uuid
+  fileName        String             @map("file_name")
+  contentType     String             @map("content_type")
+  sizeBytes       Int                @map("size_bytes")
+  sha256          String             @db.Char(64)
+  storageProvider String             @map("storage_provider")
+  storageKey      String             @map("storage_key")
+  scanStatus      DocumentScanStatus @default(NOT_SCANNED) @map("scan_status")
+  scanEngine      String?            @map("scan_engine")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket  Ticket        @relation(fields: [organizationId, ticketId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  message TicketMessage @relation(fields: [organizationId, messageId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, storageKey])
+  @@index([organizationId, ticketId])
+  @@map("ticket_attachments")
+}
+
+/// Who gets new tickets of a category. No row, or nobody chosen: they wait unassigned.
+model TicketCategoryRoute {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  category       TicketCategory
+  assigneeId     String?        @map("assignee_id") @db.Uuid
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignee Membership? @relation(fields: [organizationId, assigneeId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, category])
+  @@map("ticket_category_routes")
+}
+
+/// Response and resolution targets of a priority, in working minutes. No row: the defaults in the code.
+model TicketSlaTarget {
+  id                   String         @id @default(uuid(7)) @db.Uuid
+  organizationId       String         @map("organization_id") @db.Uuid
+  priority             TicketPriority
+  firstResponseMinutes Int            @map("first_response_minutes")
+  resolveMinutes       Int            @map("resolve_minutes")
+  updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, priority])
+  @@map("ticket_sla_targets")
 }
