@@ -114,7 +114,6 @@
 
 | Issue | Effect | Plan |
 | --- | --- | --- |
-| Approval limits are stored but nothing uses them yet | Setting a limit has no effect until campaign budgets (M3) | M3 budget requests store the rule snapshot and call the check (ADR 0032) |
 | Only the Owner approves until limits are set | Safe default; suggested limits (Marketing Manager ₹50,000, Org Admin ₹5,00,000) are not set for you | Set them under Organization, Approval limits |
 | Leads entered before M0 have no attribution history until the backfill runs | Their Attribution card is empty | Run `pnpm --filter @reos/api backfill:touches -- --org <slug>` once per organization; it is safe to run again |
 | New booking and payment events are recorded but not yet offered as workflow triggers | The workflow builder still lists four triggers | They feed campaign results in M1; builder support later (plan R9) |
@@ -136,3 +135,17 @@
 | Festival dates are typed in each year | Nothing is suggested, so a missing festival gets no reminder | Safe default, because dates move each year; add a yearly reminder to fill in the calendar if needed |
 | Meta app review | In development mode only people with a role on the Meta app can connect Pages | Fine for the organization's own Pages; app review and business verification are needed to offer this to other businesses |
 | The calendar loads up to 200 posts per view | A month with more than 200 posts shows a Load more button rather than all of them at once | Raise the limit or add a per-day count endpoint if a team plans that many |
+
+
+## Campaign budgets (M3)
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Spend is typed in by hand | Alerts are only as current as the last figure entered; days with nothing entered are listed as missing | Sync spend from the Meta Marketing and Google Ads APIs (next phase); synced rows replace each day the same way |
+| Pausing and lowering budgets happen in this app only | A campaign paused here keeps running in Ads Manager until someone pauses it there; notices say so | In-app ads (later phase) send pauses and budget changes to the platform |
+| Approval limits are in the organization's currency | A USD budget can only be approved by the Owner | Add limits per currency, or a dated exchange rate the organization enters |
+| GST cannot be included | Budgets and spend are always before GST | Add the setting when a client needs it |
+| No spend or remaining columns on the Campaigns list yet | Spend shows on each campaign's Budget card | Add a batched summary to the list endpoint |
+| Budget thresholds are not yet workflow triggers | Companies cannot build their own automations on them | Add with the other marketing triggers (plan R9) |
+| Changing an active campaign's type to Paid does not check its budget | An organic campaign switched to Paid while running keeps running without one | Check the budget on a type change too |
+
