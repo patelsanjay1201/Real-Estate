@@ -101,6 +101,8 @@ export interface Activity {
     | 'REFUND_PAID'
     | 'PORTAL_ACCESS_GRANTED'
     | 'PORTAL_ACCESS_REVOKED'
+    | 'PARTNER_REGISTERED'
+    | 'PARTNER_PROTECTION_RELEASED'
     | 'WORKFLOW';
   leadId: string;
   origin: string;
