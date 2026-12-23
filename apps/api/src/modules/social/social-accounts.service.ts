@@ -6,7 +6,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { businessRule, forbidden, notFound } from '../../common/errors';
 import { uuidv7 } from '../../common/uuid';
 import type { TenantContext } from '../../common/tenant-context';
-import { MetaGraph, MetaGraphError, type GrantedPage } from '../../infrastructure/meta/meta-graph';
+import { MetaGraphError, type GrantedPage } from '../../infrastructure/meta/meta-graph';
+import { SimulatedSocialGraph } from '../../infrastructure/meta/simulated-social-graph';
+import { SocialGraph } from '../../infrastructure/meta/social-graph';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { REDIS } from '../../infrastructure/redis/redis.module';
 import { SecretBox } from '../../infrastructure/secrets/secret-box';
@@ -53,7 +55,7 @@ export class SocialAccountsService {
   constructor(
     private readonly db: PrismaService,
     private readonly audit: AuditService,
-    private readonly graph: MetaGraph,
+    private readonly graph: SocialGraph,
     private readonly secrets: SecretBox,
     private readonly config: ConfigService,
     @Inject(REDIS) private readonly redis: Redis,
@@ -63,7 +65,8 @@ export class SocialAccountsService {
   setup() {
     const publicUrl = this.config.get<string>('PUBLIC_API_URL') ?? null;
     return {
-      provider: this.graph.socialConfigured ? 'graph' : 'none',
+      provider: this.graph.simulated ? 'simulator' : this.graph.socialConfigured ? 'graph' : 'none',
+      simulated: this.graph.simulated,
       connected: this.graph.socialConfigured,
       facebookLogin: this.graph.loginConfigured,
       secretsConfigured: this.secrets.configured,
@@ -222,6 +225,11 @@ export class SocialAccountsService {
       }
     } else {
       method = 'PASTED_TOKEN';
+      if (this.graph.simulated)
+        throw businessRule(
+          'SIMULATOR_NO_PASTED_TOKEN',
+          'The simulator connects test accounts through its own sign-in; a pasted token is not used',
+        );
       const token = dto.pageToken!;
       let page;
       try {
@@ -256,6 +264,13 @@ export class SocialAccountsService {
             organizationId_platform_externalId: { organizationId: ctx.organizationId, platform: p.platform, externalId: p.externalId },
           },
         });
+        if (before && before.simulated !== this.graph.simulated)
+          throw businessRule(
+            'SIMULATED_ACCOUNT_MISMATCH',
+            before.simulated
+              ? `${before.name} is a simulated test account`
+              : `${before.name} is a real account and the server runs the simulator`,
+          );
         const id = before?.id ?? uuidv7();
         const data = {
           name: p.name,
@@ -278,7 +293,14 @@ export class SocialAccountsService {
           await tx.socialAccount.update({ where: { id: before.id }, data: { ...data, version: { increment: 1 } } });
         } else {
           await tx.socialAccount.create({
-            data: { id, organizationId: ctx.organizationId, platform: p.platform, externalId: p.externalId, ...data },
+            data: {
+              id,
+              organizationId: ctx.organizationId,
+              platform: p.platform,
+              externalId: p.externalId,
+              simulated: this.graph.simulated,
+              ...data,
+            },
           });
         }
         await this.audit.record(tx, ctx, {
@@ -287,7 +309,14 @@ export class SocialAccountsService {
           entityId: id,
           before: before ? { status: before.status, name: before.name } : undefined,
           // Never the token.
-          after: { platform: p.platform, externalId: p.externalId, name: p.name, method, grantedPermissions: scopes },
+          after: {
+            platform: p.platform,
+            externalId: p.externalId,
+            name: p.name,
+            method,
+            grantedPermissions: scopes,
+            simulated: this.graph.simulated,
+          },
         });
         out.push(id);
       }
@@ -313,7 +342,14 @@ export class SocialAccountsService {
     });
     const steps: { step: string; ok: boolean; error?: string }[] = [{ step: 'hold_posts', ok: true }];
     const token = this.tokenOf(account);
-    if (token && this.graph.socialConfigured) {
+    if (token && this.graph.socialConfigured && account.simulated !== this.graph.simulated) {
+      // Never send a simulated token to Meta, or a real one to the simulator; the token is still deleted.
+      steps.push({
+        step: 'revoke',
+        ok: true,
+        error: account.simulated ? 'Not needed: a simulated test account' : 'Skipped: the server runs the simulator',
+      });
+    } else if (token && this.graph.socialConfigured) {
       if (account.platform === 'FACEBOOK_PAGE') {
         // A lead-ads source may rely on the Page's webhook subscription; leave it then.
         const leadSource = await this.db.tenant(ctx, (tx) =>
@@ -429,6 +465,9 @@ export class SocialAccountsService {
     const token = this.tokenOf(account);
     let problem: string | null = null;
     let info: { expiresAt: Date | null; scopes: string[] } | null = null;
+    // Not checked: the simulator cannot vouch for a real token, and Meta would refuse a simulated one.
+    // The publisher holds its posts with the reason instead.
+    if (account.simulated !== this.graph.simulated) return true;
     if (!token) problem = 'No token is saved for this account';
     else {
       try {
@@ -500,6 +539,31 @@ export class SocialAccountsService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * What the simulator "published" to a simulated account (ADR 0036): the exact text and images Meta would
+   * have received, newest first, each with the post it came from when it is still in this organization.
+   */
+  async simulatedFeed(ctx: TenantContext, id: string) {
+    const account = await this.db.tenant(ctx, (tx) => this.visible(tx, ctx, id));
+    if (!account.simulated) throw businessRule('NOT_SIMULATED', 'This is a real account; its posts are on Facebook or Instagram');
+    if (!(this.graph instanceof SimulatedSocialGraph))
+      throw businessRule('SIMULATOR_OFF', 'The simulator is not running (SOCIAL_PROVIDER is not simulator), so its posts cannot be shown');
+    const feed = await this.graph.feed(account.externalId);
+    const targets = feed.length
+      ? await this.db.tenant(ctx, (tx) =>
+          tx.socialPostTarget.findMany({
+            where: { organizationId: ctx.organizationId, accountId: account.id, metaPostId: { in: feed.map((f) => f.id) } },
+            select: { metaPostId: true, postId: true },
+          }),
+        )
+      : [];
+    // The simulator keeps one feed per Page id; only posts this organization made through this account are shown.
+    return feed.flatMap((f) => {
+      const t = targets.find((x) => x.metaPostId === f.id);
+      return t ? [{ ...f, postId: t.postId }] : [];
+    });
   }
 
   async visible(tx: Tx, ctx: TenantContext, id: string): Promise<AccountRow> {

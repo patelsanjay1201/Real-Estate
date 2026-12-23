@@ -124,9 +124,11 @@ export class Env {
   /**
    * none | graph. Scheduled Facebook and Instagram posts (ADR 0035): graph connects Pages through
    * Facebook Login and publishes with each Page's token. Needs META_APP_ID, META_APP_SECRET and
-   * PUBLIC_API_URL (a public https address Meta can fetch images from).
+   * PUBLIC_API_URL (a public https address Meta can fetch images from). simulator (ADR 0036) runs the
+   * whole flow against a built-in stand-in for Meta, with test accounts marked simulated; nothing reaches
+   * Facebook or Instagram. Refused when NODE_ENV=production.
    */
-  @IsIn(['none', 'graph'])
+  @IsIn(['none', 'graph', 'simulator'])
   SOCIAL_PROVIDER = 'none';
 
   /** The Meta app's App ID, for Facebook Login. */
@@ -328,6 +330,9 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   }
   if (env.NODE_ENV === NodeEnv.production && env.MFA_REQUIRED_ROLES && !env.SECRETS_KEY) {
     throw new Error('Invalid environment: SECRETS_KEY is required when MFA_REQUIRED_ROLES is set (it seals the authenticator secrets)');
+  }
+  if (env.NODE_ENV === NodeEnv.production && env.SOCIAL_PROVIDER === 'simulator') {
+    throw new Error('Invalid environment: SOCIAL_PROVIDER=simulator is for development and testing; use none or graph in production');
   }
   return env;
 }
