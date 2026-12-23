@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { BudgetCard } from '@/components/campaigns/budget-card';
 import { CampaignForm } from '@/components/campaigns/campaign-form';
 import { CampaignResultsCard } from '@/components/campaigns/campaign-results';
 import { ExternalRefsCard } from '@/components/campaigns/external-refs';
@@ -147,6 +148,7 @@ export default function CampaignPage() {
         </Card>
       )}
       <div className="space-y-6">
+        <BudgetCard campaign={c} onCampaignChange={load} />
         {can('marketing_reports:read') && <CampaignResultsCard campaignId={c.id} showLeads={can('lead:read')} />}
         <UtmBuilder campaign={c} />
         <ExternalRefsCard campaign={c} canEdit={c.allowed.edit} onChange={load} />

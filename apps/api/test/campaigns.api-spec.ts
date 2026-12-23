@@ -295,7 +295,8 @@ describe('Campaigns and attribution (M1)', () => {
     });
 
     it('follows the status rules, locks the code once out of draft and archives only stopped campaigns', async () => {
-      const c = await campaign({ startDate: day(-1) });
+      // An organic campaign: a paid one needs an approved budget to start (M3, covered in budgets.api-spec).
+      const c = await campaign({ startDate: day(-1), channel: 'website' });
       const set = (status: string) => patch(`/campaigns/${c.id}`, org.token, { status });
       expect((await set('WAITING_APPROVAL').expect(422)).body.code).toBe('INVALID_STATUS_CHANGE');
       expect((await set('SCHEDULED').expect(422)).body.code).toBe('START_DATE_REQUIRED');
@@ -422,7 +423,7 @@ describe('Campaigns and attribution (M1)', () => {
     });
 
     it('lets a Marketing Executive manage only their own drafts', async () => {
-      const own = await campaign({ name: 'Exec draft' }, m.exec.token);
+      const own = await campaign({ name: 'Exec draft', channel: 'website' }, m.exec.token);
       expect(own).toMatchObject({ owner: { id: m.exec.membershipId }, allowed: { edit: true, statuses: [], archive: true } });
       await post('/campaigns', m.exec.token, {
         companyId: co.a,

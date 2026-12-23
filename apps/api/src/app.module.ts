@@ -41,6 +41,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { SocialModule } from './modules/social/social.module';
+import { BudgetsModule } from './modules/budgets/budgets.module';
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { SocialModule } from './modules/social/social.module';
     ApprovalsModule,
     CampaignsModule,
     SocialModule,
+    BudgetsModule,
     AuthModule,
     OrganizationModule,
     MembersModule,

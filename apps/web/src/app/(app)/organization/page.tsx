@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useState } from 'react';
 import { ApprovalLimits } from '@/components/approvals/approval-limits';
+import { BudgetSettingsCard } from '@/components/approvals/budget-settings';
 import { SignInSecurity } from '@/components/sign-in-security';
 import { TeamPeople } from '@/components/team-people';
 import { Alert, Button, Card, EmptyState, Input, PageHeader, Spinner } from '@/components/ui';
@@ -94,6 +95,11 @@ export default function OrganizationPage() {
       {can('approval_rule:manage') && (
         <div className="mt-6">
           <ApprovalLimits />
+        </div>
+      )}
+      {can('approval_rule:manage') && (
+        <div className="mt-6">
+          <BudgetSettingsCard />
         </div>
       )}
     </>

@@ -4,6 +4,7 @@ import { businessRule, conflict, forbidden, notFound, staleVersion } from '../..
 import type { TenantContext } from '../../common/tenant-context';
 import { PrismaService, Tx } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { activationProblem } from '../budgets/budget-gate';
 import {
   ARCHIVABLE,
   codeFromName,
@@ -195,6 +196,14 @@ export class CampaignsService {
         const org = await tx.organization.findUniqueOrThrow({ where: { id: ctx.organizationId }, select: { timezone: true } });
         const problem = statusProblem({ from: before.status, to: status, today: todayIn(org.timezone), startDate, endDate });
         if (problem) throw businessRule(problem.code, problem.message);
+        if (status === 'ACTIVE') {
+          const blocked = await activationProblem(tx, {
+            organizationId: ctx.organizationId,
+            campaignId: id,
+            type: dto.type ?? before.type,
+          });
+          if (blocked) throw businessRule(blocked.code, blocked.message);
+        }
       } else if (before.status === 'ACTIVE' && endDate && dto.endDate !== undefined) {
         const org = await tx.organization.findUniqueOrThrow({ where: { id: ctx.organizationId }, select: { timezone: true } });
         if (endDate < todayIn(org.timezone)) {
