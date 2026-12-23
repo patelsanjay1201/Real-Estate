@@ -261,6 +261,9 @@ model Membership {
   commissionsSubmitted PartnerCommission[]       @relation("CommissionSubmitter")
   commissionsDecided   PartnerCommission[]       @relation("CommissionDecider")
   commissionsPaid      PartnerCommission[]       @relation("CommissionPayer")
+  budgetsRequested     CampaignBudget[]          @relation("BudgetRequester")
+  budgetsDecided       CampaignBudget[]          @relation("BudgetDecider")
+  spendEntered         CampaignSpend[]           @relation("SpendEnteredBy")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, employeeCode])
@@ -2399,6 +2402,9 @@ model Campaign {
   sources      IntakeSource[]
   media        MediaAsset[]
   socialPosts  SocialPost[]
+  budgets      CampaignBudget[]
+  spend        CampaignSpend[]
+  budgetAlerts BudgetAlert[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -2832,6 +2838,164 @@ model SocialPostTarget {
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, status, nextAttemptAt])
   @@map("social_post_targets")
+}
+
+// ─── Campaign budgets, spend and alerts (Milestone M3, ADR 0036) ───────────
+
+enum BudgetType {
+  DAILY
+  LIFETIME
+}
+
+enum BudgetKind {
+  /// New money or more of it: needs a second person's approval within their role's limit.
+  REQUEST
+  /// A lower amount or an earlier end date: applies at once, audited, and must then be applied on the platform.
+  REDUCTION
+}
+
+enum BudgetStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  SENT_BACK
+  WITHDRAWN
+  SUPERSEDED
+}
+
+enum SpendSource {
+  MANUAL
+  META
+  GOOGLE
+}
+
+/// One version of a campaign's budget. Requested and approved amounts are kept apart; total exposure is
+/// the figure approval limits apply to (the lifetime amount, or the daily amount times the days).
+model CampaignBudget {
+  id                  String       @id @default(uuid(7)) @db.Uuid
+  organizationId      String       @map("organization_id") @db.Uuid
+  campaignId          String       @map("campaign_id") @db.Uuid
+  /// 1, 2, 3 ... per campaign.
+  number              Int
+  kind                BudgetKind
+  type                BudgetType
+  /// The ad account's currency, for example INR or USD. Amounts exclude GST.
+  currency            String       @db.Char(3)
+  requestedDailyMinor BigInt?      @map("requested_daily_minor")
+  requestedTotalMinor BigInt       @map("requested_total_minor")
+  /// The part of the total for days already past, counted at the previous approved daily amount.
+  carriedMinor        BigInt       @default(0) @map("carried_minor")
+  approvedDailyMinor  BigInt?      @map("approved_daily_minor")
+  approvedTotalMinor  BigInt?      @map("approved_total_minor")
+  startDate           DateTime     @map("start_date") @db.Date
+  endDate             DateTime     @map("end_date") @db.Date
+  /// Optional planned split: [{ dimension: PLATFORM | PROJECT | MONTH, key, amountMinor }].
+  split               Json?
+  status              BudgetStatus
+  requestNote         String?      @map("request_note")
+  requestedById       String       @map("requested_by_id") @db.Uuid
+  requestedAt         DateTime     @default(now()) @map("requested_at") @db.Timestamptz(3)
+  /// The approval rules in force when it was requested (ADR 0032).
+  ruleSnapshot        Json?        @map("rule_snapshot")
+  /// Who it was sent to, and under which rule each of them could decide it.
+  routing             Json?
+  decidedById         String?      @map("decided_by_id") @db.Uuid
+  decidedAt           DateTime?    @map("decided_at") @db.Timestamptz(3)
+  decisionNote        String?      @map("decision_note")
+  /// The rule the approver relied on, today's and the one stored at request.
+  decisionBasis       Json?        @map("decision_basis")
+  /// For a reduction: by when it must be applied on the ad platform, and when someone said it was.
+  applyDueAt          DateTime?    @map("apply_due_at") @db.Timestamptz(3)
+  appliedAt           DateTime?    @map("applied_at") @db.Timestamptz(3)
+  appliedById         String?      @map("applied_by_id") @db.Uuid
+  supersededAt        DateTime?    @map("superseded_at") @db.Timestamptz(3)
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version             Int          @default(0)
+
+  campaign    Campaign      @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy Membership    @relation("BudgetRequester", fields: [organizationId, requestedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy   Membership?   @relation("BudgetDecider", fields: [organizationId, decidedById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  alerts      BudgetAlert[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, campaignId, number])
+  @@index([organizationId, status])
+  @@map("campaign_budgets")
+}
+
+/// Spend for one campaign, day and source. A new figure for the same day replaces the old one, so a
+/// correction (or a later sync) is never counted twice.
+model CampaignSpend {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  campaignId     String      @map("campaign_id") @db.Uuid
+  spendDate      DateTime    @map("spend_date") @db.Date
+  source         SpendSource
+  /// Minor units in the currency below, excluding GST.
+  amountMinor    BigInt      @map("amount_minor")
+  currency       String      @db.Char(3)
+  note           String?
+  enteredById    String?     @map("entered_by_id") @db.Uuid
+  /// When an ad platform reported it (later phase); null for manual entries.
+  syncedAt       DateTime?   @map("synced_at") @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int         @default(0)
+
+  campaign  Campaign    @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  enteredBy Membership? @relation("SpendEnteredBy", fields: [organizationId, enteredById], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, campaignId, spendDate, source])
+  @@index([organizationId, spendDate])
+  @@map("campaign_spend")
+}
+
+/// Per-organization budget alert and safety settings.
+model BudgetSettings {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  organizationId       String   @unique @map("organization_id") @db.Uuid
+  /// Percent of the approved total that raises an alert, for example 80 and 100.
+  thresholds           Int[]
+  /// A day's spend this many percent above the day's plan raises an alert.
+  dailyOverPlanPercent Int      @default(20) @map("daily_over_plan_percent")
+  /// Alert, and pause if switched on, this many percent before the approved total.
+  safetyBufferPercent  Int      @default(5) @map("safety_buffer_percent")
+  autoPause            Boolean  @default(false) @map("auto_pause")
+  /// How long a lowered budget may wait to be applied on the platform before the campaign is paused.
+  applyWithinMinutes   Int      @default(60) @map("apply_within_minutes")
+  notifyApprovers      Boolean  @default(true) @map("notify_approvers")
+  email                Boolean  @default(true)
+  updatedById          String?  @map("updated_by_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version              Int      @default(0)
+
+  @@unique([organizationId, id])
+  @@map("budget_settings")
+}
+
+/// An alert raised for a budget version. The key makes each alert happen once per version
+/// (threshold:80, buffer, over_limit, daily:2026-12-19, not_applied).
+model BudgetAlert {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  campaignId     String   @map("campaign_id") @db.Uuid
+  budgetId       String   @map("budget_id") @db.Uuid
+  key            String
+  title          String
+  /// Figures at the time: spent, approved total, currency, and any action taken.
+  details        Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  campaign Campaign       @relation(fields: [organizationId, campaignId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  budget   CampaignBudget @relation(fields: [organizationId, budgetId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, budgetId, key])
+  @@index([organizationId, campaignId])
+  @@map("budget_alerts")
 }
 
 // ─── Channel partners (module 21, ADR 0039) ──────────────────────────────────
