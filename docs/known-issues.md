@@ -136,6 +136,12 @@
 | Meta app review | In development mode only people with a role on the Meta app can connect Pages | Fine for the organization's own Pages; app review and business verification are needed to offer this to other businesses |
 | The calendar loads up to 200 posts per view | A month with more than 200 posts shows a Load more button rather than all of them at once | Raise the limit or add a per-day count endpoint if a team plans that many |
 
+## Hosted AI model (Claude)
+
+| Issue | Effect | Plan |
+| --- | --- | --- |
+| Not yet tried with a real API key | Tested through the official SDK against a local stand-in that follows the documented replies; answer quality, speed and cost are not measured | Set a key (docs/ai-setup.md), try "Suggest" and the assistant on test leads, read the token counts in the API log and record the results here |
+| One key and one model for the whole server | Every organization on the server shares the owner's AI bill; there is no monthly cap in the app, only 30 assistant questions per member per hour and the request limits | Set a spend limit in the Claude Console; per-organization usage records and caps before selling to several organizations |
 
 ## Campaign budgets (M3)
 
@@ -148,4 +154,3 @@
 | No spend or remaining columns on the Campaigns list yet | Spend shows on each campaign's Budget card | Add a batched summary to the list endpoint |
 | Budget thresholds are not yet workflow triggers | Companies cannot build their own automations on them | Add with the other marketing triggers (plan R9) |
 | Changing an active campaign's type to Paid does not check its budget | An organic campaign switched to Paid while running keeps running without one | Check the budget on a type change too |
-

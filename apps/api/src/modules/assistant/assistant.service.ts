@@ -164,17 +164,17 @@ export class AssistantService {
     try {
       for (let round = 0; ; round++) {
         const last = round >= MAX_ROUNDS;
-        const reply = await llm.chat(messages, last ? [] : offered);
+        const reply = await llm.chat(messages, offered, { answerNow: last });
         if (last || reply.toolCalls.length === 0) {
           answer = reply.content.trim();
           break;
         }
         const batch = reply.toolCalls.slice(0, MAX_CALLS_PER_ROUND);
-        messages.push({ role: 'assistant', content: reply.content, toolCalls: batch });
+        messages.push({ role: 'assistant', content: reply.content, toolCalls: batch, raw: reply.raw });
         for (const c of batch) {
           const outcome = await this.tools.call(ctx, c.name, c.arguments, setup.org);
           calls.push(outcome);
-          messages.push({ role: 'tool', toolName: c.name || 'unknown', content: resultText(outcome.result) });
+          messages.push({ role: 'tool', toolName: c.name || 'unknown', toolCallId: c.id, content: resultText(outcome.result) });
         }
         if (round + 1 >= MAX_ROUNDS)
           messages.push({ role: 'user', content: 'Answer now from the tool results above; no more tools are available.' });
@@ -286,6 +286,7 @@ export function plainFailure(reason: string): string {
   if (/^No data could be read/.test(reason))
     return 'I could not read the data needed to answer this, so I will not guess. Please ask again more simply, for example "How many new leads came in this week?" or "Leads by source this month".';
   if (/not connected/i.test(reason)) return 'The assistant is not connected to an AI model yet. Please ask your admin to connect one.';
+  if (/ask your admin/i.test(reason)) return 'The assistant could not use its AI model. Please ask your admin to check the AI connection.';
   if (/empty answer|no answer/i.test(reason)) return 'The assistant did not come up with an answer. Please try asking in a different way.';
   return 'The assistant could not answer just now. Please try again in a minute.';
 }

@@ -1,41 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AnthropicLlm } from './anthropic';
+import { type ChatMessage, type ChatOptions, type ChatReply, type Llm, LlmError, type ToolSpec } from './llm-port';
 
-/** A model call that failed or answered with something that is not JSON. Never contains the prompt. */
-export class LlmError extends Error {}
-
-/** A tool the model may ask to call (JSON schema parameters, as Ollama and OpenAI-style APIs take them). */
-export interface ToolSpec {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-}
-export interface ToolCall {
-  name: string;
-  arguments: unknown;
-}
-export type ChatMessage =
-  | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string; toolCalls?: ToolCall[] }
-  | { role: 'tool'; toolName: string; content: string };
-export interface ChatReply {
-  content: string;
-  toolCalls: ToolCall[];
-}
-
-/**
- * The language model port (ADR 0005, 0016). Callers send instructions and data, and a JSON schema the
- * answer must follow; they validate the answer again themselves, because a model can still return
- * anything. Adapters: none (not connected) and ollama (local, free).
- */
-export interface Llm {
-  readonly configured: boolean;
-  readonly provider: string;
-  readonly model: string;
-  json(system: string, user: string, schema: Record<string, unknown>): Promise<unknown>;
-  /** One turn of a conversation in which the model may answer or ask for tools. */
-  chat(messages: ChatMessage[], tools: ToolSpec[]): Promise<ChatReply>;
-}
+export * from './llm-port';
 
 class NoLlm implements Llm {
   readonly configured = false;
@@ -77,14 +45,18 @@ class OllamaLlm implements Llm {
     }
   }
 
-  async chat(messages: ChatMessage[], tools: ToolSpec[]): Promise<ChatReply> {
+  async chat(messages: ChatMessage[], tools: ToolSpec[], options: ChatOptions = {}): Promise<ChatReply> {
     const message = await this.post({
-      tools: tools.map((t) => ({ type: 'function', function: t })),
+      tools: options.answerNow ? [] : tools.map((t) => ({ type: 'function', function: t })),
       messages: messages.map((m) =>
         m.role === 'tool'
           ? { role: 'tool', tool_name: m.toolName, content: m.content }
           : m.role === 'assistant' && m.toolCalls?.length
-            ? { role: 'assistant', content: m.content, tool_calls: m.toolCalls.map((c) => ({ function: c })) }
+            ? {
+                role: 'assistant',
+                content: m.content,
+                tool_calls: m.toolCalls.map(({ name, arguments: args }) => ({ function: { name, arguments: args } })),
+              }
             : { role: m.role, content: m.content },
       ),
     });
@@ -132,13 +104,27 @@ class OllamaLlm implements Llm {
 export class LlmFactory {
   readonly llm: Llm;
   constructor(config: ConfigService) {
-    this.llm =
-      config.get<string>('LLM_PROVIDER') === 'ollama'
-        ? new OllamaLlm(
-            config.get<string>('OLLAMA_URL') ?? 'http://localhost:11434',
-            config.get<string>('OLLAMA_MODEL') ?? 'llama3.2',
-            Number(config.get('LLM_TIMEOUT_SECONDS') ?? 60) * 1000,
-          )
-        : new NoLlm();
+    this.llm = connect(config);
+  }
+}
+
+function connect(config: ConfigService): Llm {
+  const timeoutMs = Number(config.get('LLM_TIMEOUT_SECONDS') ?? 60) * 1000;
+  switch (config.get<string>('LLM_PROVIDER')) {
+    case 'ollama':
+      return new OllamaLlm(
+        config.get<string>('OLLAMA_URL') ?? 'http://localhost:11434',
+        config.get<string>('OLLAMA_MODEL') ?? 'llama3.2',
+        timeoutMs,
+      );
+    case 'anthropic':
+      return new AnthropicLlm({
+        apiKey: config.getOrThrow<string>('ANTHROPIC_API_KEY'),
+        baseUrl: config.getOrThrow<string>('ANTHROPIC_BASE_URL'),
+        model: config.getOrThrow<string>('ANTHROPIC_MODEL'),
+        timeoutMs,
+      });
+    default:
+      return new NoLlm();
   }
 }
