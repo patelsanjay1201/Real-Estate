@@ -4,7 +4,7 @@ The social planner publishes to Facebook Pages and Instagram professional (busin
 
 ## Trying it first with test data (no Meta app)
 
-Set `SOCIAL_PROVIDER=simulator` (development and testing only; refused in production) and `PUBLIC_API_URL=http://localhost:4000`, then restart the API. The Accounts page shows a Simulator banner and a "Connect test accounts (simulated)" button: it signs in without Facebook and offers two test Pages and a test Instagram account, all marked Simulated. Posts to them go through the same checks, approval and publisher as real ones, but nothing reaches Facebook or Instagram. Each test account has a "View simulated posts" page with exactly what Meta would have received. Put `#simulate_failure` in a caption to see one failed try and the retry. See ADR 0036.
+Set `SOCIAL_PROVIDER=simulator` (development and testing only; refused in production) and `PUBLIC_API_URL=http://localhost:4000`, then restart the API. The Accounts page shows a Simulator banner and a "Connect test accounts (simulated)" button: it signs in without Facebook and offers two test Pages and a test Instagram account, all marked Simulated. Posts to them go through the same checks, approval and publisher as real ones, but nothing reaches Facebook or Instagram. Each test account has a "View simulated posts" page with exactly what Meta would have received. Put `#simulate_failure` in a caption to see one failed try and the retry. See ADR 0038.
 
 When you move to the real Meta app, switch to `SOCIAL_PROVIDER=graph` and disconnect the test accounts; posts for them are held, never sent to Meta.
 

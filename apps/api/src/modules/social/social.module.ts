@@ -28,7 +28,7 @@ import { SocialSettingsService } from './social-settings.service';
     MediaService,
     MetaGraph,
     {
-      // SOCIAL_PROVIDER picks the adapter (ADR 0035, 0036): simulator stays inside the server; anything else is the real Graph API.
+      // SOCIAL_PROVIDER picks the adapter (ADR 0035, 0038): simulator stays inside the server; anything else is the real Graph API.
       provide: SocialGraph,
       inject: [ConfigService, MetaGraph, REDIS],
       useFactory: (config: ConfigService, meta: MetaGraph, redis: Redis) =>

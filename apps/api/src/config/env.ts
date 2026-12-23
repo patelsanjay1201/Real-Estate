@@ -124,7 +124,7 @@ export class Env {
   /**
    * none | graph. Scheduled Facebook and Instagram posts (ADR 0035): graph connects Pages through
    * Facebook Login and publishes with each Page's token. Needs META_APP_ID, META_APP_SECRET and
-   * PUBLIC_API_URL (a public https address Meta can fetch images from). simulator (ADR 0036) runs the
+   * PUBLIC_API_URL (a public https address Meta can fetch images from). simulator (ADR 0038) runs the
    * whole flow against a built-in stand-in for Meta, with test accounts marked simulated; nothing reaches
    * Facebook or Instagram. Refused when NODE_ENV=production.
    */

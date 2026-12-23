@@ -34,7 +34,7 @@ const IMAGE_TIMEOUT_MS = 10_000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 /**
- * SOCIAL_PROVIDER=simulator (ADR 0036): a stand-in for Meta's Graph API inside the server, so the whole
+ * SOCIAL_PROVIDER=simulator (ADR 0038): a stand-in for Meta's Graph API inside the server, so the whole
  * flow (connect, prepare, approve, publish, check tokens, disconnect) can be tried with test data. It
  * talks to nothing outside the server. It does fetch each image from its signed link like Meta does, so
  * PUBLIC_API_URL and the signed links are tested too. Tokens it issues start with SIMULATED- and it

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { validateEnv } from './env';
 
-/** Only the rules about the social simulator (ADR 0036); the rest of the configuration is covered by the API tests. */
+/** Only the rules about the social simulator (ADR 0038); the rest of the configuration is covered by the API tests. */
 describe('environment: social simulator', () => {
   const base = { APP_DATABASE_URL: 'postgresql://reos_app:x@localhost:5432/reos', JWT_ACCESS_SECRET: 'x'.repeat(40) };
 

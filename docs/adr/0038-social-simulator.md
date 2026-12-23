@@ -1,4 +1,4 @@
-# ADR 0036: A built-in Meta simulator for social posts
+# ADR 0038: A built-in Meta simulator for social posts
 
 Date: 23 Dec 2026. Status: accepted (follow-up to Marketing M2).
 

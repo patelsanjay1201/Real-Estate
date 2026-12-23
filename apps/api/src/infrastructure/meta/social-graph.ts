@@ -2,7 +2,7 @@ import type { GrantedPage, PublishingLimit, TokenInfo } from './meta-graph';
 
 /**
  * What scheduled social posts need from Meta (ADR 0035). Two adapters, picked by SOCIAL_PROVIDER:
- * MetaGraph (graph, the real Graph API) and SimulatedSocialGraph (simulator, ADR 0036, nothing leaves
+ * MetaGraph (graph, the real Graph API) and SimulatedSocialGraph (simulator, ADR 0038, nothing leaves
  * the server). `none` uses MetaGraph with socialConfigured false, so every call is refused as not connected.
  * An abstract class so Nest can use it as the injection token.
  */

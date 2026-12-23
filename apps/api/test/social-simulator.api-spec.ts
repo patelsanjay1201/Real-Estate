@@ -10,7 +10,7 @@ import { SocialPublisherService } from '../src/modules/social/social-publisher.s
 import { addMember, createTestApp, newOrg, ownerTx, resetDatabase, resetRateLimits, TestApp } from './harness';
 
 /**
- * The Meta simulator (SOCIAL_PROVIDER=simulator, ADR 0036): the whole flow with test accounts and nothing
+ * The Meta simulator (SOCIAL_PROVIDER=simulator, ADR 0038): the whole flow with test accounts and nothing
  * sent to Meta, every simulated result labelled as such, and simulated and real accounts never mixed.
  */
 const bearer = { type: 'bearer' as const };

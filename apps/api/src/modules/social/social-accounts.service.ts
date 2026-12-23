@@ -542,7 +542,7 @@ export class SocialAccountsService {
   }
 
   /**
-   * What the simulator "published" to a simulated account (ADR 0036): the exact text and images Meta would
+   * What the simulator "published" to a simulated account (ADR 0038): the exact text and images Meta would
    * have received, newest first, each with the post it came from when it is still in this organization.
    */
   async simulatedFeed(ctx: TenantContext, id: string) {

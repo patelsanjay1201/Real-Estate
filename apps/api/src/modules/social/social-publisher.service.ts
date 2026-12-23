@@ -115,7 +115,7 @@ export class SocialPublisherService {
       return this.finish(t, 'CANCELLED', { lastError: 'The post is no longer approved' });
     }
     if (account.status !== 'CONNECTED') return this.finish(t, 'HELD', { lastError: 'The account is not connected' });
-    // A simulated account is never published to Meta, and the simulator never "publishes" for a real one (ADR 0036).
+    // A simulated account is never published to Meta, and the simulator never "publishes" for a real one (ADR 0038).
     if (account.simulated !== this.graph.simulated) {
       return this.finish(t, 'HELD', {
         lastError: account.simulated
@@ -353,7 +353,7 @@ export class SocialPublisherService {
           : targetId
             ? 'A post failed on one account'
             : 'Post failed';
-    // Never let a simulated result read like a live one (ADR 0036).
+    // Never let a simulated result read like a live one (ADR 0038).
     const title = post.targets.some((t) => t.account.simulated) ? `${base} (simulated, not on Facebook or Instagram)` : base;
     await notifyMany(tx, organizationId, [post.authorId, post.submittedById], {
       kind: status === 'PUBLISHED' ? 'social.post_published' : 'social.post_failed',
